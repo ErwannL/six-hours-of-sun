@@ -41,11 +41,14 @@ class StandTest {
     @Test
     fun `every garden opens with its beds in view`() =
         LEVELS.forEach { level ->
-            val stand = Stand(32.0, level.garden.bestTurn(32.0))
+            val stand = Stand(32.0, level.garden.bestTurn(32.0, level.place.latitude))
             level.garden.beds.forEach { bed ->
                 val seen = level.garden.seen(bed, stand)
                 println("${level.title}, turned ${stand.turn}: ${bed.id} $seen")
                 assertTrue(seen >= 0.75, "${level.title}: ${bed.id} is hidden")
             }
+            val open = openness(level.place.latitude, stand)
+            println("${level.title}: path open $open")
+            assertTrue(open > 0.3, "${level.title}: the sun's path is a line")
         }
 }

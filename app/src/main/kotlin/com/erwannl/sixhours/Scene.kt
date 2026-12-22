@@ -85,6 +85,9 @@ class Scene {
         table.addChild(sunLight)
     }
 
+    val sight
+        get() = Stand(TIP, turned).sight
+
     /** Turns a movement in the volume into the same movement on the table. */
     fun ontoTable(v: Vector3, pointing: Boolean): Vector3 {
         val stand = Stand(TIP, turned)
@@ -315,6 +318,8 @@ private fun plotMesh(): MeshResource {
         "plot",
     )
 }
+
+fun Vector3.onSunPath() = Vec(x / ARC.toDouble(), y / ARC.toDouble(), z / ARC.toDouble())
 
 private fun Vec.onArc() = Vector3((x * ARC).toFloat(), (y * ARC).toFloat(), (z * ARC).toFloat())
 

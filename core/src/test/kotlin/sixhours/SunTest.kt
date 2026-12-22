@@ -1,6 +1,7 @@
 package sixhours
 
 import kotlin.math.asin
+import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -45,10 +46,31 @@ class SunTest {
         assertEquals(1.0, sqrt(d dot d), 1e-9)
     }
 
+    private val inFront = Stand(32.0, 150.0).sight
+
     @Test
     fun `dragging finds the hour back and stops at the horizon`() {
         val sun = Sun(43.1, 172)
-        assertEquals(15.5, sun.hourNearest(sun.direction(15.5)), 0.06)
-        assertEquals(sun.sunset, sun.hourNearest(Vec(-1.0, -1.0, 0.0)), 0.6)
+        assertEquals(15.5, sun.follow(sun.direction(15.5), 15.0, inFront), 0.03)
+        val below = sun.direction(sun.sunset) + Vec(0.0, -0.5, 0.0)
+        assertEquals(sun.sunset, sun.follow(below, sun.sunset - 0.3, inFront), 0.3)
     }
+
+    @Test
+    fun `a drag along the path takes the sun through the whole day in every garden, without a jump`() =
+        LEVELS.forEach { level ->
+            val sight = Stand(32.0, level.garden.bestTurn(32.0, level.place.latitude)).sight
+            val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
+            var hour = sun.sunrise
+            // The hand moves in a plane facing the player: it never knows how deep the sun is.
+            val start = sun.direction(sun.sunrise)
+            for (step in 0..400) {
+                val wanted = sun.sunrise + sun.dayLength * step / 400
+                val hand = sun.direction(wanted).let { it - sight * ((it - start) dot sight) }
+                val next = sun.follow(hand, hour, sight)
+                assertTrue(abs(next - hour) < 0.6, "${level.title}: jumps from $hour to $next")
+                hour = next
+                assertEquals(wanted, hour, 0.75, level.title)
+            }
+        }
 }

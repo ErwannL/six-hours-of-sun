@@ -17,6 +17,10 @@ data class Vec(val x: Double, val y: Double, val z: Double) {
     infix fun dot(o: Vec) = x * o.x + y * o.y + z * o.z
 }
 
+/** The most the sun moves in one step of a drag, in hours. */
+private const val REACH = 1.0
+private const val REACH_STEPS = 60
+
 /**
  * The sun over one place on one day.
  *
@@ -46,12 +50,21 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
         )
     }
 
-    /** The daylight hour whose sun is closest to [towards], for when somebody drags the sun. */
-    fun hourNearest(towards: Vec): Double {
+    /**
+     * The hour that brings the sun closest to [hand], for when somebody drags it from [hour].
+     *
+     * What counts is what the player sees, looking along [sight]: how far away the hand seems is
+     * mostly guesswork. The sun never moves more than [REACH] hours at once, or it would jump across
+     * the day where its path crosses itself in the player's view.
+     */
+    fun follow(hand: Vec, hour: Double, sight: Vec): Double {
         if (dayLength == 0.0) return 12.0
-        val steps = 288
-        return (0..steps)
-            .map { sunrise + dayLength * it / steps }
-            .maxBy { direction(it) dot towards }
+        return (-REACH_STEPS..REACH_STEPS)
+            .map { (hour + REACH * it / REACH_STEPS).coerceIn(sunrise, sunset) }
+            .minBy {
+                val miss = hand - direction(it)
+                val depth = miss dot sight
+                (miss dot miss) - 0.98 * depth * depth
+            }
     }
 }

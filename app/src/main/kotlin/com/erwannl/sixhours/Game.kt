@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sixhours.BedDay
-import sixhours.Garden
+import sixhours.Level
 import sixhours.LEVELS
 import sixhours.Season
 import sixhours.Sun
@@ -33,7 +33,7 @@ class Game {
         private set
 
     /** How far the table is turned, in degrees. It always grows, so the table keeps its direction. */
-    var tableTurn by mutableFloatStateOf(bestTurn(LEVELS[0].garden))
+    var tableTurn by mutableFloatStateOf(bestTurn(LEVELS[0]))
         private set
 
     val sun by derivedStateOf { Sun(level.place.latitude, season.dayOfYear) }
@@ -54,7 +54,7 @@ class Game {
 
     fun open(index: Int) {
         levelIndex = index
-        tableTurn = bestTurn(level.garden)
+        tableTurn = bestTurn(level)
         season = level.seasons[0]
         restart()
     }
@@ -77,7 +77,8 @@ class Game {
         tableTurn += 90f
     }
 
-    fun dragSun(towards: Vec) = showHour(sun.hourNearest(towards))
+    /** [hand] is measured from the middle of the plot, in lengths of the sun's path. */
+    fun dragSun(hand: Vec, sight: Vec) = showHour(sun.follow(hand, hour, sight))
 
     fun move(id: String, x: Double, z: Double) {
         garden = garden.move(id, x, z)
@@ -88,4 +89,4 @@ class Game {
     }
 }
 
-private fun bestTurn(garden: Garden) = garden.bestTurn(TIP).toFloat()
+private fun bestTurn(level: Level) = level.garden.bestTurn(TIP, level.place.latitude).toFloat()
