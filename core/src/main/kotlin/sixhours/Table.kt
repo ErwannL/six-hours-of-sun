@@ -2,6 +2,7 @@ package sixhours
 
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.round
 import kotlin.math.sin
 
 /**
@@ -46,21 +47,25 @@ data class Stand(val tip: Double, val turn: Double) {
 
 /**
  * Where the player's eye is when the garden opens, in metres from the middle of the plot: in front, a
- * little above and to the right. Measured on a screenshot from the emulator.
+ * little above and to the right. Players sit nearer or further; these two were measured on
+ * screenshots from the emulator, and [EYE] is halfway.
  */
-val EYE = Vec(0.30, 0.15, 1.26)
+val EYES = listOf(Vec(0.30, 0.15, 1.32), Vec(0.34, 0.16, 1.88))
+val EYE = (EYES[0] + EYES[1]) * 0.5
 
 /** The size on the table of one metre of the garden, in metres. */
 const val METRE_ON_TABLE = 0.056
 
-/** The share of [bed] that the player sees past everything else. */
+/** The share of [bed] that the player sees past everything else, from the worse of [EYES]. */
 fun Garden.seen(bed: Thing, stand: Stand): Double {
-    val eye = stand.eye * (1 / METRE_ON_TABLE)
     val points =
         listOf(-0.9, -0.3, 0.3, 0.9).flatMap { u ->
             listOf(-0.8, 0.0, 0.8).map { v -> Vec(bed.x + u * bed.halfX, 0.3, bed.z + v * bed.halfZ) }
         }
-    return points.count { isLit(it, (eye - it).unit()) } / points.size.toDouble()
+    return EYES.minOf { place ->
+        val eye = stand.toGarden(place) * (1 / METRE_ON_TABLE)
+        points.count { isLit(it, (eye - it).unit()) } / points.size.toDouble()
+    }
 }
 
 /**
@@ -82,5 +87,7 @@ fun Garden.bestTurn(tip: Double, latitude: Double): Double =
         .maxBy { turn ->
             val stand = Stand(tip, turn)
             val shares = beds.map { seen(it, stand) }
-            shares.min() * 100 + shares.sum() + minOf(openness(latitude, stand), 0.5) * 100
+            // To the nearest tenth: less than that makes no difference to the hand.
+            val open = round(minOf(openness(latitude, stand), 0.5) * 10)
+            shares.min() * 100 + shares.sum() + open * 10
         }

@@ -62,7 +62,7 @@ class SunTest {
             val stand = Stand(32.0, level.garden.bestTurn(32.0, level.place.latitude))
             val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
             // The player may sit a little off the place the game takes the eye to be in.
-            for (off in listOf(Vec(0.0, 0.0, 0.0), Vec(0.1, 0.1, 0.1), Vec(-0.1, 0.1, -0.1), Vec(0.0, -0.1, 0.2)))
+            for (off in listOf(Vec(0.0, 0.0, 0.0), Vec(0.1, 0.1, 0.1), Vec(-0.1, 0.1, -0.1), EYES[0] - EYE, EYES[1] - EYE))
                 for (back in listOf(false, true)) {
                     val eye = stand.toGarden(EYE + off) * (1 / ARC)
                     val front = stand.toGarden(Vec(0.0, 0.0, 1.0))

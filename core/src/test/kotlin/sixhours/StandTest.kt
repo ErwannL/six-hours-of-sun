@@ -51,4 +51,15 @@ class StandTest {
             println("${level.title}: path open $open")
             assertTrue(open > 0.3, "${level.title}: the sun's path is a line")
         }
+
+    @Test
+    fun `everything stays inside the volume, however the table is turned`() =
+        LEVELS.forEach { level ->
+            // The volume is 0.9 m high and deep. The plot's middle is 14 cm low and 6 cm back in it.
+            for (thing in level.garden.things) for (turn in 0 until 360 step 15) for (sx in listOf(-1, 1)) for (sz in listOf(-1, 1)) {
+                val top = Vec(thing.x + sx * thing.halfX, thing.kind.height, thing.z + sz * thing.halfZ)
+                val seen = Stand(32.0, turn.toDouble()).toRoom(top) * METRE_ON_TABLE + Vec(0.0, -0.14, -0.06)
+                assertTrue(abs(seen.y) < 0.44 && abs(seen.z) < 0.44, "${level.title}: ${thing.id} is cut at $turn")
+            }
+        }
 }

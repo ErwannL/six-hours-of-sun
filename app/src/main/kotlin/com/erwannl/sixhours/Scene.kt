@@ -71,7 +71,8 @@ class Scene {
 
     init {
         // Tipped towards the player like a book on a stand: from a chair, a flat plot is just a line.
-        easel.position = Vector3(-0.33f, -0.14f, 0f)
+        // Set back a little, or a tall house near the front edge sticks out of the volume and is cut.
+        easel.position = Vector3(-0.33f, -0.14f, -0.06f)
         easel.quaternion = aboutX(TIP.toFloat())
         root.addChild(easel)
         easel.addChild(table)
