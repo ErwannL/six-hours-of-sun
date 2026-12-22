@@ -21,6 +21,7 @@ import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
+import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -86,7 +87,7 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
                         onDragCancel = { hand.release() },
                         onDrag = {
                             Log.i(TAG, "drag ${it.interactionKind} ${it.dragAmount}")
-                            hand.drag(it.dragAmount)
+                            hand.drag(it.dragAmount, it.interactionKind)
                         },
                     )
                 }
@@ -107,6 +108,7 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
                 panel.components[TransformComponent::class.java]?.apply {
                     position = Vector3(0.43f, -0.02f, 0.1f)
                     eulerAngles = EulerAngles(-8f, -18f, 0f)
+                    scaleVector = Vector3(1.15f, 1.15f, 1.15f)
                 }
                 scene.root.addChild(panel)
             }
@@ -130,10 +132,13 @@ private class Hand(private val game: Game, private val scene: Scene) {
         if (entity != null) at = scene.positionOf(entity)
     }
 
-    fun drag(step: Offset3D) {
+    fun drag(step: Offset3D, kind: InteractionKind) {
         val entity = held ?: return
-        at += onTable(step) ?: return
-        if (scene.isSun(entity)) {
+        val sun = scene.isSun(entity)
+        // A thing held in the fingers goes where they go; one held by a glance or a ray follows the aim.
+        val pointing = !sun && kind != InteractionKind.DirectPinch && kind != InteractionKind.Poke
+        at += onTable(step, pointing) ?: return
+        if (sun) {
             game.dragSun(at.inGarden())
         } else {
             val spot = at.inGarden()
@@ -145,10 +150,10 @@ private class Hand(private val game: Game, private val scene: Scene) {
         held = null
     }
 
-    private fun onTable(step: Offset3D): Vector3? {
+    private fun onTable(step: Offset3D, pointing: Boolean): Vector3? {
         val view = content ?: return null
         fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.root)
         // The conversion gives sizes in metres but leaves out how the table is turned.
-        return scene.ontoTable(convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO))
+        return scene.ontoTable(convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO), pointing)
     }
 }

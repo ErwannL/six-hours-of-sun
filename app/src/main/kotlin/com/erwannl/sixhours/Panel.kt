@@ -32,7 +32,7 @@ import sixhours.Thing
 
 private val Night = Color(0xFF16302F)
 private val Paper = Color(0xFFF6EFE0)
-private val Dim = Color(0xFFB9C4B8)
+private val Dim = Color(0xFFD3DCD2)
 private val Straw = Color(0xFFF0B541)
 private val Good = Color(0xFF9CCB5A)
 private const val DAY_IN_SECONDS = 9.0
@@ -57,15 +57,15 @@ fun Panel(game: Game) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${game.levelIndex + 1} of ${LEVELS.size}  ${game.level.place.label}", color = Dim, fontSize = 20.sp, fontWeight = FontWeight.Medium)
-            Text("${clock(game.hour)} by the sun", color = Straw, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            Text("${game.levelIndex + 1} of ${LEVELS.size}  ${game.level.place.label}", color = Dim, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text("${clock(game.hour)} by the sun", color = Straw, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         }
         Text(game.level.title, color = Paper, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text(
             if (game.solved) solvedLine(game) else game.level.brief,
             color = if (game.solved) Good else Paper,
-            fontSize = 21.sp,
-            lineHeight = 28.sp,
+            fontSize = 23.sp,
+            lineHeight = 30.sp,
         )
 
         game.days.getValue(game.season).forEach { (bed, day) -> BedRow(bed, day) }
@@ -74,8 +74,11 @@ fun Panel(game: Game) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 game.level.seasons.forEach { season ->
                     val happy = game.level.happyOn(game.garden, season)
-                    Button(onClick = { game.show(season) }, enabled = season != game.season) {
-                        Text(season.label + if (happy) ": happy" else ": not yet")
+                    Button(onClick = { game.show(season) }) {
+                        Text(
+                            season.label + if (happy) ": happy" else ": not yet",
+                            color = if (season == game.season) Straw else Paper,
+                        )
                     }
                 }
             }
@@ -94,9 +97,9 @@ fun Panel(game: Game) {
         Text(
             "Drag the sun along its path. Drag what you can move, tap it to turn it. The red bead is north.",
             color = Dim,
-            fontSize = 18.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.Medium,
-            lineHeight = 24.sp,
+            lineHeight = 27.sp,
         )
     }
 }
@@ -107,11 +110,11 @@ private fun BedRow(bed: Thing, day: BedDay) {
     val happy = day.hours in crop.hours
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${crop.label}: ${crop.wish}", color = Paper, fontSize = 21.sp)
+            Text("${crop.label}: ${crop.wish}", color = Paper, fontSize = 23.sp)
             Text(
                 "%.1f h".format(day.hours) + if (happy) ", happy" else ", not happy",
                 color = if (happy) Good else Straw,
-                fontSize = 21.sp,
+                fontSize = 23.sp,
                 fontWeight = FontWeight.Bold,
             )
         }

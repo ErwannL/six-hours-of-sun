@@ -9,12 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sixhours.BedDay
 import sixhours.Garden
-import sixhours.Kind
 import sixhours.LEVELS
 import sixhours.Season
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.bestTurn
 
 /** What the player sees and can change. The garden's rules live in the core module. */
 class Game {
@@ -33,7 +33,7 @@ class Game {
         private set
 
     /** How far the table is turned, in degrees. It always grows, so the table keeps its direction. */
-    var tableTurn by mutableFloatStateOf(seenFrom(LEVELS[0].garden))
+    var tableTurn by mutableFloatStateOf(bestTurn(LEVELS[0].garden))
         private set
 
     val sun by derivedStateOf { Sun(level.place.latitude, season.dayOfYear) }
@@ -54,7 +54,7 @@ class Game {
 
     fun open(index: Int) {
         levelIndex = index
-        tableTurn = seenFrom(level.garden)
+        tableTurn = bestTurn(level.garden)
         season = level.seasons[0]
         restart()
     }
@@ -88,8 +88,4 @@ class Game {
     }
 }
 
-/** Puts the house at the back of the table, so that it never hides the beds behind it. */
-private fun seenFrom(garden: Garden): Float {
-    val house = garden.things.firstOrNull { it.kind == Kind.HOUSE } ?: return 0f
-    return if (house.z > 0) 150f else -30f
-}
+private fun bestTurn(garden: Garden) = garden.bestTurn(TIP).toFloat()

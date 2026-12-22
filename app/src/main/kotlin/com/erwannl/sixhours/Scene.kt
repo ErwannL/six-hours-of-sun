@@ -38,8 +38,11 @@ const val SCALE = 0.056f
 private const val ARC = 0.38f
 private const val ARC_DOTS = 41
 
+/** Roofs stick out a little, or their sides flicker against the walls. */
+private const val EAVES = 0.2
+
 /** How far the garden is tipped towards the player, in degrees. */
-private const val TIP = 32f
+const val TIP = 32.0
 private const val PLOT_ON_TABLE = (PLOT * SCALE).toFloat()
 
 fun Vec.onTable() = Vector3((x * SCALE).toFloat(), (y * SCALE).toFloat(), (z * SCALE).toFloat())
@@ -68,7 +71,7 @@ class Scene {
     init {
         // Tipped towards the player like a book on a stand: from a chair, a flat plot is just a line.
         easel.position = Vector3(-0.33f, -0.14f, 0f)
-        easel.quaternion = aboutX(TIP)
+        easel.quaternion = aboutX(TIP.toFloat())
         root.addChild(easel)
         easel.addChild(table)
         table.addChild(ball(0.011f, paint.tomato).at(0f, 0.004f, -PLOT_ON_TABLE / 2 - 0.004f))
@@ -83,8 +86,10 @@ class Scene {
     }
 
     /** Turns a movement in the volume into the same movement on the table. */
-    fun ontoTable(v: Vector3): Vector3 {
-        val moved = Stand(TIP.toDouble(), turned).toGarden(Vec(v.x.toDouble(), v.y.toDouble(), v.z.toDouble()))
+    fun ontoTable(v: Vector3, pointing: Boolean): Vector3 {
+        val stand = Stand(TIP, turned)
+        val inRoom = Vec(v.x.toDouble(), v.y.toDouble(), v.z.toDouble())
+        val moved = if (pointing) stand.followPointer(inRoom) else stand.toGarden(inRoom)
         return Vector3(moved.x.toFloat(), moved.y.toFloat(), moved.z.toFloat())
     }
 
@@ -160,7 +165,7 @@ class Scene {
         when (kind) {
             Kind.HOUSE -> {
                 add(block(w, h, d, paint.plaster), 0.0, h / 2, 0.0)
-                add(block(w, 0.2, d, paint.slate), 0.0, h - 0.09, 0.0)
+                add(block(w + EAVES, 0.2, d + EAVES, paint.slate), 0.0, h - 0.09, 0.0)
                 for (side in listOf(-1.0, 1.0)) {
                     val face = side * d / 2
                     add(block(0.9, 2.1, 0.06, paint.door), 0.0, 1.05, face)
@@ -172,7 +177,7 @@ class Scene {
             }
             Kind.SHED -> {
                 add(block(w, h, d, paint.wood), 0.0, h / 2, 0.0)
-                add(block(w, 0.12, d, paint.slate), 0.0, h - 0.05, 0.0)
+                add(block(w + EAVES, 0.12, d + EAVES, paint.slate), 0.0, h - 0.05, 0.0)
                 add(block(0.8, 1.8, 0.06, paint.door), 0.0, 0.9, d / 2)
             }
             Kind.FENCE -> {
