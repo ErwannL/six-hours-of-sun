@@ -94,13 +94,22 @@ fun Panel(game: Game) {
                 }
             }
         }
-        Text(
-            "Drag the sun along its path. Drag what you can move, tap it to turn it. The red bead is north.",
-            color = Dim,
-            fontSize = 21.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 27.sp,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Drag the sun along its path. Drag what you can move, tap it to turn it. The red bead is north.",
+                modifier = Modifier.weight(1f),
+                color = Dim,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 27.sp,
+            )
+            Button(onClick = { game.soundOn = !game.soundOn }) {
+                Text(if (game.soundOn) "Sound: on" else "Sound: off")
+            }
+        }
     }
 }
 

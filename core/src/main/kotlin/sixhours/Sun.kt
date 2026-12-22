@@ -1,6 +1,7 @@
 package sixhours
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.cos
@@ -51,6 +52,12 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
             y = sin(lat) * sin(declination) + cos(lat) * cos(declination) * cos(h),
             z = sin(lat) * cos(declination) * cos(h) - cos(lat) * sin(declination),
         )
+    }
+
+    /** How far the sun has climbed, from 0 at sunrise and sunset to [steps] - 1 around noon. */
+    fun step(hour: Double, steps: Int): Int {
+        if (dayLength == 0.0) return 0
+        return ((1 - abs(hour - 12) / halfDay) * steps).toInt().coerceIn(0, steps - 1)
     }
 
     /**

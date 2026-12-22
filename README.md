@@ -33,6 +33,12 @@ cannot be solved or solves itself.
 The APK lands in `app/build/outputs/apk/debug`. Install it on a PICO headset or in the PICO Emulator
 with `adb install`.
 
+## Sound
+
+Every sound comes from the thing that makes it: the sun plays one note for each step of its climb, a
+bed chimes when it gets the hours it wants, wood knocks where you put it down. All of them are made
+from scratch by `tools/make_sounds.py`, so there is nothing to license.
+
 ## AI
 
 The code was written with Claude Code (Claude Opus 5.6).

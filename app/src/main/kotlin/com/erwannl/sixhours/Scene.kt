@@ -111,6 +111,9 @@ class Scene {
 
     fun positionOf(entity: Entity) = entity.position
 
+    val sunPosition
+        get() = sunBall.position
+
     /** Rebuilds the models for a new garden. */
     fun build(all: List<Thing>) {
         things.values.forEach { it.destroy(true) }
@@ -293,7 +296,7 @@ private fun Entity.canBeGrabbed(shape: ShapeResource) {
     components.set(HoverEffectComponent())
 }
 
-private var Entity.position: Vector3
+var Entity.position: Vector3
     get() = components[TransformComponent::class.java]?.position ?: Vector3.ZERO
     set(value) {
         components[TransformComponent::class.java]?.position = value

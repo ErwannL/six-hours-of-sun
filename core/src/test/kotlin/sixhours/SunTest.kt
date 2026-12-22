@@ -80,6 +80,16 @@ class SunTest {
                     }
                 }
         }
+
+    @Test
+    fun `the sun climbs every step to noon and comes down them again`() {
+        val up = (0..7).toList()
+        for (level in LEVELS) for (season in level.seasons) {
+            val sun = Sun(level.place.latitude, season.dayOfYear)
+            val steps = (0..1000).map { sun.step(sun.sunrise + sun.dayLength * it / 1000, 8) }
+            assertEquals(up + up.reversed().drop(1), steps.zipWithNext().filter { it.first != it.second }.map { it.second }.let { listOf(steps[0]) + it })
+        }
+    }
 }
 
 /** The length of the sun's path on the table, in metres. */

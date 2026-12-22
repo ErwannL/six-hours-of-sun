@@ -50,6 +50,16 @@ class Game {
         days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
     }
 
+    /** The beds that are happy, on each date. */
+    val happy by derivedStateOf {
+        days.flatMap { (season, beds) ->
+                beds.filter { (bed, day) -> day.hours in bed.crop!!.hours }.map { season to it.first.id }
+            }
+            .toSet()
+    }
+
+    var soundOn by mutableStateOf(true)
+
     val isLast by derivedStateOf { levelIndex == LEVELS.lastIndex }
 
     fun open(index: Int) {

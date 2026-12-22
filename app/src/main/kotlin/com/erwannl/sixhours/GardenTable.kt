@@ -5,12 +5,14 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -26,14 +28,20 @@ import com.pico.spatial.ui.geometry.Offset3D
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import sixhours.SunMap
+import sixhours.Thing
+import sixhours.Vec
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
 fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.firstLevel) } }) {
     val scene = remember { Scene() }
-    val hand = remember { Hand(game, scene) }
+    val sounds = remember { Sounds(scene) }
+    val hand = remember { Hand(game, scene, sounds) }
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -55,6 +63,7 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
     LaunchedEffect(Unit) {
         snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
     }
+    PlaySounds(game, sounds)
     LaunchedEffect(Unit) {
         // The day's light changes only with the garden and the date; the shadows, with every hour.
         var known: Triple<Any, Any, SunMap>? = null
@@ -97,7 +106,7 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value ->
                             Log.i(TAG, "tap ${value.targetEntity?.id}")
-                            value.targetEntity?.let(scene::thingAt)?.let(game::turn)
+                            value.targetEntity?.let(hand::tap)
                         },
                     )
                 },
@@ -120,8 +129,62 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
 
+/** The sounds that follow the garden itself. The hand plays its own. */
+@Composable
+private fun PlaySounds(game: Game, sounds: Sounds) {
+    LaunchedEffect(Unit) { sounds.load() }
+    DisposableEffect(Unit) { onDispose { sounds.close() } }
+    // Silent when the player wants it, and when the garden is not on show.
+    LifecycleStartEffect(game.soundOn) {
+        sounds.turn(game.soundOn)
+        onStopOrDispose { sounds.turn(false) }
+    }
+    LaunchedEffect(Unit) {
+        var last = game.hour
+        snapshotFlow { game.sun.step(game.hour, SUN_NOTES) }
+            .drop(1)
+            .collect { step ->
+                // A hand that trembles between two notes plays only one.
+                if (abs(game.hour - last) > 0.1) {
+                    sounds.playSun(step)
+                    last = game.hour
+                }
+            }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { game.tableTurn to game.levelIndex }
+            .runningReduce { before, now ->
+                if (now.second == before.second) sounds.play(Sound.TABLE)
+                now
+            }
+            .collect {}
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { game.garden to game.happy }
+            .runningReduce { before, now ->
+                val (garden, happy) = now
+                // A garden that is opened or put back has nothing to say yet.
+                if (garden !== game.level.garden) {
+                    val better = happy - before.second
+                    val worse = before.second - happy
+                    if (better.isNotEmpty() && game.solved) sounds.play(Sound.SOLVED)
+                    else if (better.isNotEmpty()) sounds.play(Sound.HAPPY, garden[better.first().second].spot())
+                    else if (worse.isNotEmpty()) sounds.play(Sound.UNHAPPY, garden[worse.first().second].spot())
+                }
+                now
+            }
+            .collect {}
+    }
+}
+
+private fun Thing.spot() = Vec(x, 0.0, z).onTable()
+
 /** Turns a drag, which arrives as small steps in pixels, into a place in the garden. */
-private class Hand(private val game: Game, private val scene: Scene) {
+private class Hand(
+    private val game: Game,
+    private val scene: Scene,
+    private val sounds: Sounds,
+) {
     var content: SpatialViewContent? = null
     private var held: Entity? = null
     private var at = Vector3.ZERO
@@ -130,6 +193,14 @@ private class Hand(private val game: Game, private val scene: Scene) {
         held = entity
         // The hand keeps its own position, so that snapping to the grid never eats small moves.
         if (entity != null) at = scene.positionOf(entity)
+        entity?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PICK, at) }
+    }
+
+    fun tap(entity: Entity) {
+        val id = scene.thingAt(entity) ?: return
+        val before = game.garden
+        game.turn(id)
+        if (game.garden != before) sounds.play(Sound.TURN, scene.positionOf(entity))
     }
 
     fun drag(step: Offset3D, kind: InteractionKind) {
@@ -147,6 +218,7 @@ private class Hand(private val game: Game, private val scene: Scene) {
     }
 
     fun release() {
+        held?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PUT, scene.positionOf(it)) }
         held = null
     }
 
