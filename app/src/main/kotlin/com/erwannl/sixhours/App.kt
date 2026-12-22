@@ -1,0 +1,34 @@
+package com.erwannl.sixhours
+
+import android.app.Application
+import com.pico.spatial.ui.design.PicoTheme
+import com.pico.spatial.ui.foundation.dsl.Form
+import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
+import com.pico.spatial.ui.foundation.dsl.WindowContainer
+import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
+import com.pico.spatial.ui.foundation.dsl.WorldScale
+import com.pico.spatial.ui.foundation.dsl.launch
+import com.pico.spatial.ui.platform.LengthUnit
+import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
+
+class SixHoursApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        launch(::sixHours)
+    }
+}
+
+class LaunchActivity : SpatialLaunchActivity()
+
+/** One volume, the size of a big model on a table. It can be left open next to other apps. */
+fun sixHours(scope: SpatialAppScope) =
+    with(scope) {
+        WindowContainer(
+            id = "garden",
+            form = Form.Volumetric,
+            defaultSize = WindowContainerSize(1.0f, 0.8f, 0.9f, LengthUnit.Meters),
+            worldScale = WorldScale.Fixed,
+        ) {
+            PicoTheme { GardenTable() }
+        }
+    }

@@ -1,0 +1,133 @@
+package com.erwannl.sixhours
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.ViewCoordinateSpace
+import com.pico.spatial.core.math.EulerAngles
+import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.ui.foundation.content.SpatialView
+import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
+import com.pico.spatial.ui.geometry.Offset3D
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withContext
+import sixhours.SunMap
+
+/** The table: a plot of land, the sun above it and a panel in front. */
+@Composable
+fun GardenTable(game: Game = remember { Game() }) {
+    val scene = remember { Scene() }
+    val hand = remember { Hand(game, scene) }
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        var built = -1
+        snapshotFlow { game.levelIndex to game.garden }
+            .collect { (level, garden) ->
+                if (level != built) scene.build(garden.things)
+                built = level
+                scene.place(garden.things)
+            }
+    }
+    LaunchedEffect(Unit) { snapshotFlow { game.sun }.collect { scene.drawArc(it) } }
+    LaunchedEffect(Unit) {
+        snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
+    }
+    LaunchedEffect(Unit) {
+        // The day's light changes only with the garden and the date; the shadows, with every hour.
+        var known: Triple<Any, Any, SunMap>? = null
+        snapshotFlow { Triple(game.garden, game.sun, game.hour) }
+            .conflate()
+            .collect { (garden, sun, hour) ->
+                val picture =
+                    withContext(Dispatchers.Default) {
+                        val map =
+                            known?.takeIf { it.first == garden && it.second === sun }?.third
+                                ?: SunMap(garden, sun).also { known = Triple(garden, sun, it) }
+                        paintGround(garden, map, sun.direction(hour))
+                    }
+                scene.showGround(picture)
+            }
+    }
+
+    SpatialView(
+        modifier =
+            Modifier.fillMaxSize()
+                .pointerInput(Unit) {
+                    detectSpatialDragGesture(
+                        context = context,
+                        targetedToEntity = TargetEntity.any(),
+                        onDragStart = { _, value -> hand.grab(value.targetEntity) },
+                        onDragEnd = { hand.release() },
+                        onDragCancel = { hand.release() },
+                        onDrag = { hand.drag(it.dragAmount) },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectSpatialTapGesture(
+                        context = context,
+                        targetedToEntity = TargetEntity.any(),
+                        onTap = { value -> value.targetEntity?.let(scene::thingAt)?.let(game::turn) },
+                    )
+                },
+        initial = { content, attachments ->
+            hand.content = content
+            content.addEntity(scene.root)
+            attachments.entity(PANEL)?.let { panel ->
+                panel.components[TransformComponent::class.java]?.apply {
+                    position = Vector3(0f, -0.02f, 0.37f)
+                    eulerAngles = EulerAngles(-35f, 0f, 0f)
+                }
+                scene.root.addChild(panel)
+            }
+        },
+        attachments = { AttachmentPanel(PANEL) { Panel(game) } },
+    )
+}
+
+private const val PANEL = "panel"
+
+/** Turns a drag, which arrives as small steps in pixels, into a place in the garden. */
+private class Hand(private val game: Game, private val scene: Scene) {
+    var content: SpatialViewContent? = null
+    private var held: Entity? = null
+    private var at = Vector3.ZERO
+
+    fun grab(entity: Entity?) {
+        held = entity
+        // The hand keeps its own position, so that snapping to the grid never eats small moves.
+        if (entity != null) at = scene.positionOf(entity)
+    }
+
+    fun drag(step: Offset3D) {
+        val entity = held ?: return
+        at += onTable(step) ?: return
+        if (scene.isSun(entity)) {
+            game.dragSun(at.inGarden())
+        } else {
+            val spot = at.inGarden()
+            scene.thingAt(entity)?.let { game.move(it, spot.x, spot.z) }
+        }
+    }
+
+    fun release() {
+        held = null
+    }
+
+    private fun onTable(step: Offset3D): Vector3? {
+        val view = content ?: return null
+        fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.root)
+        return convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO)
+    }
+}

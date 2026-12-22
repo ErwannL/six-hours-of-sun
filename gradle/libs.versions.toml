@@ -1,0 +1,21 @@
+[versions]
+agp = "8.8.0"
+kotlin = "2.0.0"
+spatial = "6.3.4"
+
+[libraries]
+spatial-bom = { module = "com.pico.spatial:bom", version.ref = "spatial" }
+spatial-core = { module = "com.pico.spatial.core:core" }
+spatial-foundation = { module = "com.pico.spatial.foundation:foundation" }
+spatial-ui-platform = { module = "com.pico.spatial.ui:platform" }
+spatial-ui-foundation = { module = "com.pico.spatial.ui:foundation" }
+spatial-ui-design = { module = "com.pico.spatial.ui:design" }
+androidx-core = { module = "androidx.core:core-ktx", version = "1.13.0" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.7.0" }
+androidx-lifecycle-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version = "2.8.7" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
