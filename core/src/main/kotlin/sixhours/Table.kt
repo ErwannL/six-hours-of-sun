@@ -3,7 +3,6 @@ package sixhours
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * How the garden stands in front of the player: turned by [turn] degrees about its own vertical, then
@@ -29,8 +28,11 @@ data class Stand(val tip: Double, val turn: Double) {
         return Vec(v.x * cosTurn - z * sinTurn, y, v.x * sinTurn + z * cosTurn)
     }
 
+    /** The player's eye, in metres from the middle of the plot, as seen from the garden. */
+    val eye = toGarden(EYE)
+
     /** The direction of the player's eye, as seen from the garden. */
-    val sight = toGarden(TO_EYE)
+    val sight = eye.unit()
 
     /**
      * The movement along the ground that keeps a thing under the hand that points at it from afar.
@@ -42,8 +44,11 @@ data class Stand(val tip: Double, val turn: Double) {
     }
 }
 
-/** Where the player's eye is, seen from the garden: in front, a little above and to the right. */
-private val TO_EYE = Vec(0.2, 0.2, 1.0).let { it * (1 / sqrt(it dot it)) }
+/**
+ * Where the player's eye is when the garden opens, in metres from the middle of the plot: in front, a
+ * little above and to the right. Measured on a screenshot from the emulator.
+ */
+val EYE = Vec(0.30, 0.15, 1.26)
 
 /** The share of [bed] that the player sees past everything else. */
 fun Garden.seen(bed: Thing, stand: Stand): Double {

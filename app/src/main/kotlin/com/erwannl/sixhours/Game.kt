@@ -77,8 +77,8 @@ class Game {
         tableTurn += 90f
     }
 
-    /** [hand] is measured from the middle of the plot, in lengths of the sun's path. */
-    fun dragSun(hand: Vec, sight: Vec) = showHour(sun.follow(hand, hour, sight))
+    /** [hand] and [eye] are measured from the middle of the plot, in lengths of the sun's path. */
+    fun dragSun(hand: Vec, eye: Vec) = showHour(sun.follow(hand, hour, eye))
 
     fun move(id: String, x: Double, z: Double) {
         garden = garden.move(id, x, z)

@@ -85,8 +85,9 @@ class Scene {
         table.addChild(sunLight)
     }
 
-    val sight
-        get() = Stand(TIP, turned).sight
+    /** The player's eye, in lengths of the sun's path. */
+    val eyeOnSunPath
+        get() = Stand(TIP, turned).eye * (1 / ARC.toDouble())
 
     /** Turns a movement in the volume into the same movement on the table. */
     fun ontoTable(v: Vector3, pointing: Boolean): Vector3 {

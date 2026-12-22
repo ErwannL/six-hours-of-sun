@@ -139,7 +139,7 @@ private class Hand(private val game: Game, private val scene: Scene) {
         val pointing = !sun && kind != InteractionKind.DirectPinch && kind != InteractionKind.Poke
         at += onTable(step, pointing) ?: return
         if (sun) {
-            game.dragSun(at.onSunPath(), scene.sight)
+            game.dragSun(at.onSunPath(), scene.eyeOnSunPath)
         } else {
             val spot = at.inGarden()
             scene.thingAt(entity)?.let { game.move(it, spot.x, spot.z) }

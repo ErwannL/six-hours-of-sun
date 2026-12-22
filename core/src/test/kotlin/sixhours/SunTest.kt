@@ -46,7 +46,7 @@ class SunTest {
         assertEquals(1.0, sqrt(d dot d), 1e-9)
     }
 
-    private val inFront = Stand(32.0, 150.0).sight
+    private val inFront = Stand(32.0, 150.0).eye * (1 / ARC)
 
     @Test
     fun `dragging finds the hour back and stops at the horizon`() {
@@ -57,20 +57,30 @@ class SunTest {
     }
 
     @Test
-    fun `a drag along the path takes the sun through the whole day in every garden, without a jump`() =
+    fun `aiming along the path takes the sun through the day and back, without a jump`() =
         LEVELS.forEach { level ->
-            val sight = Stand(32.0, level.garden.bestTurn(32.0, level.place.latitude)).sight
+            val stand = Stand(32.0, level.garden.bestTurn(32.0, level.place.latitude))
             val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
-            var hour = sun.sunrise
-            // The hand moves in a plane facing the player: it never knows how deep the sun is.
-            val start = sun.direction(sun.sunrise)
-            for (step in 0..400) {
-                val wanted = sun.sunrise + sun.dayLength * step / 400
-                val hand = sun.direction(wanted).let { it - sight * ((it - start) dot sight) }
-                val next = sun.follow(hand, hour, sight)
-                assertTrue(abs(next - hour) < 0.6, "${level.title}: jumps from $hour to $next")
-                hour = next
-                assertEquals(wanted, hour, 0.75, level.title)
-            }
+            // The player may sit a little off the place the game takes the eye to be in.
+            for (off in listOf(Vec(0.0, 0.0, 0.0), Vec(0.1, 0.1, 0.1), Vec(-0.1, 0.1, -0.1), Vec(0.0, -0.1, 0.2)))
+                for (back in listOf(false, true)) {
+                    val eye = stand.toGarden(EYE + off) * (1 / ARC)
+                    val front = stand.toGarden(Vec(0.0, 0.0, 1.0))
+                    val hours = (0..400).map { sun.sunrise + sun.dayLength * it / 400 }.let { if (back) it.reversed() else it }
+                    val start = sun.direction(hours[0])
+                    var hour = hours[0]
+                    for (wanted in hours) {
+                        // The hand moves in an upright plane: it never knows how deep the sun is.
+                        val ray = sun.direction(wanted) - eye
+                        val hand = eye + ray * (((start - eye) dot front) / (ray dot front))
+                        val next = sun.follow(hand, hour, stand.eye * (1 / ARC))
+                        assertTrue(abs(next - hour) < 0.9, "${level.title}: jumps from $hour to $next")
+                        hour = next
+                        assertEquals(wanted, hour, if (off.z == 0.0) 0.1 else 1.5, "${level.title}, back $back, off $off")
+                    }
+                }
         }
 }
+
+/** The length of the sun's path on the table, in metres. */
+private const val ARC = 0.38
