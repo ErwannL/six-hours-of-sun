@@ -17,6 +17,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- The container this activity opens in. Same id, form, size and scale as in App.kt:
+                 without it the system opens its own default window and the app stops at launch. -->
+            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="garden" />
+            <!-- 2 = volumetric -->
+            <meta-data android:name="pico.spatial.windowcontainer.style" android:value="2" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="1.0x0.8x0.9" />
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize.unit" android:value="meters" />
+            <!-- 2 = fixed -->
+            <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="2" />
         </activity>
     </application>
 
