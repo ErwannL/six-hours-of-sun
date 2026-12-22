@@ -25,6 +25,7 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.sqrt
 import sixhours.Crop
 import sixhours.Kind
+import sixhours.METRE_ON_TABLE
 import sixhours.PLOT
 import sixhours.Stand
 import sixhours.Sun
@@ -32,7 +33,7 @@ import sixhours.Thing
 import sixhours.Vec
 
 /** Metres on the table for one metre of garden: a 10 m plot becomes 56 cm. */
-const val SCALE = 0.056f
+const val SCALE = METRE_ON_TABLE.toFloat()
 
 /** How far from the middle of the plot the little sun travels. */
 private const val ARC = 0.38f

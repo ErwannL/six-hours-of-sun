@@ -50,13 +50,17 @@ data class Stand(val tip: Double, val turn: Double) {
  */
 val EYE = Vec(0.30, 0.15, 1.26)
 
+/** The size on the table of one metre of the garden, in metres. */
+const val METRE_ON_TABLE = 0.056
+
 /** The share of [bed] that the player sees past everything else. */
 fun Garden.seen(bed: Thing, stand: Stand): Double {
+    val eye = stand.eye * (1 / METRE_ON_TABLE)
     val points =
         listOf(-0.9, -0.3, 0.3, 0.9).flatMap { u ->
             listOf(-0.8, 0.0, 0.8).map { v -> Vec(bed.x + u * bed.halfX, 0.3, bed.z + v * bed.halfZ) }
         }
-    return points.count { isLit(it, stand.sight) } / points.size.toDouble()
+    return points.count { isLit(it, (eye - it).unit()) } / points.size.toDouble()
 }
 
 /**
