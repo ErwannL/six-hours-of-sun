@@ -30,7 +30,7 @@ import sixhours.SunMap
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable(game: Game = remember { Game() }) {
+fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.firstLevel) } }) {
     val scene = remember { Scene() }
     val hand = remember { Hand(game, scene) }
     val context = LocalContext.current
@@ -79,13 +79,13 @@ fun GardenTable(game: Game = remember { Game() }) {
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { _, value ->
-                            Log.d(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
+                            Log.i(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
                             hand.grab(value.targetEntity)
                         },
                         onDragEnd = { hand.release() },
                         onDragCancel = { hand.release() },
                         onDrag = {
-                            Log.d(TAG, "drag ${it.interactionKind} ${it.dragAmount}")
+                            Log.i(TAG, "drag ${it.interactionKind} ${it.dragAmount}")
                             hand.drag(it.dragAmount)
                         },
                     )
@@ -95,7 +95,7 @@ fun GardenTable(game: Game = remember { Game() }) {
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value ->
-                            Log.d(TAG, "tap ${value.targetEntity?.id}")
+                            Log.i(TAG, "tap ${value.targetEntity?.id}")
                             value.targetEntity?.let(scene::thingAt)?.let(game::turn)
                         },
                     )
@@ -147,7 +147,8 @@ private class Hand(private val game: Game, private val scene: Scene) {
 
     private fun onTable(step: Offset3D): Vector3? {
         val view = content ?: return null
-        fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.table)
-        return convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO)
+        fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.root)
+        // The conversion gives sizes in metres but leaves out how the table is turned.
+        return scene.ontoTable(convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO))
     }
 }

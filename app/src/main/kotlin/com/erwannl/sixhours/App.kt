@@ -1,6 +1,8 @@
 package com.erwannl.sixhours
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.os.Bundle
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.Form
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
@@ -10,6 +12,7 @@ import com.pico.spatial.ui.foundation.dsl.WorldScale
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
+import sixhours.LEVELS
 
 class SixHoursApp : Application() {
     override fun onCreate() {
@@ -18,7 +21,20 @@ class SixHoursApp : Application() {
     }
 }
 
-class LaunchActivity : SpatialLaunchActivity()
+class LaunchActivity : SpatialLaunchActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            firstLevel = (intent.getIntExtra("level", 1) - 1).coerceIn(LEVELS.indices)
+        }
+        super.onCreate(savedInstanceState)
+    }
+
+    companion object {
+        var firstLevel = 0
+            private set
+    }
+}
 
 /** One volume, the size of a big model on a table. It can be left open next to other apps. */
 fun sixHours(scope: SpatialAppScope) =

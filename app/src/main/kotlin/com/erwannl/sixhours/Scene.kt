@@ -26,6 +26,7 @@ import kotlin.math.sqrt
 import sixhours.Crop
 import sixhours.Kind
 import sixhours.PLOT
+import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
@@ -36,6 +37,9 @@ const val SCALE = 0.056f
 /** How far from the middle of the plot the little sun travels. */
 private const val ARC = 0.38f
 private const val ARC_DOTS = 41
+
+/** How far the garden is tipped towards the player, in degrees. */
+private const val TIP = 32f
 private const val PLOT_ON_TABLE = (PLOT * SCALE).toFloat()
 
 fun Vec.onTable() = Vector3((x * SCALE).toFloat(), (y * SCALE).toFloat(), (z * SCALE).toFloat())
@@ -50,6 +54,7 @@ class Scene {
     /** The garden and its sun. Turned by the player; everything on it is placed in its own space. */
     val table = Entity()
     private val easel = Entity()
+    private var turned = 0.0
 
     private val paint = Paint()
     private val things = mutableMapOf<String, Entity>()
@@ -63,7 +68,7 @@ class Scene {
     init {
         // Tipped towards the player like a book on a stand: from a chair, a flat plot is just a line.
         easel.position = Vector3(-0.33f, -0.14f, 0f)
-        easel.quaternion = aboutX(32f)
+        easel.quaternion = aboutX(TIP)
         root.addChild(easel)
         easel.addChild(table)
         table.addChild(ball(0.011f, paint.tomato).at(0f, 0.004f, -PLOT_ON_TABLE / 2 - 0.004f))
@@ -77,7 +82,14 @@ class Scene {
         table.addChild(sunLight)
     }
 
+    /** Turns a movement in the volume into the same movement on the table. */
+    fun ontoTable(v: Vector3): Vector3 {
+        val moved = Stand(TIP.toDouble(), turned).toGarden(Vec(v.x.toDouble(), v.y.toDouble(), v.z.toDouble()))
+        return Vector3(moved.x.toFloat(), moved.y.toFloat(), moved.z.toFloat())
+    }
+
     fun turnTable(degrees: Float) {
+        turned = degrees.toDouble()
         table.quaternion = aboutY(degrees)
     }
 
@@ -242,10 +254,15 @@ private class Paint {
             setBaseColor(colour(hex))
             setRoughness(0.9f)
             setMetallic(0f)
+            // Shared by every garden: without this, clearing one garden closes them.
+            toGlobal()
         }
 
     private fun glow(hex: Int): Material =
-        UnlitMaterial.create(BlendingMode.OPAQUE).apply { setBaseColor(colour(hex)) }
+        UnlitMaterial.create(BlendingMode.OPAQUE).apply {
+            setBaseColor(colour(hex))
+            toGlobal()
+        }
 
     private fun colour(hex: Int) = Color4.fromSRGBHex("#%06X".format(hex))
 }
