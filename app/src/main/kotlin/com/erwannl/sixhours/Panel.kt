@@ -57,15 +57,15 @@ fun Panel(game: Game) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${game.levelIndex + 1} of ${LEVELS.size}  ${game.level.place.label}", color = Dim, fontSize = 16.sp)
-            Text("${clock(game.hour)} by the sun", color = Straw, fontSize = 16.sp)
+            Text("${game.levelIndex + 1} of ${LEVELS.size}  ${game.level.place.label}", color = Dim, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+            Text("${clock(game.hour)} by the sun", color = Straw, fontSize = 20.sp, fontWeight = FontWeight.Medium)
         }
-        Text(game.level.title, color = Paper, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text(game.level.title, color = Paper, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text(
             if (game.solved) solvedLine(game) else game.level.brief,
             color = if (game.solved) Good else Paper,
-            fontSize = 18.sp,
-            lineHeight = 25.sp,
+            fontSize = 21.sp,
+            lineHeight = 28.sp,
         )
 
         game.days.getValue(game.season).forEach { (bed, day) -> BedRow(bed, day) }
@@ -84,6 +84,7 @@ fun Panel(game: Game) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { playing = !playing }) { Text(if (playing) "Stop" else "Play the day") }
             Button(onClick = { game.restart() }) { Text("Put it back") }
+            Button(onClick = { game.turnTable() }) { Text("Turn the table") }
             if (game.solved) {
                 Button(onClick = { game.open(if (game.isLast) 0 else game.levelIndex + 1) }) {
                     Text(if (game.isLast) "Start again" else "Next garden")
@@ -91,9 +92,11 @@ fun Panel(game: Game) {
             }
         }
         Text(
-            "Drag the sun along its path. Drag what you can move, tap it to turn it.",
+            "Drag the sun along its path. Drag what you can move, tap it to turn it. The red bead is north.",
             color = Dim,
-            fontSize = 14.sp,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 24.sp,
         )
     }
 }
@@ -104,11 +107,11 @@ private fun BedRow(bed: Thing, day: BedDay) {
     val happy = day.hours in crop.hours
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${crop.label}: ${crop.wish}", color = Paper, fontSize = 18.sp)
+            Text("${crop.label}: ${crop.wish}", color = Paper, fontSize = 21.sp)
             Text(
                 "%.1f h".format(day.hours) + if (happy) ", happy" else ", not happy",
                 color = if (happy) Good else Straw,
-                fontSize = 18.sp,
+                fontSize = 21.sp,
                 fontWeight = FontWeight.Bold,
             )
         }

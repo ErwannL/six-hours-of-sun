@@ -1,5 +1,8 @@
 package com.erwannl.sixhours
 
+import android.util.Log
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,11 +23,12 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import sixhours.SunMap
 
-/** The table: a plot of land, the sun above it and a panel in front. */
+/** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
 fun GardenTable(game: Game = remember { Game() }) {
     val scene = remember { Scene() }
@@ -39,6 +43,12 @@ fun GardenTable(game: Game = remember { Game() }) {
                 built = level
                 scene.place(garden.things)
             }
+    }
+    val turn = remember { Animatable(game.tableTurn) }
+    LaunchedEffect(Unit) {
+        scene.turnTable(turn.value)
+        snapshotFlow { game.tableTurn }
+            .collectLatest { turn.animateTo(it, tween(700)) { scene.turnTable(value) } }
     }
     LaunchedEffect(Unit) { snapshotFlow { game.sun }.collect { scene.drawArc(it) } }
     LaunchedEffect(Unit) {
@@ -68,17 +78,26 @@ fun GardenTable(game: Game = remember { Game() }) {
                     detectSpatialDragGesture(
                         context = context,
                         targetedToEntity = TargetEntity.any(),
-                        onDragStart = { _, value -> hand.grab(value.targetEntity) },
+                        onDragStart = { _, value ->
+                            Log.d(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
+                            hand.grab(value.targetEntity)
+                        },
                         onDragEnd = { hand.release() },
                         onDragCancel = { hand.release() },
-                        onDrag = { hand.drag(it.dragAmount) },
+                        onDrag = {
+                            Log.d(TAG, "drag ${it.interactionKind} ${it.dragAmount}")
+                            hand.drag(it.dragAmount)
+                        },
                     )
                 }
                 .pointerInput(Unit) {
                     detectSpatialTapGesture(
                         context = context,
                         targetedToEntity = TargetEntity.any(),
-                        onTap = { value -> value.targetEntity?.let(scene::thingAt)?.let(game::turn) },
+                        onTap = { value ->
+                            Log.d(TAG, "tap ${value.targetEntity?.id}")
+                            value.targetEntity?.let(scene::thingAt)?.let(game::turn)
+                        },
                     )
                 },
         initial = { content, attachments ->
@@ -86,8 +105,8 @@ fun GardenTable(game: Game = remember { Game() }) {
             content.addEntity(scene.root)
             attachments.entity(PANEL)?.let { panel ->
                 panel.components[TransformComponent::class.java]?.apply {
-                    position = Vector3(0f, -0.02f, 0.37f)
-                    eulerAngles = EulerAngles(-35f, 0f, 0f)
+                    position = Vector3(0.43f, -0.02f, 0.1f)
+                    eulerAngles = EulerAngles(-8f, -18f, 0f)
                 }
                 scene.root.addChild(panel)
             }
@@ -96,6 +115,7 @@ fun GardenTable(game: Game = remember { Game() }) {
     )
 }
 
+private const val TAG = "SixHours"
 private const val PANEL = "panel"
 
 /** Turns a drag, which arrives as small steps in pixels, into a place in the garden. */
@@ -127,7 +147,7 @@ private class Hand(private val game: Game, private val scene: Scene) {
 
     private fun onTable(step: Offset3D): Vector3? {
         val view = content ?: return null
-        fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.root)
+        fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.table)
         return convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO)
     }
 }

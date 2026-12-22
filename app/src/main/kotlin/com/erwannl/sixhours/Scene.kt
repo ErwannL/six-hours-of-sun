@@ -44,7 +44,12 @@ fun Vector3.inGarden() = Vec(x / SCALE.toDouble(), y / SCALE.toDouble(), z / SCA
 
 /** Every entity on the table. It only shows things: [Game] decides where they are. */
 class Scene {
+    /** Stands still in the volume, garden on the left, panel on the right. */
     val root = Entity()
+
+    /** The garden and its sun. Turned by the player; everything on it is placed in its own space. */
+    val table = Entity()
+    private val easel = Entity()
 
     private val paint = Paint()
     private val things = mutableMapOf<String, Entity>()
@@ -56,15 +61,24 @@ class Scene {
     private val dots = List(ARC_DOTS) { ball(0.0025f, paint.arc) }
 
     init {
-        root.position = Vector3(0f, -0.24f, 0f)
-        root.addChild(box(PLOT_ON_TABLE + 0.02f, 0.03f, PLOT_ON_TABLE + 0.02f, paint.wood).at(0f, -0.0165f, 0f))
-        root.addChild(ModelEntity(plotMesh(), ground).at(0f, 0f, 0f))
-        dots.forEach { root.addChild(it) }
+        // Tipped towards the player like a book on a stand: from a chair, a flat plot is just a line.
+        easel.position = Vector3(-0.33f, -0.14f, 0f)
+        easel.quaternion = aboutX(32f)
+        root.addChild(easel)
+        easel.addChild(table)
+        table.addChild(ball(0.011f, paint.tomato).at(0f, 0.004f, -PLOT_ON_TABLE / 2 - 0.004f))
+        table.addChild(box(PLOT_ON_TABLE + 0.02f, 0.03f, PLOT_ON_TABLE + 0.02f, paint.wood).at(0f, -0.0165f, 0f))
+        table.addChild(ModelEntity(plotMesh(), ground).at(0f, 0f, 0f))
+        dots.forEach { table.addChild(it) }
 
         sunBall.canBeGrabbed(ShapeResource.createSphere(0.045f))
-        root.addChild(sunBall)
+        table.addChild(sunBall)
         sunLight.components.set(DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), 1500f))
-        root.addChild(sunLight)
+        table.addChild(sunLight)
+    }
+
+    fun turnTable(degrees: Float) {
+        table.quaternion = aboutY(degrees)
     }
 
     fun isSun(entity: Entity) = entity.id == sunBall.id
@@ -89,7 +103,7 @@ class Scene {
                 entity.canBeGrabbed(shape.offsetByTranslation(Vec(0.0, height / 2, 0.0).onTable()))
             }
             things[thing.id] = entity
-            root.addChild(entity)
+            table.addChild(entity)
         }
     }
 
@@ -263,7 +277,7 @@ private var Entity.quaternion: Quat
         components[TransformComponent::class.java]?.quaternion = value
     }
 
-/** The plot's surface, facing up, with the top left of the picture in the north-west corner. */
+/** The plot's surface, facing up, with the top left of the picture in the north-west corner. V goes up. */
 private fun plotMesh(): MeshResource {
     val half = PLOT_ON_TABLE / 2
     val corners = listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)
@@ -273,7 +287,7 @@ private fun plotMesh(): MeshResource {
             triangleIndices = listOf(0, 3, 2, 0, 2, 1),
             normals = corners.map { Vector3.UP },
             tangents = emptyList(),
-            uv0 = corners.map { (x, z) -> Vector2((x + 1) / 2, (z + 1) / 2) },
+            uv0 = corners.map { (x, z) -> Vector2((x + 1) / 2, (1 - z) / 2) },
         ),
         BoundingBox(Vector3(-half, -0.001f, -half), Vector3(half, 0.001f, half)),
         "plot",
@@ -284,6 +298,11 @@ private fun Vec.onArc() = Vector3((x * ARC).toFloat(), (y * ARC).toFloat(), (z *
 
 private val NO_TURN = Quat(0f, 0f, 0f, 1f)
 private val QUARTER_TURN = aboutY(90f)
+
+private fun aboutX(degrees: Float): Quat {
+    val half = Math.toRadians(degrees / 2.0)
+    return Quat(kotlin.math.sin(half).toFloat(), 0f, 0f, kotlin.math.cos(half).toFloat())
+}
 
 private fun aboutY(degrees: Float): Quat {
     val half = Math.toRadians(degrees / 2.0)

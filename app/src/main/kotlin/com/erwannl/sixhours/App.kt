@@ -26,7 +26,8 @@ fun sixHours(scope: SpatialAppScope) =
         WindowContainer(
             id = "garden",
             form = Form.Volumetric,
-            defaultSize = WindowContainerSize(1.0f, 0.8f, 0.9f, LengthUnit.Meters),
+            defaultSize = WindowContainerSize(1.5f, 0.9f, 0.9f, LengthUnit.Meters),
+            enableMaterialBackground = false,
             worldScale = WorldScale.Fixed,
         ) {
             PicoTheme { GardenTable() }

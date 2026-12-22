@@ -3,10 +3,13 @@ package com.erwannl.sixhours
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sixhours.BedDay
+import sixhours.Garden
+import sixhours.Kind
 import sixhours.LEVELS
 import sixhours.Season
 import sixhours.Sun
@@ -29,6 +32,10 @@ class Game {
     var hour by mutableDoubleStateOf(10.0)
         private set
 
+    /** How far the table is turned, in degrees. It always grows, so the table keeps its direction. */
+    var tableTurn by mutableFloatStateOf(seenFrom(LEVELS[0].garden))
+        private set
+
     val sun by derivedStateOf { Sun(level.place.latitude, season.dayOfYear) }
 
     /** Each bed's day, on every date that counts. */
@@ -47,6 +54,7 @@ class Game {
 
     fun open(index: Int) {
         levelIndex = index
+        tableTurn = seenFrom(level.garden)
         season = level.seasons[0]
         restart()
     }
@@ -65,6 +73,10 @@ class Game {
         showHour(hour)
     }
 
+    fun turnTable() {
+        tableTurn += 90f
+    }
+
     fun dragSun(towards: Vec) = showHour(sun.hourNearest(towards))
 
     fun move(id: String, x: Double, z: Double) {
@@ -74,4 +86,10 @@ class Game {
     fun turn(id: String) {
         garden = garden.turn(id)
     }
+}
+
+/** Puts the house at the back of the table, so that it never hides the beds behind it. */
+private fun seenFrom(garden: Garden): Float {
+    val house = garden.things.firstOrNull { it.kind == Kind.HOUSE } ?: return 0f
+    return if (house.z > 0) 150f else -30f
 }
