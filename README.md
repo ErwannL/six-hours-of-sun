@@ -33,6 +33,11 @@ cannot be solved or solves itself.
 The APK lands in `app/build/outputs/apk/debug`. Install it on a PICO headset or in the PICO Emulator
 with `adb install`.
 
+## Playing
+
+Drag the sun to look at another hour. Drag what you can move, tap it to turn it. "Undo" takes back
+one drag or one turn at a time, and "Put it back" can be undone as well.
+
 ## Sound
 
 Every sound comes from the thing that makes it: the sun plays one note for each step of its climb, a

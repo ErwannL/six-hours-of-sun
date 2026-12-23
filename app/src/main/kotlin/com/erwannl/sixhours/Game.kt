@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sixhours.BedDay
+import sixhours.History
 import sixhours.Level
 import sixhours.LEVELS
 import sixhours.Season
@@ -25,8 +26,13 @@ class Game {
 
     var season: Season by mutableStateOf(LEVELS[0].seasons[0])
 
-    var garden by mutableStateOf(LEVELS[0].garden)
-        private set
+    private var history by mutableStateOf(History(LEVELS[0].garden))
+
+    val garden
+        get() = history.garden
+
+    val canUndo
+        get() = history.canUndo
 
     /** Solar time, always between sunrise and sunset. */
     var hour by mutableDoubleStateOf(10.0)
@@ -66,12 +72,26 @@ class Game {
         levelIndex = index
         tableTurn = bestTurn(level)
         season = level.seasons[0]
-        restart()
+        history = History(level.garden)
+        showHour(10.0)
     }
 
     fun restart() {
-        garden = level.garden
+        history = history.change(level.garden)
         showHour(10.0)
+    }
+
+    fun undo() {
+        history = history.undo()
+    }
+
+    /** Everything that moves between [grab] and [release] is taken back in one go. */
+    fun grab() {
+        history = history.grab()
+    }
+
+    fun release() {
+        history = history.release()
     }
 
     fun showHour(value: Double) {
@@ -91,11 +111,11 @@ class Game {
     fun dragSun(hand: Vec, eye: Vec) = showHour(sun.follow(hand, hour, eye))
 
     fun move(id: String, x: Double, z: Double) {
-        garden = garden.move(id, x, z)
+        history = history.change(garden.move(id, x, z))
     }
 
     fun turn(id: String) {
-        garden = garden.turn(id)
+        history = history.change(garden.turn(id))
     }
 }
 

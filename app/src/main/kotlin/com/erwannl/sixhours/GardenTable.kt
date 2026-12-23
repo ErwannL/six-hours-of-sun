@@ -191,6 +191,7 @@ private class Hand(
 
     fun grab(entity: Entity?) {
         held = entity
+        game.grab()
         // The hand keeps its own position, so that snapping to the grid never eats small moves.
         if (entity != null) at = scene.positionOf(entity)
         entity?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PICK, at) }
@@ -220,6 +221,7 @@ private class Hand(
     fun release() {
         held?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PUT, scene.positionOf(it)) }
         held = null
+        game.release()
     }
 
     private fun onTable(step: Offset3D, pointing: Boolean): Vector3? {

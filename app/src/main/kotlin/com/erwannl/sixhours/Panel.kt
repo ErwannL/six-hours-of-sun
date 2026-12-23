@@ -86,7 +86,9 @@ fun Panel(game: Game) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = { playing = !playing }) { Text(if (playing) "Stop" else "Play the day") }
-            Button(onClick = { game.restart() }) { Text("Put it back") }
+            Button(onClick = { game.undo() }, enabled = game.canUndo) { Text("Undo") }
+            // A solved garden needs the room for the way on, and can still be undone.
+            if (!game.solved) Button(onClick = { game.restart() }) { Text("Put it back") }
             Button(onClick = { game.turnTable() }) { Text("Turn the table") }
             if (game.solved) {
                 Button(onClick = { game.open(if (game.isLast) 0 else game.levelIndex + 1) }) {
