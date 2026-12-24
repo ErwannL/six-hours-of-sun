@@ -1,5 +1,6 @@
 package com.erwannl.sixhours
 
+import android.os.SystemClock
 import android.util.Log
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
@@ -8,8 +9,17 @@ import com.pico.spatial.core.ecs.audio.AudioPlayerController
 import com.pico.spatial.core.ecs.audio.DistanceAttenuationMode
 import com.pico.spatial.core.ecs.resource.AudioResource
 import com.pico.spatial.core.math.Vector3
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import sixhours.Kind
+import sixhours.Thing
+import sixhours.Vec
 
 /** Every sound comes from where it happens: the sun, the bed, the shed. tools/make_sounds.py makes them. */
 enum class Sound {
@@ -20,20 +30,34 @@ enum class Sound {
     HAPPY,
     UNHAPPY,
     SOLVED,
+    HOUR,
+    PAGE,
 }
 
 /** The sun has one note for each step of its climb. */
 const val SUN_NOTES = 8
 
 class Sounds(private val scene: Scene) {
-    private val sources = mutableMapOf<String, Pair<Entity, AudioPlayerController>>()
+    private class Voice(val source: Entity, val player: AudioPlayerController) {
+        var volume = 0f
+        var playing = false
+    }
+
+    private val voices = mutableMapOf<String, Voice>()
     private val resources = mutableListOf<AudioResource>()
+    private var things = emptyList<Thing>()
+
+    /** How loud each loop should be. [glide] takes it there. */
+    private var goals = emptyMap<String, Float>()
     private var on = false
+    private var ready = false
+    private var hushedUntil = 0L
+    private var other = false
 
     /** A game without sound is still a game, so a sound that cannot be loaded is only left out. */
     suspend fun load() {
-        val names = Sound.entries.map { it.file } + List(SUN_NOTES, ::sunNote) + GARDEN
-        for (name in names) {
+        // What the hand does comes first: the score can wait, a silent knock cannot.
+        for (name in EFFECTS + LOOPS) {
             try {
                 val resource =
                     withContext(Dispatchers.IO) {
@@ -45,60 +69,201 @@ class Sounds(private val scene: Scene) {
                 source.components.set(
                     ObjectAudioComponent(distanceAttenuationMode = DistanceAttenuationMode.FIXED)
                 )
-                scene.table.addChild(source)
-                source.prepareAudio(resource)?.let { sources[name] = source to it }
+                // The panel stands still while the table turns.
+                (if (name == Sound.PAGE.file) scene.root else scene.table).addChild(source)
+                val player = source.prepareAudio(resource) ?: continue
+                if (name in LOOPS) player.setLoop(true)
+                voices[name] = Voice(source, player)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "no sound $name", e)
             }
         }
-        Log.i(TAG, "sounds ready: ${sources.size} of ${names.size}")
-        sources[GARDEN]?.second?.apply {
-            setLoop(true)
-            setVolume(GARDEN_VOLUME)
-        }
-        if (on) startGarden()
+        Log.i(TAG, "sounds ready: ${voices.size} of ${EFFECTS.size + LOOPS.size}")
+        ready = true
+        settle(things)
+        if (on) startScore()
     }
 
-    fun play(sound: Sound, at: Vector3 = Vector3.ZERO) = play(sound.file, at)
+    /** Takes every loop softly to the volume it should have, for as long as the game is open. */
+    suspend fun glide() {
+        while (true) {
+            delay(GLIDE_STEP)
+            if (!on || !ready) continue
+            val hush = if (SystemClock.uptimeMillis() < hushedUntil) HUSHED else 1f
+            for (name in LOOPS) {
+                val voice = voices[name] ?: continue
+                val goal = (goals[name] ?: 0f) * if (name in SCORE) hush else 1f
+                // The score plays on unheard, to stay in time. A bird or a bee just comes and goes.
+                if (name !in SCORE && !voice.playing && goal > 0f) start(voice)
+                if (voice.volume == goal) continue
+                val step = (goal - voice.volume) * GLIDE
+                voice.volume = if (abs(step) < 0.0005f) goal else voice.volume + step
+                quietly { voice.player.setVolume(voice.volume) }
+                if (name !in SCORE && voice.volume == 0f) stop(voice)
+            }
+        }
+    }
+
+    /**
+     * The score and the life of the garden follow the sun and the beds. [day] goes from 0 at sunrise
+     * to 1 at sunset, and [happyShare] from 0 to 1, when every bed is happy.
+     */
+    fun follow(day: Float, happyShare: Float) {
+        val now = day.coerceIn(0f, 1f)
+        val height = sin(PI.toFloat() * now)
+        val noon = ramp(height, 0.45f, 0.9f)
+        // Sine and cosine keep the loudness level while one stem hands over to the next. At midday only
+        // the noon stem is heard, so that is where dawn can become dusk.
+        val low = cos(noon * PI.toFloat() / 2)
+        val heat = ramp(height, 0.6f, 0.95f)
+        val evening = ramp(now, 0.72f, 0.95f)
+        goals =
+            mapOf(
+                "dawn" to if (now < 0.5f) low else 0f,
+                "noon" to sin(noon * PI.toFloat() / 2),
+                "dusk" to if (now < 0.5f) 0f else low,
+                "company" to ramp(happyShare, 0f, 0.5f),
+                "full" to ramp(happyShare, 0.5f, 1f),
+                "wind" to 0.7f + 0.3f * height,
+                "birds" to maxOf(1f - ramp(now, 0.15f, 0.5f), 0.25f) * (1 - evening),
+                "bees" to heat,
+                "cicadas" to ramp(height, 0.8f, 1f),
+                "crickets" to evening,
+            )
+    }
+
+    /** Tells what stands where: a tree sounds unlike a shed, and its birds go where it goes. */
+    fun settle(things: List<Thing>) {
+        this.things = things
+        val tree = things.firstOrNull { it.kind == Kind.TREE }
+        // Without a tree the birds sit on the tallest thing there is.
+        val perch = tree ?: things.maxByOrNull { it.kind.height }
+        val bed = things.firstOrNull { it.kind == Kind.BED }
+        put("birds", perch?.let { Vec(it.x, it.kind.height, it.z) } ?: Vec(-4.0, 3.0, -4.0))
+        put("wind", tree?.let { Vec(it.x, it.kind.height * 0.7, it.z) } ?: Vec(-4.0, 2.0, 0.0))
+        put("bees", bed?.let { Vec(it.x, 0.6, it.z) } ?: Vec(0.0, 0.6, 0.0))
+        put("cicadas", Vec(-4.5, 0.5, -4.5))
+        put("crickets", Vec(4.0, 0.1, 4.0))
+    }
+
+    fun play(sound: Sound, at: Vector3 = Vector3.ZERO) {
+        if (sound == Sound.SOLVED) hushedUntil = SystemClock.uptimeMillis() + HUSH
+        when (sound) {
+            Sound.PICK,
+            Sound.PUT -> {
+                // Two of each, in turn, so that the same gesture never sounds quite the same twice.
+                other = !other
+                play("${sound.file}_${touched(at)}${if (other) 1 else 0}", at)
+            }
+            Sound.PAGE -> play(sound.file, PANEL_SIDE)
+            else -> play(sound.file, at)
+        }
+    }
 
     fun playSun(step: Int) = play(sunNote(step), scene.sunPosition)
 
     fun turn(on: Boolean) {
         if (on == this.on) return
         this.on = on
-        if (on) startGarden() else sources.values.forEach { it.second.stop() }
+        if (!on) voices.values.forEach(::stop) else if (ready) startScore()
     }
 
     fun close() {
         on = false
-        sources.values.forEach { (_, player) ->
-            player.stop()
-            player.close()
+        ready = false
+        voices.values.forEach {
+            stop(it)
+            quietly { it.player.close() }
         }
-        sources.clear()
-        resources.forEach { it.close() }
+        voices.clear()
+        resources.forEach { quietly { it.close() } }
         resources.clear()
     }
 
-    private fun startGarden() {
-        val playing = sources[GARDEN]?.second?.play()
-        Log.i(TAG, "garden sound: $playing")
+    /** All stems start together, silent. They are 40 or 20 seconds long, so they stay together. */
+    private fun startScore() = SCORE.mapNotNull(voices::get).forEach(::start)
+
+    private fun start(voice: Voice) {
+        voice.volume = 0f
+        voice.playing = true
+        quietly {
+            voice.player.setVolume(0f)
+            voice.player.play()
+        }
+    }
+
+    private fun stop(voice: Voice) {
+        voice.volume = 0f
+        voice.playing = false
+        quietly { voice.player.stop() }
     }
 
     private fun play(name: String, at: Vector3) {
         if (!on) return
-        val (source, player) = sources[name] ?: return
-        source.position = at
-        player.stop()
-        Log.i(TAG, "sound $name: ${player.play()}")
+        val voice = voices[name] ?: return
+        quietly {
+            voice.source.position = at
+            voice.player.stop()
+            voice.player.play()
+        }
     }
 
-    private val Sound.file
-        get() = name.lowercase()
+    private fun put(name: String, spot: Vec) {
+        voices[name]?.source?.position = spot.onTable()
+    }
 
-    private fun sunNote(step: Int) = "sun$step"
+    /** What the thing nearest to [at] is made of. */
+    private fun touched(at: Vector3): String {
+        val spot = at.inGarden()
+        val thing = things.minByOrNull { (it.x - spot.x) * (it.x - spot.x) + (it.z - spot.z) * (it.z - spot.z) }
+        return when (thing?.kind) {
+            Kind.TREE -> "leaves"
+            Kind.BED -> "clay"
+            else -> "wood"
+        }
+    }
+
+    /** The sound engine may refuse. That is worth a line in the log, never the game. */
+    private inline fun quietly(act: () -> Unit) {
+        try {
+            act()
+        } catch (e: Exception) {
+            Log.w(TAG, "a sound failed", e)
+        }
+    }
+}
+
+private val Sound.file
+    get() = name.lowercase()
+
+private fun sunNote(step: Int) = "sun$step"
+
+/** Goes softly from 0 at [from] to 1 at [to]. */
+private fun ramp(value: Float, from: Float, to: Float): Float {
+    val x = ((value - from) / (to - from)).coerceIn(0f, 1f)
+    return x * x * (3 - 2 * x)
 }
 
 private const val TAG = "SixHours"
-private const val GARDEN = "garden"
-private const val GARDEN_VOLUME = 0.35f
+
+private val SCORE = listOf("dawn", "noon", "dusk", "company", "full")
+private val LOOPS = SCORE + listOf("wind", "birds", "bees", "cicadas", "crickets")
+private val TOUCHES =
+    listOf(Sound.PICK, Sound.PUT).flatMap { touch ->
+        listOf("wood", "clay", "leaves").flatMap { listOf("${touch.file}_${it}0", "${touch.file}_${it}1") }
+    }
+private val EFFECTS =
+    TOUCHES + (Sound.entries - Sound.PICK - Sound.PUT).map { it.file } + List(SUN_NOTES, ::sunNote)
+
+/** The panel stands to the right of the garden. */
+private val PANEL_SIDE = Vector3(0.3f, 0f, 0f)
+
+/** Every 40 ms a volume goes this part of the way that is left: a change takes about a second. */
+private const val GLIDE_STEP = 40L
+private const val GLIDE = 0.12f
+
+/** The score steps back while the solved flourish plays. */
+private const val HUSHED = 0.35f
+private const val HUSH = 2800L

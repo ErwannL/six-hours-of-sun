@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.floor
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
@@ -82,7 +83,7 @@ fun GardenTable() {
                 save.edit().putString(LAST_GARDEN, it).apply()
             }
     }
-    PlaySounds(game, sounds)
+    PlaySounds(game, scene, sounds)
     LaunchedEffect(Unit) {
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
@@ -172,9 +173,36 @@ private const val LAST_GARDEN = "last garden"
 
 /** The sounds that follow the garden itself. The hand plays its own. */
 @Composable
-private fun PlaySounds(game: Game, sounds: Sounds) {
-    LaunchedEffect(Unit) { sounds.load() }
+private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
+    LaunchedEffect(Unit) {
+        sounds.load()
+        sounds.glide()
+    }
     DisposableEffect(Unit) { onDispose { sounds.close() } }
+    LaunchedEffect(Unit) { snapshotFlow { game.garden }.collect { sounds.settle(it.things) } }
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+                val day = if (game.sun.dayLength > 0) (game.hour - game.sun.sunrise) / game.sun.dayLength else 0.5
+                val wishes = game.garden.beds.size * game.level.seasons.size
+                day.toFloat() to if (wishes > 0) game.happy.size.toFloat() / wishes else 0f
+            }
+            .collect { (day, happyShare) -> sounds.follow(day, happyShare) }
+    }
+    LaunchedEffect(Unit) {
+        // A tick each time the sun passes a full hour. A leap is a new garden, not a hand on the sun.
+        snapshotFlow { game.levelIndex to floor(game.hour).toInt() }
+            .runningReduce { before, now ->
+                if (now.first == before.first && abs(now.second - before.second) <= 2) {
+                    sounds.play(Sound.HOUR, scene.sunPosition)
+                }
+                now
+            }
+            .collect {}
+    }
+    LaunchedEffect(Unit) {
+        // The panel turns a page for another garden or another date.
+        snapshotFlow { game.levelIndex to game.season }.drop(1).collect { sounds.play(Sound.PAGE) }
+    }
     // Silent when the player wants it, and when the garden is not on show.
     LifecycleStartEffect(game.soundOn) {
         sounds.turn(game.soundOn)
