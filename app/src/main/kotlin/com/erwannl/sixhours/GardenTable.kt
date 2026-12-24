@@ -1,5 +1,6 @@
 package com.erwannl.sixhours
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -26,6 +27,7 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
@@ -38,11 +40,17 @@ import sixhours.Vec
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.firstLevel) } }) {
+fun GardenTable() {
+    val context = LocalContext.current
+    val save = remember { context.getSharedPreferences("game", Context.MODE_PRIVATE) }
+    val game = remember {
+        Game().apply {
+            LaunchActivity.levelToTest?.let { open(it) } ?: resume(save.getString(LAST_GARDEN, null))
+        }
+    }
     val scene = remember { Scene() }
     val sounds = remember { Sounds(scene) }
     val hand = remember { Hand(game, scene, sounds) }
-    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         var built = -1
@@ -62,6 +70,14 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
     LaunchedEffect(Unit) { snapshotFlow { game.sun }.collect { scene.drawArc(it) } }
     LaunchedEffect(Unit) {
         snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
+    }
+    LaunchedEffect(Unit) {
+        // A drag goes through many gardens: only one where the hand rests is worth writing down.
+        snapshotFlow { game.saved() }
+            .collectLatest {
+                delay(300)
+                save.edit().putString(LAST_GARDEN, it).apply()
+            }
     }
     PlaySounds(game, sounds)
     LaunchedEffect(Unit) {
@@ -128,6 +144,7 @@ fun GardenTable(game: Game = remember { Game().apply { open(LaunchActivity.first
 
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
+private const val LAST_GARDEN = "last garden"
 
 /** The sounds that follow the garden itself. The hand plays its own. */
 @Composable

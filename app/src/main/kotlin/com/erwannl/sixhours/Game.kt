@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import sixhours.BedDay
+import sixhours.Garden
 import sixhours.History
 import sixhours.Level
 import sixhours.LEVELS
@@ -16,6 +17,8 @@ import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.bestTurn
+import sixhours.restore
+import sixhours.save
 
 /** What the player sees and can change. The garden's rules live in the core module. */
 class Game {
@@ -68,12 +71,21 @@ class Game {
 
     val isLast by derivedStateOf { levelIndex == LEVELS.lastIndex }
 
-    fun open(index: Int) {
+    /** Opens a level, with its things where [garden] has them. */
+    fun open(index: Int, garden: Garden = LEVELS[index].garden) {
         levelIndex = index
         tableTurn = bestTurn(level)
         season = level.seasons[0]
-        history = History(level.garden)
+        history = History(garden)
         showHour(10.0)
+    }
+
+    fun saved() = save(level, garden)
+
+    /** Goes back to the garden that was [saved], or to the first one. */
+    fun resume(text: String?) {
+        val (level, garden) = text?.let(::restore) ?: return open(0)
+        open(LEVELS.indexOf(level), garden)
     }
 
     fun restart() {

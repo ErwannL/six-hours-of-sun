@@ -25,13 +25,15 @@ class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            firstLevel = (intent.getIntExtra("level", 1) - 1).coerceIn(LEVELS.indices)
+            val level = intent.getIntExtra("level", 0)
+            if (level > 0) levelToTest = (level - 1).coerceIn(LEVELS.indices)
         }
         super.onCreate(savedInstanceState)
     }
 
     companion object {
-        var firstLevel = 0
+        /** The garden asked for on the command line, which then opens instead of the last one played. */
+        var levelToTest: Int? = null
             private set
     }
 }
