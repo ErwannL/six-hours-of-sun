@@ -50,7 +50,7 @@ private val DAY = PAGE_WIDTH - CARD_PAD * 2 - MARGIN - GAP
 /** How much of a bed's day there is room to tell. */
 enum class Detail(val height: Dp) {
     SHORT(58.dp),
-    FULL(100.dp),
+    FULL(80.dp),
     LARGE(190.dp);
 
     companion object {
@@ -104,7 +104,7 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: Double, detail: Detail, mod
             Box(Modifier.width(MARGIN), contentAlignment = Alignment.Center) {
                 Sketch(drawingOf(crop), Modifier.size(if (detail == Detail.FULL) 66.dp else 50.dp))
             }
-            Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.FULL) 6.dp else 3.dp)) {
+            Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.FULL) 4.dp else 3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Words(crop.label, 24, weight = FontWeight.Bold, book = true)
                     Words(crop.wish, 20, Modifier.weight(1f), color = InkSoft)
@@ -112,7 +112,7 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: Double, detail: Detail, mod
                     MoodWords(mood, 20)
                 }
                 DayStrip(day, sun, hour, 24.dp)
-                if (detail == Detail.FULL) TotalStrip(crop, day, sun, 18.dp)
+                if (detail == Detail.FULL) TotalStrip(crop, day, sun, 16.dp)
             }
         }
     }

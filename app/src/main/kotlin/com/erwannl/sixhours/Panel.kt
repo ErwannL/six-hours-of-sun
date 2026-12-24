@@ -123,7 +123,7 @@ private fun Header(game: Game, bare: Boolean, onStepInside: (() -> Unit)?, onPic
             Words(level.title, size, weight = FontWeight.Bold, book = true)
         }
         if (bare) return@Row
-        Tool(GARDENS, "Gardens", Modifier.width(92.dp), onClick = onPick)
+        Tool(GARDENS, "Gardens", Modifier.width(100.dp), onClick = onPick)
         onStepInside?.let { StepInside(it) }
     }
 
@@ -216,9 +216,9 @@ private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> U
     var thinking by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val even = Modifier.weight(1f)
-        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play day", even, wanted = wanted, onClick = onPlay)
+        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, wanted = wanted, onClick = onPlay)
         Tool(UNDO, "Undo", even, enabled = game.canUndo) { game.undo() }
-        Tool(PUT_BACK, "Put back", even, enabled = game.garden != game.level.garden) { game.restart() }
+        Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden) { game.restart() }
         val hinted = game.hint != null
         Tool(if (hinted) CLOSE else HINT, if (hinted) "Hide" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved) {
             if (hinted) game.clearHint()
