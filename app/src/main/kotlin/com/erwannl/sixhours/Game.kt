@@ -67,6 +67,15 @@ class Game {
             .toSet()
     }
 
+    /** The beds that are happy on the date on show. */
+    val happyNow by derivedStateOf {
+        happy.filter { it.first == season }.map { it.second }.toSet()
+    }
+
+    /** Whether the player has a thing in hand, and wants to know where the light is. */
+    var placing by mutableStateOf(false)
+        private set
+
     var soundOn by mutableStateOf(true)
 
     val isLast by derivedStateOf { levelIndex == LEVELS.lastIndex }
@@ -98,11 +107,13 @@ class Game {
     }
 
     /** Everything that moves between [grab] and [release] is taken back in one go. */
-    fun grab() {
+    fun grab(placing: Boolean) {
+        this.placing = placing
         history = history.grab()
     }
 
     fun release() {
+        placing = false
         history = history.release()
     }
 

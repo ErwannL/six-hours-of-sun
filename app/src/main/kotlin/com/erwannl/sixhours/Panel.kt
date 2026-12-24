@@ -101,7 +101,7 @@ fun Panel(game: Game) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Drag the sun along its path. Drag what you can move, tap it to turn it. The red bead is north.",
+                "Drag the sun, or slide on the lawn. Drag what you can move: the ground shows the day's light. Tap to turn it. N is north.",
                 modifier = Modifier.weight(1f),
                 color = Dim,
                 fontSize = 21.sp,
@@ -114,6 +114,17 @@ fun Panel(game: Game) {
         }
     }
 }
+
+/** The hour, carried by the sun itself. */
+@Composable
+fun HourSign(game: Game) =
+    Text(
+        clock(game.hour),
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Night).padding(horizontal = 16.dp, vertical = 6.dp),
+        color = Straw,
+        fontSize = 26.sp,
+        fontWeight = FontWeight.Bold,
+    )
 
 @Composable
 private fun BedRow(bed: Thing, day: BedDay) {

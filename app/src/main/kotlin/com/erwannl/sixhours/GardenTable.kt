@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -10,6 +11,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -53,10 +55,11 @@ fun GardenTable() {
     val hand = remember { Hand(game, scene, sounds) }
 
     LaunchedEffect(Unit) {
+        scene.load()
         var built = -1
         snapshotFlow { game.levelIndex to game.garden }
             .collect { (level, garden) ->
-                if (level != built) scene.build(garden.things)
+                if (level != built) scene.build(garden.things, game.level.place)
                 built = level
                 scene.place(garden.things)
             }
@@ -81,20 +84,36 @@ fun GardenTable() {
     }
     PlaySounds(game, sounds)
     LaunchedEffect(Unit) {
-        // The day's light changes only with the garden and the date; the shadows, with every hour.
+        snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
+    }
+    LaunchedEffect(Unit) {
+        val lawn =
+            withContext(Dispatchers.IO) {
+                context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) }
+            }
+        // The day's light changes only with the garden and the date. The shadows are the real sun's work.
         var known: Triple<Any, Any, SunMap>? = null
-        snapshotFlow { Triple(game.garden, game.sun, game.hour) }
+        snapshotFlow { Triple(game.garden, game.sun, game.placing) }
             .conflate()
-            .collect { (garden, sun, hour) ->
+            .collect { (garden, sun, placing) ->
                 val picture =
                     withContext(Dispatchers.Default) {
                         val map =
                             known?.takeIf { it.first == garden && it.second === sun }?.third
                                 ?: SunMap(garden, sun).also { known = Triple(garden, sun, it) }
-                        paintGround(garden, map, sun.direction(hour))
+                        lawn.paint(map, plainly = placing)
                     }
                 scene.showGround(picture)
             }
+    }
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            // After a pause, life goes on from where it stopped.
+            scene.tick(((now - last) / 1e9f).coerceAtMost(0.1f))
+            last = now
+        }
     }
 
     SpatialView(
@@ -137,13 +156,18 @@ fun GardenTable() {
                 }
                 scene.root.addChild(panel)
             }
+            attachments.entity(HOUR)?.let(scene::carryLabel)
         },
-        attachments = { AttachmentPanel(PANEL) { Panel(game) } },
+        attachments = {
+            AttachmentPanel(PANEL) { Panel(game) }
+            AttachmentPanel(HOUR) { HourSign(game) }
+        },
     )
 }
 
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
+private const val HOUR = "hour"
 private const val LAST_GARDEN = "last garden"
 
 /** The sounds that follow the garden itself. The hand plays its own. */
@@ -208,7 +232,7 @@ private class Hand(
 
     fun grab(entity: Entity?) {
         held = entity
-        game.grab()
+        game.grab(placing = entity != null && scene.thingAt(entity) != null)
         // The hand keeps its own position, so that snapping to the grid never eats small moves.
         if (entity != null) at = scene.positionOf(entity)
         entity?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PICK, at) }

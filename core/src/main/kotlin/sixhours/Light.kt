@@ -21,6 +21,16 @@ class SunMap(garden: Garden, sun: Sun, val size: Int = 40) {
                 moments.count { garden.isLit(point, it) } * STEP
             }
     }
+
+    /** The hours at any spot, blended from the squares around it. [u] goes east and [v] south, 0 to 1. */
+    fun between(u: Double, v: Double): Double {
+        val x = (u * size - 0.5).coerceIn(0.0, size - 1.0)
+        val y = (v * size - 0.5).coerceIn(0.0, size - 1.0)
+        val left = x.toInt().coerceAtMost(size - 2)
+        val top = y.toInt().coerceAtMost(size - 2)
+        fun row(r: Int) = hours[r * size + left] * (left + 1 - x) + hours[r * size + left + 1] * (x - left)
+        return row(top) * (top + 1 - y) + row(top + 1) * (y - top)
+    }
 }
 
 /** The middle of square ([column], [row]) of a plot cut into [size] by [size]. */
