@@ -608,7 +608,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
-    fun tick(seconds: Float) {
+    fun tick(seconds: Float) = meter.frame { live(seconds) }
+
+    private val meter = FrameMeter("stage", root)
+
+    private fun live(seconds: Float) {
         time += seconds
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {

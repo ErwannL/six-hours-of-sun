@@ -16,9 +16,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Kind
 import sixhours.Thing
 import sixhours.Vec
@@ -67,10 +70,38 @@ class Sounds(
     private var hushedUntil = 0L
     private var other = false
 
-    /** A game without sound is still a game, so a sound that cannot be loaded is only left out. */
+    /**
+     * A game without sound is still a game, so a sound that cannot be loaded is only left out.
+     *
+     * Each one holds the main thread for a sixth of a second in the emulator, and so every picture too. So on the
+     * table only the score comes at once, and the rest with [glide], when the garden stands. In the garden all of it
+     * waits until the player sees something.
+     */
     suspend fun load() {
-        // What the hand does comes first: the score can wait, a silent knock cannot.
-        for (name in effects + LOOPS) {
+        val steps = Steps("sounds")
+        waitUntil { !Visit.inside || Visit.arrived }
+        fetch(SCORE)
+        ready = true
+        if (on) startScore()
+        steps.done("score")
+    }
+
+    private suspend fun loadTheRest() {
+        waitUntil { !Visit.models.busy }
+        // What the hand does comes first: the birds can wait, a silent knock cannot.
+        fetch(effects + (LOOPS - SCORE))
+        Log.i(TAG, "sounds ready: ${voices.size} of ${effects.size + LOOPS.size}")
+    }
+
+    /** Whatever happens, there is sound in the end. */
+    private suspend fun waitUntil(so: () -> Boolean) {
+        withTimeoutOrNull(LONGEST_WAIT) { while (!so()) delay(100) }
+    }
+
+    private suspend fun fetch(names: List<String>) {
+        for (name in names) {
+            // A few frames between two sounds, or the garden stands still all the while.
+            delay(BREATH)
             try {
                 val resource =
                     withContext(Dispatchers.IO) {
@@ -89,20 +120,18 @@ class Sounds(
                 val player = source.prepareAudio(resource) ?: continue
                 if (name in LOOPS) player.setLoop(true)
                 voices[name] = Voice(source, player)
+                if (name in LOOPS) settle(things)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "no sound $name", e)
             }
         }
-        Log.i(TAG, "sounds ready: ${voices.size} of ${effects.size + LOOPS.size}")
-        ready = true
-        settle(things)
-        if (on) startScore()
     }
 
     /** Takes every loop softly to the volume it should have, for as long as the game is open. */
-    suspend fun glide() {
+    suspend fun glide() = coroutineScope {
+        launch { loadTheRest() }
         while (true) {
             delay(GLIDE_STEP)
             if (!on || !ready) continue
@@ -302,6 +331,10 @@ private const val RUSTLE = "pick_leaves0"
 
 /** The panel stands to the right of the garden. */
 private val PANEL_SIDE = Vector3(0.3f, 0f, 0f)
+
+/** Between two sounds that are loaded, and the longest wait for anything else to be finished, in milliseconds. */
+private const val BREATH = 120L
+private const val LONGEST_WAIT = 20_000L
 
 /** Every 40 ms a volume goes this part of the way that is left: a change takes about a second. */
 private const val GLIDE_STEP = 40L

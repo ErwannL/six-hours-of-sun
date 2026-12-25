@@ -1,8 +1,5 @@
 package com.erwannl.sixhours
 
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import sixhours.Kind
@@ -13,17 +10,9 @@ import sixhours.standingSpot
 
 /** What one look around the full-size garden costs. A headset draws it twice, 72 times a second. */
 class InsideCostTest {
-    private val models = File("src/main/assets/models")
+    private val known = mutableMapOf<String, Int>()
 
-    /** Read from the header of the file: every mesh in it, by the count of its indices. */
-    private fun triangles(name: String): Int {
-        val raw = File(models, "$name.glb").readBytes()
-        val header = String(raw, 20, ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).getInt(12))
-        val counts = Regex("\\{[^{}]*\\}").findAll(header.substringAfter("\"accessors\"")).map { it.value }.toList()
-        return Regex("\"indices\"\\s*:\\s*(\\d+)").findAll(header).sumOf { found ->
-            Regex("\"count\"\\s*:\\s*(\\d+)").find(counts[found.groupValues[1].toInt()])!!.groupValues[1].toInt() / 3
-        }
-    }
+    private fun triangles(name: String) = known.getOrPut(name) { ModelFile(name).triangles }
 
     @Test
     fun `the full-size garden stays under 220,000 triangles`() {
