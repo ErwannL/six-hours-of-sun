@@ -74,8 +74,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
     var knowsSun by remember { mutableStateOf(save.getBoolean(KNOWS_SUN, false)) }
+    val haptics = rememberHaptics()
     val hand = remember {
-        Hand(game, scene, sounds, moment, thieves) {
+        Hand(game, scene, sounds, haptics, moment, thieves) {
             if (!knowsSun) {
                 knowsSun = true
                 save.edit().putBoolean(KNOWS_SUN, true).apply()
@@ -213,6 +214,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     LaunchedEffect(Unit) { thieves.follow() }
     PlaySounds(game, scene, sounds)
+    LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = SCALE) }
+    LaunchedEffect(Unit) { haptics.feelHappy(game) }
     LaunchedEffect(Unit) {
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
@@ -246,6 +249,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     SpatialView(
         modifier =
             Modifier.fillMaxSize()
+                .feltBy(haptics)
                 .pointerInput(Unit) {
                     detectSpatialDragGesture(
                         context = context,
@@ -436,6 +440,7 @@ private class Hand(
     private val game: Game,
     private val scene: Scene,
     private val sounds: Sounds,
+    private val haptics: Haptics,
     private val moment: SolvedMoment,
     private val thieves: SunThieves,
     private val onSunMoved: () -> Unit,
@@ -450,6 +455,7 @@ private class Hand(
     fun grab(entity: Entity?, start: Offset3D) {
         // A second hand does not take the first one's thing away unfinished.
         if (held != null) release()
+        haptics.take()
         held = entity
         page = game.page
         travel = 0f
@@ -477,6 +483,7 @@ private class Hand(
         // The end of a drag can look like a tap, and must not turn what was just put down.
         if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
         moment.skip()
+        haptics.tap()
         val id = thingOf(entity)?.id ?: return if (scene.isSun(entity)) thieves.tappedLawn(inRoom(spot)) else Unit
         if (!thieves.tapTurns(id)) return sounds.play(Sound.PICK, scene.positionOf(entity))
         val landing = game.garden.turning(id)
@@ -503,7 +510,9 @@ private class Hand(
         }
         at += scene.ontoTable(moved, pointing)
         if (sun) {
+            val before = game.hour
             game.dragSun(at.onSunPath(), scene.eyeOnSunPath)
+            haptics.sunWent(before, game.hour)
             if (travel > TREMBLE) onSunMoved()
         } else {
             val id = thingOf(entity)?.id ?: return
@@ -517,6 +526,7 @@ private class Hand(
     fun release() {
         val entity = held ?: return
         held = null
+        haptics.letGo()
         releasedAt = SystemClock.uptimeMillis()
         game.release()
         val thing = thingOf(entity)

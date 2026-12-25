@@ -487,6 +487,23 @@ def solved():
     return room(mix(4.6, *parts), 0.6, 2.2, 5500)
 
 
+def cool():
+    """A shadow reaches somebody: a breath of air that opens bright and goes away dark, with a few leaves in it."""
+    length = 2.3
+    t = seconds(length)
+    swell = np.sin(np.pi * (t / length) ** 0.6) ** 2
+    darker = np.clip(t / 1.4, 0, 1)
+    air = noise(length, 350, 1500, 2) * (1 - darker) + 1.2 * noise(length, 160, 650, 2) * darker
+    leaves = grains(length, 60, 1600, 5000, lambda: 0.2 + 1.4 * random.beta(2, 3), 0.025)
+    return soft_ends(swell * (air + 0.5 * leaves), 0.02, 0.2)
+
+
+def warm():
+    """The light is back: one long D with its fifth and third, that opens as slowly as the skin gets warm."""
+    parts = [(at, level * pad(note, 0.7, 2.1, 0.4, 1.2)) for at, level, note in ((0, 0.7, 50), (0, 1, 62), (0.06, 0.45, 69), (0.12, 0.3, 66))]
+    return room(mix(2.4, *parts, (0.1, 0.1 * bell(74, 1.8))), 0.35, 1.2, 3200)
+
+
 # --- Everything, at the level it has in the mix ------------------------------------------------------
 
 for name, score, lufs, rate in (("dawn", dawn, -30, 16000), ("noon", noon, -29, 24000), ("dusk", dusk, -30, 16000), ("company", company, -34, 24000), ("full", full, -34, 24000)):
@@ -515,6 +532,9 @@ save("page", page(), -30, 0.35)
 save("happy", room(mix(2.0, (0, pluck(74)), (0.1, pluck(78)), (0.2, 0.8 * pluck(81)), (0.2, 0.15 * bell(86, 1.7))), 0.4, 1.4), -23, 0.4, 24000)
 save("unhappy", room(mix(1.6, (0, 0.9 * pluck(62, bright=0.4)), (0.14, 0.8 * pluck(59, bright=0.4))), 0.3, 1.2), -27, 0.35, 24000)
 save("solved", solved(), -20, 0.36, 24000)
+# Felt more than heard: under everything the hand does. The last ones, so that no other sound draws new numbers.
+save("cool", cool(), -33, 0.2, 16000)
+save("warm", warm(), -32, 0.2, 16000)
 
 print("\n".join(report))
 
@@ -538,7 +558,9 @@ for label, names in (
     ("noon in June", ["noon", "company", "full", "wind", "birds", "bees", "cicadas"]),
     ("sunset", ["dusk", "company", "full", "wind", "birds", "crickets"]),
     ("noon, solved", ["noon", "company", "full", "wind", "birds", "bees", "cicadas", "solved", "sun7", "hour", "put_wood0"]),
-    ("everything", LOOPS + ["solved", "happy", "sun7", "hour", "put_clay0", "put_wood0", "table", "page"]),
+    ("shade at noon", ["noon", "company", "wind", "cool"]),
+    ("light at noon", ["noon", "company", "wind", "birds", "bees", "warm"]),
+    ("everything", LOOPS + ["cool", "warm", "solved", "happy", "sun7", "hour", "put_clay0", "put_wood0", "table", "page"]),
 ):
     peak, level = together(names)
     print(f"{label:14} peak {20 * np.log10(peak):6.1f} dBFS  {level:6.1f} LUFS")

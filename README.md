@@ -86,6 +86,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Tour*.kt` | The tour |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
+| `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
 
 No model, texture or sound was downloaded: all come from the scripts in `models` and `tools`.
 

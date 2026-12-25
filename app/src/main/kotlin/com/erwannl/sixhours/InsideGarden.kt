@@ -123,11 +123,12 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val sounds = remember {
         // The music has no place of its own here, so it comes from above.
         val above = Vec(spot.x, 5.0, spot.z).metres()
-        Sounds(scene.land, still = scene.root, metre = 1f, score = above, calm = { scene.atRest })
+        Sounds(scene.land, still = scene.root, metre = 1f, score = above, ear = Vec(spot.x, EYE_HEIGHT, spot.z), calm = { scene.atRest })
     }
     val thieves = remember { InsideThieves(game, scene) }
     val seat = remember { BedView(game, scene, thieves) }
-    val hand = remember { InsideHand(game, scene, sounds, thieves) }
+    val haptics = rememberHaptics()
+    val hand = remember { InsideHand(game, scene, sounds, haptics, thieves) }
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -325,6 +326,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) { snapshotFlow { game.garden }.collect { sounds.settle(it.things) } }
     LaunchedEffect(Unit) { sounds.follow(game) }
     LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunNearby } }
+    LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = 1f, spot) }
+    LaunchedEffect(Unit) { haptics.feelHappy(game) }
     LifecycleStartEffect(game.soundOn) {
         Log.i(TAG, "the garden is on show")
         sounds.turn(game.soundOn)
@@ -336,6 +339,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     SpatialView(
         modifier =
             Modifier.fillMaxSize()
+                .feltBy(haptics)
                 .pointerInput(Unit) {
                     detectSpatialDragGesture(
                         context = context,
@@ -547,6 +551,7 @@ private class InsideHand(
     private val game: Game,
     private val scene: InsideScene,
     private val sounds: Sounds,
+    private val haptics: Haptics,
     private val thieves: InsideThieves,
 ) {
     var content: SpatialViewContent? = null
@@ -576,6 +581,7 @@ private class InsideHand(
         // A second hand does not take the first one's thing away unfinished.
         release()
         busy = true
+        haptics.take()
         travel = 0.0
         this.kind = kind
         // Nobody carries a shed that is three times as large: from the place of a bed only the sun can be moved.
@@ -610,7 +616,9 @@ private class InsideHand(
         if (id == null) {
             // Always one unit away, or a hand that wandered off would have to come all the way back.
             toSun = (toSun + scene.view.toGarden(moved * (1 / reach))).unit()
+            val before = game.hour
             game.dragSun(toSun, Vec(0.0, 0.0, 0.0))
+            haptics.sunWent(before, game.hour)
             return
         }
         when (kind) {
@@ -633,6 +641,7 @@ private class InsideHand(
     fun release() {
         if (!busy) return
         busy = false
+        haptics.letGo()
         releasedAt = SystemClock.uptimeMillis()
         Log.i(TAG, "inside: let go of ${held ?: "the sun"} after $travel m, reach $reach, at ${game.hour} h")
         val id = held ?: return
@@ -648,6 +657,7 @@ private class InsideHand(
     fun tap(entity: Entity) {
         // The end of a drag can look like a tap.
         if (travel > TREMBLE && (busy || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
+        haptics.tap()
         if (!thieves.tapTurns(scene.bedAt(entity))) {
             // Asked, or, if it is dug in, perhaps asked no more.
             thieves.watch.bed?.let { sounds.play(Sound.PICK, game.garden[it].foot().metres()) }
