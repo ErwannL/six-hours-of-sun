@@ -58,7 +58,7 @@ private const val OUTSIDE = 1.25
 private const val HALF_VIEW = 45
 
 /**
- * Where the first look at the full-size garden is the most beautiful: a few steps from the first bed, with
+ * Where the first look at the full-size garden is the most beautiful: a few steps from a bed, with
  * light on what lies ahead, the house or the tree in the picture, and the sun of [hour] in front or to the
  * side, so that the shadows come towards the player.
  */
@@ -68,10 +68,18 @@ fun Garden.standingSpot(sun: Sun, hour: Double = 10.0): Spot {
     val light = if (now.y > 0.02) now else sun.direction(12.0).let { Vec(it.x, 0.4, it.z) }.unit()
     // One's own garden may have no beds: then all of it is the subject.
     if (beds.isEmpty()) return bestView(0.0, 0.0, 3.0..6.0, light) ?: fromOutside(0.0, 0.0, light)
-    for (bed in beds) bestView(bed.x, bed.z, VIEW_OF_BED, light, bed)?.let { return it }
-    // Beds walled in on every side: from outside the garden, over the wall.
-    return fromOutside(beds[0].x, beds[0].z, light)
+    // The first bed is what the garden is about, unless there is much more to see beside another.
+    return beds
+        .mapNotNull { bed -> bestView(bed.x, bed.z, VIEW_OF_BED, light, bed) }
+        .withIndex()
+        .maxByOrNull { (i, spot) -> beauty(spot, light) - if (i == 0) 0.0 else ANOTHER_BED }
+        ?.value
+        // Beds walled in on every side: from outside the garden, over the wall.
+        ?: fromOutside(beds[0].x, beds[0].z, light)
 }
+
+/** How much more beautiful it must be beside another bed than beside the first. */
+private const val ANOTHER_BED = 0.5
 
 /** The best free place at a distance [away] from ([x], [z]), looking at it. None if walls stand everywhere. */
 private fun Garden.bestView(x: Double, z: Double, away: ClosedFloatingPointRange<Double>, light: Vec, bed: Thing? = null): Spot? {
@@ -83,7 +91,20 @@ private fun Garden.bestView(x: Double, z: Double, away: ClosedFloatingPointRange
         .filter { spot -> things.all { it.distance(spot.x, spot.z) >= if (it.kind == Kind.BED) ELBOW_ROOM else CLEAR_AROUND } }
         .filter { spot -> (-HALF_VIEW..HALF_VIEW step 5).all { roomAhead(spot, it.toDouble()) >= CLEAR_AHEAD } }
         .filter { spot -> bed == null || sees(spot, bed) }
-        .maxByOrNull { beauty(it, light) }
+        .map { it to beauty(it, light) }
+        .sortedByDescending { it.second }
+        .map { it.first }
+        // Only among the best: to look for the page takes longer than all the rest.
+        .let { best -> best.take(BEST).firstOrNull { pageFits(it, light) } ?: best.firstOrNull() }
+}
+
+/** So many of the most beautiful places are tried before the page may hide a part of a bed. */
+private const val BEST = 12
+
+/** Whether the page with the hour finds a place in the first look from [spot] where it hides no bed. */
+private fun Garden.pageFits(spot: Spot, light: Vec): Boolean {
+    val control = controlLook(spot, light)
+    return HEADS.none { ahead -> controlPatch(control, ahead).let { page -> beds.any { spot.onwards(ahead).patchOf(it).overlaps(page) } } }
 }
 
 private fun towards(x: Double, z: Double, toX: Double, toZ: Double): Spot {
@@ -148,6 +169,14 @@ private fun Garden.beauty(spot: Spot, light: Vec): Double {
     val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
     val rays = VIEW.map { (side, up) -> spot.ray(side, up) }
     var points = rays.sumOf { glow(eye, it, light) } / rays.size * 4
+    fun part(what: (Vec) -> Boolean) = rays.count(what).toDouble() / rays.size
+    // A wall close by, in the shade above all, makes one garden look like the next. Sky and sun on the grass open it.
+    points -= (part { wallAhead(eye, it) < CLOSE_BY } - WALL_ENOUGH).coerceAtLeast(0.0) * 8
+    points += part { it.y > 0 && isOpen(eye, it) } * 3 + part { it.y < 0 && isOpen(eye, it) && isLit(eye + it * (eye.y / -it.y), light) } * 3
+    // Not at one's elbow either, although one could stand there.
+    if (things.any { it.kind != Kind.BED && it.distance(spot.x, spot.z) < ELBOW_WALL }) points -= 0.7
+    // Two beds in one line look like one.
+    if (beds.count { bed -> spot.around(Vec(bed.x, 0.0, bed.z)).let { it.z < 0 && abs(it.x) < 0.2 } } > 1) points -= 1.0
     // The sun ahead, or beside. From behind, all shadows hide behind what throws them.
     val flat = hypot(light.x, light.z).coerceAtLeast(1e-6)
     val ahead = (light.x * spot.lookX + light.z * spot.lookZ) / flat
@@ -166,6 +195,22 @@ private fun Garden.beauty(spot: Spot, light: Vec): Double {
 
 /** Where the eye goes in the first moment, in degrees to the right and up. */
 private val VIEW = listOf(-40.0, -28.0, -14.0, 0.0, 14.0, 28.0, 40.0).flatMap { side -> listOf(-25.0, -12.0, 4.0, 20.0, 34.0).map { side to it } }
+
+/** Nearer than this, in metres, a wall beside the player leaves no room to look past it. */
+private const val ELBOW_WALL = 1.4
+
+/** A wall nearer than this looks near, in metres, and more of them than this part of the view is too much. */
+private const val CLOSE_BY = 5.0
+private const val WALL_ENOUGH = 0.15
+
+/** How far this [look] goes before a wall. Leaves do not count. */
+private fun Garden.wallAhead(eye: Vec, look: Vec) =
+    things
+        .filter { it.kind != Kind.BED && it.kind != Kind.TREE }
+        .minOfOrNull { it.reach(eye, look, it.halfX, it.halfZ, it.kind.height) } ?: Double.MAX_VALUE
+
+/** Whether this [look] ends in the sky or on the ground. */
+private fun Garden.isOpen(eye: Vec, look: Vec) = things.none { it.shades(eye, look) }
 
 /** How bright it is where the player's [look] ends. Nothing dulls a view more than a wall in the shade. */
 private fun Garden.glow(eye: Vec, look: Vec, light: Vec): Double {
