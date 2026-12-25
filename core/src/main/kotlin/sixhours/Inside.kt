@@ -223,7 +223,7 @@ fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
     val taken = beds.map(spot::patchOf)
     val toSun = spot.around(light + Vec(spot.x, 0.0, spot.z))
     val sun = atan2(toSun.x, -toSun.z) to asin(toSun.y.coerceIn(-1.0, 1.0))
-    return listOf(32, -32, 37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
+    return listOf(23, -23, 26, -26, 29, -29, 32, -32, 37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
         .flatMap { side -> listOf(-20, -30, -10, 0).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
         .minBy { (side, up) ->
             val page = Patch(side - CONTROL_HALF_WIDE, side + CONTROL_HALF_WIDE, up - CONTROL_HALF_HIGH, up + CONTROL_HALF_HIGH)
