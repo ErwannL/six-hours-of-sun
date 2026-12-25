@@ -96,9 +96,16 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
         bed = next?.id
         // The day begins with the sunrise. Back in the garden it is as late as it was.
         val hour = if (next != null) game.sun.sunrise else before?.takeIf { it.first == game.page }?.second ?: return
-        if (next == null) before = null
         val from = game.hour
-        animate(RUN) { game.showHour(from + (hour - from) * it) }
+        // Not if the garden went away meanwhile: see [giveBackHour].
+        animate(RUN) { if (before != null) game.showHour(from + (hour - from) * it) }
+        if (next == null) before = null
+    }
+
+    /** The garden goes away while the player sits in a bed: the table shows the hour they had, not one of the bed's day. */
+    fun giveBackHour() {
+        before?.takeIf { it.first == game.page }?.let { game.showHour(it.second) }
+        before = null
     }
 }
 

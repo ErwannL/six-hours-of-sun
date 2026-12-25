@@ -6,7 +6,7 @@ import kotlin.math.hypot
 import kotlin.math.round
 
 /** Who stands between [from] and the sun of [light], if anybody does. */
-private fun Garden.thiefAt(from: Vec, light: Vec): String? =
+fun Garden.thiefAt(from: Vec, light: Vec): String? =
     things.mapNotNull { thing -> thing.crossed(from, light)?.let { thing.id to it.start } }.minByOrNull { it.second }?.first
 
 /** Whether the player at [spot] has a shadow on the face while the sun stands at [light]. */

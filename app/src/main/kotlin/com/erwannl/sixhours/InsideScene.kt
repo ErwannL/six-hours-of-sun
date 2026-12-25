@@ -246,7 +246,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         // Whoever leaves has stood up before. If not, the way back begins in their own place all the same.
         if (seat != null) sitIn(null)
         desk.shown(false)
-        path?.on = false
+        showPath(false)
         way = Growing(garden, spot, tableTurn.toDouble())
     }
 
@@ -294,6 +294,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         feelAgain()
         pages.shown(true)
         desk.shown(true)
+        showPath(true)
     }
 
     private fun feelAgain() = things.forEach { (id, it) -> garden.things.firstOrNull { it.id == id }?.let(it.entity::canBePinched) }
@@ -322,7 +323,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (closed || !atRest) return
         pages.shown(on && seat == null)
         desk.shown(on)
-        path?.on = on
+        showPath(on)
     }
 
     private var seen = 1f
@@ -660,8 +661,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     var path: PathInSky? = null
         private set
 
+    /** Not while the garden comes or goes, nor behind a closed sky. The path may be made just then. */
+    private var pathOn = false
+
+    private fun showPath(on: Boolean) {
+        pathOn = on
+        path?.on = on
+    }
+
     fun drawPath(sun: Sun) {
-        if (!closed && path == null) path = PathInSky(sky.entity, sun)
+        if (!closed && path == null) path = PathInSky(sky.entity, sun).also { it.on = pathOn }
     }
 
     private var party = 0f

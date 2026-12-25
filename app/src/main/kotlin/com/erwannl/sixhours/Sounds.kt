@@ -55,7 +55,7 @@ const val SUN_NOTES = 8
  * The voice of one garden, on the table or at full size. Places are in the space of [garden], where one metre
  * of the simulation is [metre] long. The panel's page turns in [still], which does not turn with the garden.
  * [score] is where the music comes from, and only [effects] are loaded besides the loops, once it is [calm].
- * For an [ear] that stays in one place of the garden, what happens further away is softer.
+ * For an [ear] that is in one place of the garden, what happens further away is softer.
  */
 class Sounds(
     private val garden: Entity,
@@ -63,7 +63,7 @@ class Sounds(
     private val metre: Float,
     private val score: Vector3 = Vector3.ZERO,
     private val effects: List<String> = EFFECTS,
-    private val ear: Vec? = null,
+    private var ear: Vec? = null,
     private val calm: () -> Boolean = { true },
 ) {
     private class Voice(val source: Entity, val player: AudioPlayerController) {
@@ -204,6 +204,13 @@ class Sounds(
         put("bees", bed?.let { Vec(it.x, 0.6, it.z) } ?: Vec(0.0, 0.6, 0.0))
         put("cicadas", Vec(-4.5, 0.5, -4.5))
         put("crickets", Vec(4.0, 0.1, 4.0))
+    }
+
+    /** The player has another place in the garden now. */
+    fun hearFrom(at: Vec) {
+        if (at == ear) return
+        ear = at
+        settle(things)
     }
 
     fun play(sound: Sound, at: Vector3 = Vector3.ZERO) {

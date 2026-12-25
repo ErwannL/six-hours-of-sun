@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BedDay
 import sixhours.Celebrations
+import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.GroundAim
 import sixhours.Kind
@@ -186,6 +187,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         onDispose {
             // Whatever is still in hand is put down, as the table does it.
             hand.release()
+            seat.giveBackHour()
             sounds.close()
             scene.close()
             thieves.close()
@@ -214,7 +216,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             } catch (e: Exception) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
-            thieves.prepare()
+            // Whoever is on the way back by now has no use for them.
+            if (!leaving) thieves.prepare()
         }
         Visit.steps.done("inside the garden, at $spot")
     }
@@ -241,7 +244,15 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         snapshotFlow { game.garden }.drop(1).collect { scene.place(it) }
     }
     LaunchedEffect(Unit) { thieves.follow() }
-    LaunchedEffect(Unit) { seat.follow(onSeated = { if (!leaving) playing = true }) }
+    LaunchedEffect(Unit) {
+        // The app was opened again, and its table is about to come: from now on the sun is moved there.
+        snapshotFlow { Visit.inside }.first { !it }
+        playing = false
+        hand.release()
+        seat.giveBackHour()
+    }
+    LaunchedEffect(seat.bed) { sounds.hearFrom(Vec(scene.view.x, if (seat.bed == null) EYE_HEIGHT else EYES_IN_BED, scene.view.z)) }
+    LaunchedEffect(Unit) { seat.follow(onSeated = { if (!leaving && Visit.inside) playing = true }) }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
         var refining: Job? = null
@@ -326,7 +337,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) { snapshotFlow { game.garden }.collect { sounds.settle(it.things) } }
     LaunchedEffect(Unit) { sounds.follow(game) }
     LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunNearby } }
-    LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = 1f, spot) }
+    LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = 1f, spot) { seat.bed } }
     LaunchedEffect(Unit) { haptics.feelHappy(game) }
     LifecycleStartEffect(game.soundOn) {
         Log.i(TAG, "the garden is on show")
