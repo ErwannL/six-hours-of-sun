@@ -21,7 +21,7 @@ class ThievesInsideTest {
     private fun ask(garden: Garden, spot: Spot, bed: Thing, sun: Sun, hour: Double): Shown {
         val light = sun.direction(hour)
         val control = garden.controlLook(spot, light)
-        val signs = garden.signPlaces(spot, control)
+        val signs = garden.signPlaces(spot, control, garden.propsAround(spot, sun))
         val named = Thieves(garden, bed, sun).named.take(3)
         return Shown(garden, spot, control, signs, garden.namePlaces(spot, control, signs.values, named, light))
     }
@@ -49,7 +49,7 @@ class ThievesInsideTest {
                 points.any { p -> garden.things.any { t -> t.crossed(eye, (p - eye).unit())?.let { it.start < (p - eye).length() + 0.05 } == true } }
             },
             "before the page".takeIf {
-                own.meets(Patch(control.first - CONTROL_HALF_WIDE, control.first + CONTROL_HALF_WIDE, control.second - CONTROL_HALF_HIGH, control.second + CONTROL_HALF_HIGH))
+                listOf(0.0, HEAD_AHEAD).any { own.meets(controlPatch(control, it)) }
             },
             "over a bed".takeIf { garden.beds.any { spot.patchOf(it).meets(own) } },
             "over a sign".takeIf {

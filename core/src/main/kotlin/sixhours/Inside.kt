@@ -9,6 +9,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 /** The height of a standing player's eyes, in metres. */
@@ -210,74 +211,154 @@ fun Spot.patchOf(bed: Thing): Patch {
 const val SIGN_HALF_WIDE = 0.18
 const val SIGN_HALF_HIGH = 0.055
 
-/** The page with the hour is within reach of a hand, below the eyes. */
+/**
+ * How far before the middle of the stage the player's eyes are on arrival, in metres. Measured in the emulator, on four
+ * points of garden 6 and three of garden 12: they fit to 4 dots of 1100 with the eyes 20 cm ahead. What is near is
+ * seen further to the side from there. A headset may do otherwise, so all this also has to be right from the middle.
+ */
+const val HEAD_AHEAD = 0.2
+
+/** The two places where the eyes may be, so many metres before the middle of the stage. */
+private val HEADS = listOf(0.0, HEAD_AHEAD)
+
+/** How far to the side the whole page has to be seen, in degrees. One eye in the emulator sees up to 39.6. */
+const val IN_VIEW = 37.0
+
+/** The page with the hour is within reach of a hand, this far from the eyes. */
 const val CONTROL_AWAY = 0.85
-const val CONTROL_HALF_WIDE = 0.18
-const val CONTROL_HALF_HIGH = 0.215
+
+/** How many times larger it is than its dots make it. Its smallest words look as large as those beside the table. */
+const val CONTROL_LARGER = 0.8
+
+/** Half its width and half its height, in metres. */
+const val CONTROL_HALF_WIDE = 384 / DOTS_PER_METRE * CONTROL_LARGER / 2
+const val CONTROL_HALF_HIGH = 490 / DOTS_PER_METRE * CONTROL_LARGER / 2
 
 /** The best height for the page: lower it would be out of view for whoever looks ahead, higher it hides the garden. */
-private val LOW = Math.toRadians(-20.0)
+private const val LOW = -20
 
-/** Where the page with the hour goes: to the right, or wherever it hides neither a bed nor the sun of [light]. */
-fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
-    val taken = beds.map(spot::patchOf)
-    val toSun = spot.around(light + Vec(spot.x, 0.0, spot.z))
-    val sun = atan2(toSun.x, -toSun.z) to asin(toSun.y.coerceIn(-1.0, 1.0))
-    return listOf(23, -23, 26, -26, 29, -29, 32, -32, 37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
-        .flatMap { side -> listOf(-20, -30, -10, 0).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
-        .minBy { (side, up) ->
-            val page = Patch(side - CONTROL_HALF_WIDE, side + CONTROL_HALF_WIDE, up - CONTROL_HALF_HIGH, up + CONTROL_HALF_HIGH)
-            val glare = abs(sun.first - side) < CONTROL_HALF_WIDE + 0.1 && abs(sun.second - up) < CONTROL_HALF_HIGH + 0.1
-            taken.count { it.overlaps(page) } * 10.0 + (if (glare) 5.0 else 0.0) + abs(side) + abs(up - LOW) * 0.6
-        }
+/** What is taken up by a plate with these [corners], for eyes [ahead] metres before the middle of the stage. */
+private fun patchOf(corners: List<Vec>, ahead: Double): Patch {
+    val sides = corners.map { atan2(it.x, -it.z - ahead) }
+    val ups = corners.map { atan2(it.y - EYE_HEIGHT, hypot(it.x, it.z + ahead)) }
+    return Patch(sides.min(), sides.max(), ups.min(), ups.max())
 }
 
+/** Where the middle of the page is, around the player's feet, that is seen at [control] on arrival. */
+fun controlAt(control: Pair<Double, Double>): Vec {
+    val (side, up) = control
+    val flat = CONTROL_AWAY * cos(up)
+    return Vec(flat * sin(side), EYE_HEIGHT + CONTROL_AWAY * sin(up), -flat * cos(side) - HEAD_AHEAD)
+}
+
+/** What the page hides that is seen at [control] on arrival, for eyes [ahead] metres before the middle of the stage. */
+fun controlPatch(control: Pair<Double, Double>, ahead: Double = HEAD_AHEAD): Patch {
+    val (side, up) = control
+    val right = Vec(cos(side), 0.0, sin(side)) * CONTROL_HALF_WIDE
+    val top = Vec(-sin(up) * sin(side), cos(up), sin(up) * cos(side)) * CONTROL_HALF_HIGH
+    return patchOf(listOf(-1.0, 1.0).flatMap { u -> listOf(-1.0, 1.0).map { v -> controlAt(control) + right * u + top * v } }, ahead)
+}
+
+/** The player so many metres further on in the direction of the first look. */
+private fun Spot.onwards(ahead: Double) = copy(x = x + lookX * ahead, z = z + lookZ * ahead)
+
 /**
- * Where the sign of each bed stands, around the player's feet: beside its bed as they see it or above it,
- * never in front of any bed, another sign or the page with the hour at [control].
+ * Where the page with the hour is seen on arrival, in radians to the right and up: the whole of it in the first look,
+ * beside the beds or, where they leave no room, above them, and never before the sun of [light].
  */
-fun Garden.signPlaces(spot: Spot, control: Pair<Double, Double>): Map<String, Vec> {
+fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
+    val taken = HEADS.map { ahead -> spot.onwards(ahead).let { eyes -> beds.map(eyes::patchOf) } }
+    val toSun = spot.around(light + Vec(spot.x, 0.0, spot.z))
+    val sun = atan2(toSun.x, -toSun.z) to asin(toSun.y.coerceIn(-1.0, 1.0))
+    val edge = Math.toRadians(IN_VIEW)
+    return (30 downTo 0).flatMap { listOf(it, -it) }
+        .flatMap { side -> (-24..12 step 4).map { side to it } }
+        .minBy { (side, up) ->
+            val look = Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble())
+            val pages = HEADS.map { controlPatch(look, it) }
+            val hidden = pages.zip(taken).sumOf { (page, beds) -> beds.count { it.overlaps(page) } }
+            val glare = pages.any { sun.first in it.left - 0.1..it.right + 0.1 && sun.second in it.low - 0.1..it.high + 0.1 }
+            val cut = pages.any { it.left < -edge || it.right > edge }
+            (if (cut) 10_000.0 else 0.0) + hidden * 1000 + (if (glare) 500 else 0) + abs(side) + abs(up - LOW) * 0.6
+        }
+        .let { (side, up) -> Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble()) }
+}
+
+/** What the models have around the simple shapes that the rules know: shutters, eaves, roots, in metres. */
+private const val AROUND_MODEL = 0.15
+
+/** How far before the place beside its bed a sign may hang, as a part of the way there, when something is in between. */
+private val NEARER = listOf(1.0, 0.8, 0.6)
+
+/** No sign hangs nearer than this, in metres: there it would seem larger than it is reckoned here. */
+private const val SIGN_NEAREST = 1.45
+
+/**
+ * Where the sign of each bed stands, around the player's feet: beside its bed as they see it, before what would
+ * hide it there, or above it. Never in front of any bed, another sign or the page with the hour at [control], and
+ * never behind a thing or one of the [props] around the plot.
+ */
+fun Garden.signPlaces(spot: Spot, control: Pair<Double, Double>, props: List<PropAt> = emptyList()): Map<String, Vec> {
     val patches = beds.map(spot::patchOf)
-    val taken =
-        (patches + Patch(control.first - CONTROL_HALF_WIDE, control.first + CONTROL_HALF_WIDE, control.second - CONTROL_HALF_HIGH, control.second + CONTROL_HALF_HIGH))
-            .toMutableList()
-    val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
+    val taken = (patches + HEADS.map { controlPatch(control, it) }).toMutableList()
     return beds.mapIndexed { i, bed ->
         val own = patches[i]
         val far = hypot(bed.x - spot.x, bed.z - spot.z)
         val middle = (own.left + own.right) / 2
         val above = own.high + SIGN_HALF_HIGH + 0.03
-        fun place(look: Pair<Double, Double>) =
-            Vec(sin(look.first) * far, EYE_HEIGHT + tan(look.second) * far, -cos(look.first) * far)
+        fun place(look: Pair<Double, Double>, away: Double) =
+            Vec(sin(look.first) * away, EYE_HEIGHT + tan(look.second) * away, -cos(look.first) * away)
         fun patch(look: Pair<Double, Double>) =
             Patch(look.first - SIGN_HALF_WIDE, look.first + SIGN_HALF_WIDE, look.second - SIGN_HALF_HIGH, look.second + SIGN_HALF_HIGH)
         val low = atan2(0.55 - EYE_HEIGHT, far)
         val beside = SIGN_HALF_WIDE + 0.03
-        val tries =
-            listOf(own.left - beside to low, own.right + beside to low) +
-                (0..5).map { middle to above + it * 0.06 } +
-                // A crowd of beds: the free place nearest to its own.
-                (-20..20).flatMap { i -> (-4..14).map { j -> middle + i * 0.08 to j * 0.06 } }
-                    .sortedBy { (side, up) -> hypot(side - middle, up - above) }
+        val ways = NEARER.map { it * far }.filter { it == far || it >= SIGN_NEAREST }
+        fun tries(looks: List<Pair<Double, Double>>) =
+            looks.filter { look -> taken.none { it.overlaps(patch(look)) } }.flatMap { look -> ways.map { look to it } }
+        fun seen(look: Pair<Double, Double>, away: Double) =
+            // From its left end to its right end, and from its foot to its top. A watering can is not wide.
+            (-5..5).all { u ->
+                (-1..1).all { v ->
+                    val end = place(look.first + u / 5.0 * SIGN_HALF_WIDE to look.second + v * SIGN_HALF_HIGH, away)
+                    !hidden(spot, end, props)
+                }
+            }
         val best =
-            tries.firstOrNull { look ->
-                // Nor inside a wall, or behind one, from its left end to its right end.
-                taken.none { it.overlaps(patch(look)) } &&
-                    listOf(-1.0, -0.5, 0.0, 0.5, 1.0).none { part ->
-                        val end = place(look.first + part * SIGN_HALF_WIDE to look.second)
-                        val way = Vec(spot.x, 0.0, spot.z) + spot.toGarden(end) - eye
-                        hides(eye, way.unit(), far + 0.15)
-                    }
-            } ?: (middle to 0.9)
-        taken += patch(best)
-        bed.id to place(best)
+            tries(listOf(0.0, 0.08, 0.16).flatMap { up -> listOf(own.left - beside to low + up, own.right + beside to low + up) })
+                .firstOrNull { (look, away) -> seen(look, away) }
+                ?: tries(
+                    (0..5).map { middle to above + it * 0.06 } +
+                        // A crowd of beds: the free place nearest to its own.
+                        (-20..20).flatMap { i -> (-4..14).map { j -> middle + i * 0.08 to j * 0.06 } }
+                            .sortedBy { (side, up) -> hypot(side - middle, up - above) }
+                )
+                    .firstOrNull { (look, away) -> seen(look, away) }
+                ?: ((middle to 0.9) to far)
+        taken += patch(best.first)
+        bed.id to place(best.first, best.second)
     }
         .toMap()
 }
 
-/** Whether something solid stands in the way of a look from [eye] along [ray], less than [far] metres away. */
-private fun Garden.hides(eye: Vec, ray: Vec, far: Double) =
-    things.any { it.kind != Kind.TREE && it.shades(eye, ray) && it.reach(eye, ray, it.halfX, it.halfZ, it.kind.height) < far }
+/** Whether anything is drawn between the player at [spot] and [at], a place around their feet, or right behind it. */
+fun Garden.hidden(spot: Spot, at: Vec, props: List<PropAt>): Boolean =
+    HEADS.any { ahead ->
+        val eye = spot.onwards(ahead).let { Vec(it.x, EYE_HEIGHT, it.z) }
+        val way = Vec(spot.x, 0.0, spot.z) + spot.toGarden(at) - eye
+        val ray = way.unit()
+        val far = sqrt(way dot way) + AROUND_MODEL
+        things.any { it.kind != Kind.BED && it.reachOfModel(eye, ray) < far } || props.any { it.reach(eye, ray) < far }
+    }
+
+/** How far a look from [eye] along [ray] goes before this, as it is drawn. A bed lies too low to be in the way. */
+private fun Thing.reachOfModel(eye: Vec, ray: Vec): Double {
+    if (kind != Kind.TREE) return reach(eye, ray, halfX + AROUND_MODEL, halfZ + AROUND_MODEL, kind.height + AROUND_MODEL)
+    val trunk = reach(eye, ray, Thing.TRUNK + AROUND_MODEL, Thing.TRUNK + AROUND_MODEL, Thing.CROWN_HEIGHT)
+    return minOf(trunk, crossed(eye, ray)?.start ?: Double.MAX_VALUE)
+}
+
+/** The same for what stands around the plot, with whoever sleeps on it. */
+private fun PropAt.reach(eye: Vec, ray: Vec) = Thing("", Kind.BED, x, z).reach(eye, ray, halfX, halfZ, prop.height)
 
 /** Where to turn to see the sun, in words, for a player who looks ahead from here. Null when they see it already. */
 fun Spot.wayToSun(direction: Vec): String? {

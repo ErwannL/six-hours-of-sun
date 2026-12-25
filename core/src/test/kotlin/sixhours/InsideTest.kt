@@ -1,8 +1,12 @@
 package sixhours
 
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,22 +109,113 @@ class InsideTest {
     }
 
     @Test
-    fun `the way back is in view on arrival`() {
-        for (hour in listOf(9.0, 10.0, 12.0, 16.0)) LEVELS.forEachIndexed { i, level ->
-            val spot = level.garden.standingSpot(level.sun(), hour)
-            val (side, up) = level.garden.controlLook(spot, level.sun().direction(hour))
-            assertTrue(abs(side) <= Math.toRadians(32.5) && up > Math.toRadians(-30.5), "garden ${i + 1} at $hour: $side $up")
-        }
+    fun `the whole page with the way back is in view on arrival, and hides neither a bed nor the sun`() {
+        var highest = -90.0
+        LEVELS.forEachIndexed { i, level -> for (season in level.seasons) for (half in 18..36) {
+            val hour = half / 2.0
+            val sun = Sun(level.place.latitude, season.dayOfYear)
+            val spot = level.garden.standingSpot(sun, hour)
+            val control = level.garden.controlLook(spot, sun.direction(hour))
+            val name = "garden ${i + 1}, ${season.label}, at $hour: $control"
+            highest = maxOf(highest, Math.toDegrees(control.second))
+            for (ahead in listOf(0.0, 0.1, HEAD_AHEAD)) {
+                val page = controlPatch(control, ahead)
+                // Each eye is 3 cm beside the middle of the head, and that is 3 degrees at most.
+                for (eye in listOf(-0.032, 0.032)) for (u in listOf(-1, 1)) for (v in listOf(-1, 1)) {
+                    // Worked out another way than the page was placed: corner by corner, as it is drawn.
+                    val (side, up) = control
+                    val lies = CONTROL_AWAY * cos(up) - v * CONTROL_HALF_HIGH * sin(up)
+                    val x = lies * sin(side) + u * CONTROL_HALF_WIDE * cos(side) - eye
+                    val z = lies * cos(side) - u * CONTROL_HALF_WIDE * sin(side) + HEAD_AHEAD - ahead
+                    assertTrue(Math.toDegrees(abs(atan2(x, z))) < 39.6, "$name is cut for an eye $eye beside, $ahead ahead")
+                }
+                assertTrue(maxOf(abs(page.left), abs(page.right)) <= Math.toRadians(38.0), "$name is cut")
+                assertTrue(page.low > Math.toRadians(-38.0) && page.high < Math.toRadians(30.0), "$name is too low or too high")
+                val eyes = spot.copy(x = spot.x + spot.lookX * ahead, z = spot.z + spot.lookZ * ahead)
+                assertTrue(level.garden.beds.none { eyes.patchOf(it).overlaps(page) }, "$name hides a bed")
+                val light = spot.around(sun.direction(hour) + Vec(spot.x, 0.0, spot.z))
+                val (x, y) = atan2(light.x, -light.z) to asin(light.y)
+                assertTrue(x !in page.left..page.right || y !in page.low..page.high, "$name hides the sun")
+            }
+            // Within an arm's length.
+            val at = controlAt(control) + Vec(0.0, -EYE_HEIGHT, HEAD_AHEAD)
+            assertEquals(CONTROL_AWAY, sqrt(at dot at), 1e-9)
+        } }
+        println("the highest page is seen at $highest degrees")
+    }
+
+    /** A plate as wide as it is seen, before the player, point by point against everything that is drawn there. */
+    private fun covered(garden: Garden, spot: Spot, props: List<PropAt>, at: Vec, ahead: Double): Boolean {
+        val eye = Vec(spot.x + spot.lookX * ahead, EYE_HEIGHT, spot.z + spot.lookZ * ahead)
+        val side = atan2(at.x, -at.z)
+        val far = hypot(at.x, at.z)
+        return (-4..4).any { u -> (-2..2).any { v ->
+            val turned = side + u / 4.0 * SIGN_HALF_WIDE
+            val p = Vec(sin(turned) * far, at.y + v / 2.0 * SIGN_HALF_HIGH * far, -cos(turned) * far)
+            val way = Vec(spot.x, 0.0, spot.z) + spot.toGarden(p) - eye
+            // In small steps along the look, unlike the code, which cuts lines with boxes.
+            (1..200).any { i ->
+                val q = eye + way * (i / 200.0)
+                garden.things.any { t ->
+                    when (t.kind) {
+                        Kind.BED -> false
+                        Kind.TREE -> t.distance(q.x, q.z) < 0.1 && q.y < Thing.CROWN_HEIGHT ||
+                            hypot(hypot(q.x - t.x, q.z - t.z), q.y - Thing.CROWN_HEIGHT) < Thing.CROWN
+                        else -> t.distance(q.x, q.z) == 0.0 && q.y < t.kind.height
+                    }
+                } || props.any { it.distance(q.x, q.z) == 0.0 && q.y < it.prop.height }
+            }
+        } }
     }
 
     @Test
-    fun `a page and signs hide no bed`() {
+    fun `no sign stands behind anything, at any hour`() {
+        var beside = 0
+        var all = 0
+        LEVELS.forEachIndexed { i, level -> for (hour in 9..18) {
+            val sun = level.sun()
+            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val props = level.garden.propsAround(spot, sun)
+            val control = level.garden.controlLook(spot, sun.direction(hour.toDouble()))
+            level.garden.signPlaces(spot, control, props).forEach { (bed, at) ->
+                for (ahead in listOf(0.0, HEAD_AHEAD))
+                    assertTrue(!covered(level.garden, spot, props, at, ahead), "garden ${i + 1} at $hour: the sign of $bed at $at is hidden")
+                val own = spot.patchOf(level.garden[bed])
+                val side = atan2(at.x, -at.z)
+                if (minOf(abs(side - own.left), abs(side - own.right)) < SIGN_HALF_WIDE + 0.04) beside++
+                all++
+            }
+        } }
+        println("$beside of $all signs stand beside their bed")
+        assertTrue(beside > all * 0.7, "$beside of $all")
+    }
+
+    @Test
+    fun `nor when beds were moved, to the bench or behind the tree`() {
+        var good = 0
+        var all = 0
+        var byBench = 0
         LEVELS.forEach { level ->
-            val spot = level.garden.standingSpot(level.sun())
-            val (side, up) = level.garden.controlLook(spot, level.sun().direction(10.0))
-            val page = Patch(side - CONTROL_HALF_WIDE, side + CONTROL_HALF_WIDE, up - CONTROL_HALF_HIGH, up + CONTROL_HALF_HIGH)
-            assertTrue(level.garden.beds.none { spot.patchOf(it).overlaps(page) }, "${level.title}: the page hides a bed")
+            val sun = level.sun()
+            val spot = level.garden.standingSpot(sun)
+            // They stay where they were put on arrival.
+            val props = level.garden.propsAround(spot, sun)
+            val control = level.garden.controlLook(spot, sun.direction(10.0))
+            val bench = props.firstOrNull { it.prop == Prop.BENCH }
+            val random = Random(11)
+            for (bed in level.garden.beds.filter { it.movable }) repeat(30) { n ->
+                val (x, z) = if (n < 6 && bench != null) bench.x + (n - 2.5) * 0.4 to bench.z + (n - 2.5) * 0.4 else random.nextDouble(-5.0, 5.0) to random.nextDouble(-5.0, 5.0)
+                val garden = level.garden.move(bed.id, x, z)
+                if (garden == level.garden || !garden[bed.id].leavesRoom(spot)) return@repeat
+                if (n < 6) byBench++
+                all++
+                val signs = garden.signPlaces(spot, control, props)
+                if (signs.values.none { at -> listOf(0.0, HEAD_AHEAD).any { covered(garden, spot, props, at, it) } }) good++
+            }
         }
+        println("signs in sight in $good of $all, $byBench by the bench")
+        assertTrue(byBench > 20)
+        assertTrue(good == all, "$good of $all")
     }
 
     @Test

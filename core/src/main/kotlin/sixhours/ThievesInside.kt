@@ -54,7 +54,7 @@ private fun toTheEdge(eye: Vec, ray: Vec): Double {
 fun Garden.namePlaces(spot: Spot, control: Pair<Double, Double>, signs: Collection<Vec>, thieves: List<String>, light: Vec): Map<String, Vec> {
     val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
     val taken = beds.mapTo(mutableListOf(), spot::patchOf)
-    taken += patch(control, CONTROL_HALF_WIDE, CONTROL_HALF_HIGH)
+    listOf(0.0, HEAD_AHEAD).mapTo(taken) { controlPatch(control, it) }
     signs.mapTo(taken) { patch(atan2(it.x, -it.z) to atan2(it.y - EYE_HEIGHT, hypot(it.x, it.z)), SIGN_HALF_WIDE, SIGN_HALF_HIGH) }
     // The sun, and the hour above it.
     val sun = spot.around(light + Vec(spot.x, 0.0, spot.z))

@@ -32,10 +32,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import sixhours.CONTROL_AWAY
+import sixhours.CONTROL_LARGER
 import sixhours.EYE_HEIGHT
 import sixhours.Garden
 import sixhours.Growing
+import sixhours.HEAD_AHEAD
 import sixhours.Kind
 import sixhours.Landing
 import sixhours.PLOT
@@ -48,6 +49,7 @@ import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
@@ -331,6 +333,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Where the props go and the hedgehog walks, until [decorate] has put them there. */
     var guests: Pair<List<PropAt>, Pair<Vec, Vec>?>? = null
+        set(value) {
+            field = value
+            if (value != null) around = value.first
+        }
+
+    /** Where the props are or will be: no sign may stand behind one. */
+    private var around = listOf<PropAt>()
 
     /**
      * What a gardener leaves about, and the animals. If they are not loaded yet, all this comes when the garden is
@@ -545,7 +554,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     private fun placeSigns() {
-        val places = garden.signPlaces(spot, control)
+        val places = garden.signPlaces(spot, control, around)
         signs.forEach { (id, sign) -> places[id]?.let { sign.showSign(it) } }
     }
 
@@ -560,14 +569,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Where the names of those hang that take the light of a bed, around the player's feet, while the sun stands at [light]. */
     fun namePlaces(garden: Garden, thieves: List<String>, light: Vec) =
-        garden.namePlaces(spot, control, garden.signPlaces(spot, control).values, thieves, light)
+        garden.namePlaces(spot, control, garden.signPlaces(spot, control, around).values, thieves, light)
 
     /** The page with the hour stays within reach, and never before the sun of [light]. It comes before the signs. */
     fun carryControl(panel: Entity, light: Vec) {
         control = garden.controlLook(spot, light)
-        val (side, up) = control
-        val flat = CONTROL_AWAY * cos(up)
-        panel.face(Vec(flat * sin(side), EYE_HEIGHT + CONTROL_AWAY * sin(up), -flat * cos(side)).metres(), 0.95f)
+        panel.face(controlAt(control).metres(), CONTROL_LARGER.toFloat(), HEAD_AHEAD.toFloat())
         pages.addChild(panel)
     }
 
@@ -702,12 +709,12 @@ private fun Thing.shapes(): List<ShapeResource> {
     else listOf(box(kind.width, maxOf(kind.height, crop?.tall ?: 0.8, 0.8), maxOf(kind.depth, 0.5), 0.0))
 }
 
-/** Puts a panel at a place on the stage, its face to the player's eyes. */
-internal fun Entity.face(at: Vector3, size: Float) {
+/** Puts a panel at a place on the stage, its face to the player's eyes, which are [ahead] metres before the middle. */
+internal fun Entity.face(at: Vector3, size: Float, ahead: Float = 0f) {
     components[TransformComponent::class.java]?.apply {
         position = at
-        val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z))
-        eulerAngles = EulerAngles(Math.toDegrees(up.toDouble()).toFloat(), Math.toDegrees(atan2(-at.x, -at.z).toDouble()).toFloat(), 0f)
+        val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z + ahead))
+        eulerAngles = EulerAngles(Math.toDegrees(up.toDouble()).toFloat(), Math.toDegrees(atan2(-at.x, -at.z - ahead).toDouble()).toFloat(), 0f)
         scaleVector = Vector3(size, size, size)
     }
 }
