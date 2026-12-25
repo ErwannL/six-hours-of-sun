@@ -87,12 +87,18 @@ object Visit {
     /** The table that is there to stay. None from the moment on when it is told to close. */
     var table: TableShown? by mutableStateOf(null)
 
+    /** While the garden around the player gets small again, a table that is there already keeps out of sight. */
+    var shrinking by mutableStateOf(false)
+
     /** Whether a garden stands on it. On the way back, the small garden stays until then. */
     val tableStands
         get() = table?.stands == true
 
     /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
     val models by lazy { Models() }
+
+    /** How much light every spot gets in a day. */
+    val light = LightKept()
 
     /** Its lawn, painted before anybody asks for it. */
     val lawn = LawnAhead()
@@ -102,7 +108,6 @@ object Visit {
 
     /** When the player asked for the garden, to write down how long it took. */
     var steps = Steps("stepping in")
-        private set
 
     private val oneAtATime = Mutex()
 
@@ -180,6 +185,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
         Visit.arrived = false
+        Visit.shrinking = false
         super.onCreate(savedInstanceState)
     }
 }
@@ -195,6 +201,9 @@ private const val RESTS = 1500L
 
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
+
+/** How long a table that was out of sight takes to be seen, in milliseconds. */
+private const val TABLE_SHOWS = 250L
 
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
@@ -298,6 +307,7 @@ private fun Inside() {
         Visit.inside = true
         onDispose {
             Visit.arrived = false
+            Visit.shrinking = false
             // Closed by the system, not by the button: the table is needed again, unless it has not gone yet.
             val wanted = Visit.inside && !returning && Visit.table == null
             Visit.inside = false
@@ -326,16 +336,31 @@ private fun Inside() {
         Visit.game,
         made,
         onShow = { Visit.arrive().also { if (!it) navigator.closeStage() } },
-        onBack = {
+        onLeave = {
             returning = true
-            // The table that opens now must not close at once, as the last one did.
+            Visit.shrinking = true
+            Visit.steps = Steps("going back")
+            // The table that opens now must not close at once, as the last one did. It takes a while to be built.
             Visit.arrived = false
             try {
+                navigator.openWindowContainer(TABLE)
+            } catch (e: RuntimeException) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "the table did not open yet", e)
+            }
+        },
+        onBack = {
+            try {
                 // Never without either of them. A table that does not come at all is asked for again.
-                while (!Visit.tableStands) {
-                    if (Visit.table == null) navigator.openWindowContainer(TABLE)
+                while (true) {
                     withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
+                    if (Visit.tableStands) break
+                    if (Visit.table == null) navigator.openWindowContainer(TABLE)
                 }
+                Visit.steps.done("the table stands")
+                Visit.shrinking = false
+                // Both for a moment, rather than none.
+                delay(TABLE_SHOWS)
                 Visit.inside = false
             } catch (e: RuntimeException) {
                 if (e is CancellationException) throw e

@@ -66,6 +66,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             steps.done("pictures of the sky")
             sky.showClouds()
             sky.showAir(air.await())
+            steps.done("air")
             moveSun(direction)
             showGround(soil.await())
             steps.done("sky and ground")

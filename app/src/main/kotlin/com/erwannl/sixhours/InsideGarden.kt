@@ -62,7 +62,6 @@ import sixhours.GroundAim
 import sixhours.Kind
 import sixhours.Season
 import sixhours.Spot
-import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.canGoBackTo
@@ -95,10 +94,10 @@ private const val LIE_BACK = 0.5
 /**
  * The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too.
  * [made] was made ready while the table was on show. [onShow] is told that it can be seen, and says whether it is
- * still wanted.
+ * still wanted. The table can be built from [onLeave] on, while the garden gets small, and takes over in [onBack].
  */
 @Composable
-fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onBack: suspend () -> Unit) {
+fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend () -> Unit) {
     val context = LocalContext.current
     val scene = remember {
         // Everything is there, so it can start as the model that stood on the table a moment ago.
@@ -135,8 +134,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             // Whoever leaves while the garden still grows sees it to its end first.
             while (!scene.atRest) withFrameNanos {}
             scene.depart(game.tableTurn)
+            launch { onLeave() }
             animate(SHRINK) { scene.grow(1 - it) }
             animate(LIE_BACK) { scene.straighten(1 - it) }
+            Visit.steps.done("the garden is small again")
             onBack()
         }
     }
@@ -210,7 +211,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 val lawn = scene.painter ?: return@collect
                 val sun = game.sun
                 // While a thing is in hand, the lawn shows where the light is.
-                scene.showGround(withContext(Dispatchers.Default) { lawn.paint(garden, SunMap(garden, sun), plainly = placing) })
+                scene.showGround(withContext(Dispatchers.Default) { lawn.paint(garden, Visit.light.of(garden, sun), plainly = placing) })
             }
     }
     LaunchedEffect(Unit) {

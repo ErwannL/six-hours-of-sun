@@ -115,6 +115,15 @@ class Greenkeeper(context: Context) {
     private fun Context.picture(name: String) = assets.open("models/$name").use { BitmapFactory.decodeStream(it) }
 }
 
+/** The light of the last garden that was asked for. It takes long to work out, and both gardens need the same. */
+class LightKept {
+    @Volatile private var last: Triple<Garden, Sun, SunMap>? = null
+
+    fun of(garden: Garden, sun: Sun): SunMap =
+        last?.takeIf { it.first == garden && it.second === sun }?.third
+            ?: SunMap(garden, sun).also { last = Triple(garden, sun, it) }
+}
+
 /** The lawn of the full-size garden, painted while the player is still busy at the table. Then the way in is short. */
 class LawnAhead {
     private class Painted(val garden: Garden, val sun: Sun, val picture: Bitmap)
@@ -131,7 +140,7 @@ class LawnAhead {
     suspend fun paint(context: Context, garden: Garden, sun: Sun): Bitmap =
         oneAtATime.withLock {
             last?.takeIf { it.garden == garden && it.sun === sun }?.let { return it.picture }
-            withContext(Dispatchers.Default) { hire(context).paint(garden, SunMap(garden, sun), plainly = false) }
+            withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), plainly = false) }
                 .also { last = Painted(garden, sun, it) }
         }
 }

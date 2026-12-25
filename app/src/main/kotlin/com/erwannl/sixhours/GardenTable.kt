@@ -56,7 +56,6 @@ import sixhours.PANEL_AT
 import sixhours.PANEL_LARGER
 import sixhours.PANEL_PITCH
 import sixhours.PANEL_YAW
-import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.landing
@@ -122,6 +121,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         withTimeoutOrNull(1000) { repeat(2) { withFrameNanos {} } }
         onStands()
     }
+    LaunchedEffect(Unit) { snapshotFlow { Visit.shrinking }.collect { scene.root.shown(!it) } }
     LaunchedEffect(Unit) { scene.loadAnimals() }
     // Once for each garden: whoever sleeps is not woken because the table turns.
     LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
@@ -168,17 +168,13 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             withContext(Dispatchers.IO) {
                 context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) }
             }
-        // The day's light changes only with the garden and the date. The shadows are the real sun's work.
-        var known: Triple<Any, Any, SunMap>? = null
+        // The shadows are the real sun's work. The picture only holds the light of a whole day.
         snapshotFlow { Triple(game.garden, game.sun, game.placing) }
             .conflate()
             .collect { (garden, sun, placing) ->
                 val picture =
                     withContext(Dispatchers.Default) {
-                        val map =
-                            known?.takeIf { it.first == garden && it.second === sun }?.third
-                                ?: SunMap(garden, sun).also { known = Triple(garden, sun, it) }
-                        lawn.paint(map, plainly = placing)
+                        lawn.paint(Visit.light.of(garden, sun), plainly = placing)
                     }
                 scene.showGround(picture)
                 painted = true
