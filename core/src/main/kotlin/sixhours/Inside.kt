@@ -213,7 +213,7 @@ const val SIGN_HALF_HIGH = 0.055
 /** The page with the hour is within reach of a hand, below the eyes. */
 const val CONTROL_AWAY = 0.85
 const val CONTROL_HALF_WIDE = 0.18
-const val CONTROL_HALF_HIGH = 0.2
+const val CONTROL_HALF_HIGH = 0.215
 
 /** Where the page with the hour goes: to the right, or wherever it hides neither a bed nor the sun of [light]. */
 fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
@@ -291,4 +291,53 @@ fun Spot.wayToSun(direction: Vec): String? {
         up > 32 -> "The sun is ahead, higher up"
         else -> null
     }
+}
+
+/** Whether a player at [spot] still has room to stand and to look around when this stands here. */
+fun Thing.leavesRoom(spot: Spot) =
+    distance(spot.x, spot.z) >=
+        when (kind) {
+            Kind.BED -> ELBOW_ROOM
+            // Its lowest leaves hang about the head.
+            Kind.TREE -> 1.2
+            else -> CLEAR_AROUND
+        }
+
+/** What [landing] says, and also no when the thing would stand on the player at [spot]. */
+fun Garden.landingBeside(spot: Spot, id: String, x: Double, z: Double) = landing(id, x, z).let { it.copy(free = it.free && it.thing.leavesRoom(spot)) }
+
+/** The same for a quarter turn. */
+fun Garden.turningBeside(spot: Spot, id: String) = turning(id).let { it.copy(free = it.free && it.thing.leavesRoom(spot)) }
+
+/** Those of [props] that would shade a bed of this garden, which the rules do not know about. */
+fun Garden.spoiledBy(props: List<PropAt>, sun: Sun): List<PropAt> {
+    val rays = sun.moments().map { it.second }
+    val ground = beds.flatMap { it.bedPoints() }
+    return props.filter { prop -> rays.any { ray -> ground.any { prop.hides(it, ray) } } }
+}
+
+/** As flat as a hand may point at the ground, in degrees below the horizon. That is some 13 m away. */
+private const val FLATTEST = 7.0
+private const val STEEPEST = 85.0
+
+/**
+ * Carries a thing over the ground for a hand that points at it from afar. The hand may have taken it by the
+ * roof: what counts is by how much it turns, seen from the player's eyes, and the [foot] of the thing turns with
+ * it. All places are around the player's feet.
+ */
+class GroundAim(foot: Vec, private val grabbed: Vec) {
+    private val side = sideOf(foot)
+    private val up = upOf(foot)
+
+    /** Where the foot of the thing goes when the hand points at [now]. */
+    fun at(now: Vec): Vec {
+        val down = Math.toRadians(Math.toDegrees(-(up + upOf(now) - upOf(grabbed))).coerceIn(FLATTEST, STEEPEST))
+        val to = side + sideOf(now) - sideOf(grabbed)
+        val far = EYE_HEIGHT / tan(down)
+        return Vec(sin(to) * far, 0.0, -cos(to) * far)
+    }
+
+    private fun sideOf(v: Vec) = atan2(v.x, -v.z)
+
+    private fun upOf(v: Vec) = atan2(v.y - EYE_HEIGHT, hypot(v.x, v.z))
 }

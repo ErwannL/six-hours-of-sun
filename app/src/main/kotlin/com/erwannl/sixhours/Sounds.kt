@@ -300,9 +300,6 @@ private val EFFECTS =
 
 private const val RUSTLE = "pick_leaves0"
 
-/** What the full-size garden needs: nothing is picked up there. */
-val EFFECTS_INSIDE = List(SUN_NOTES, ::sunNote) + RUSTLE
-
 /** The panel stands to the right of the garden. */
 private val PANEL_SIDE = Vector3(0.3f, 0f, 0f)
 

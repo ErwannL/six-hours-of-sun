@@ -6,9 +6,11 @@ import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.OpacityControllerComponent
+import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.anchor.AnchorTarget
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
@@ -19,6 +21,7 @@ import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
@@ -29,10 +32,12 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import sixhours.CONTROL_AWAY
 import sixhours.EYE_HEIGHT
 import sixhours.Garden
 import sixhours.Growing
 import sixhours.Kind
+import sixhours.Landing
 import sixhours.PLOT
 import sixhours.Place
 import sixhours.Pose
@@ -43,12 +48,17 @@ import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
+import sixhours.leavesRoom
+import sixhours.signPlaces
 import sixhours.softly
+import sixhours.spoiledBy
+import sixhours.tall
 
-/** The walls that catch a pinch are this far from the player, on every side. They cannot be seen. */
-const val PINCH_AWAY = 3f
+/** The walls that catch a pinch are this far from the player, beyond everything in the garden. They cannot be seen. */
+const val PINCH_AWAY = 14f
 
 /** Butterflies are drawn for the table, where they are as big as a bed. Here one is four centimetres wide. */
 private const val BUTTERFLY = 4f
@@ -57,6 +67,12 @@ private const val BUTTERFLY = 4f
 private const val HOUR_AWAY = 8.0
 private const val HOUR_SIZE = 8f
 private const val HOUR_ABOVE = 0.1
+
+/** How long a solved garden is celebrated here, in seconds. The sun stays where it is: it would sweep around the player. */
+private const val PARTY = 9f
+
+/** Petals are drawn for the table too. */
+private const val PETAL_SIZE = 6f
 
 /** The mown path around the plot lies a little lower than the lawn. */
 private val PATH = Vec(0.0, -0.02, 0.0)
@@ -73,7 +89,11 @@ private val LIGHTS_COME = 0.45..0.75
  * The garden of the table at its true size, one metre for one metre. The player stands at the origin of
  * the stage, on the floor. The garden grows around them until it has that size, and then never moves.
  */
-class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private val models: Models) {
+class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val models: Models) {
+    /** The garden as it stands, or as it stood before the thing in hand was taken. */
+    var garden = garden
+        private set
+
     /** The stage itself: the player's feet at the origin, what they first see towards -z. */
     val root = Entity()
 
@@ -83,6 +103,28 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
 
     /** What there is to read and to press. It comes when the garden has come to rest. */
     val pages = Entity()
+
+    /**
+     * What stands in the garden, in the measures of the table: things are lifted, lean and bounce here just as they
+     * do there, only that all of it is as large as life.
+     */
+    private val table = Entity()
+    private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?) {
+        val mover = Mover(entity)
+    }
+
+    private val things = mutableMapOf<String, Standing>()
+    private var held: String? = null
+    private val brass = matt(BlendingMode.OPAQUE, 0xE0A840, rough = 0.32f, metal = 0.6f).apply { setEmissiveColor(Color4(0.5f, 0.32f, 0.08f, 1f)) }
+    private val red = shining(0xE2402C)
+    private val marks = Marks(brass, red, brass)
+
+    /** The page with the hour, and the sign of each bed by its id. */
+    private var control = 0.0 to 0.0
+    private val signs = mutableMapOf<String, Entity>()
+
+    /** Paints the light on the lawn. There once the garden is furnished. */
+    var painter: Lawn? = null
 
     /** What a gardener leaves about, outside the plot: it comes with the meadow. */
     private val outside = Entity()
@@ -107,8 +149,9 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     private val body = matt(BlendingMode.OPAQUE, 0x1D1A17)
     private val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
     private val flight = Entity()
-    private val butterflies = List(2) { Butterfly(wings[it % wings.size], body, it) }
-    private val plants = mutableMapOf<String, Plants>()
+    private val butterflies = List(7) { Butterfly(wings[it % wings.size], body, it, guest = it >= 2) }
+    private val petalColours = listOf(0xFFF4F0, 0xF7B9C6, 0xF9D77A).map { matt(BlendingMode.OPAQUE, it, rough = 0.8f) }
+    private val petals = Petals(petalColours)
     private var happy = listOf<Vector3>()
     private val animals = Animals(models, TRUE_SIZE)
 
@@ -122,7 +165,6 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
 
     /** Told when the robin takes off from the grass before the player, and where. */
     var onTakeOff: (Vector3) -> Unit = {}
-    private var crown: Entity? = null
     private var time = 0f
 
     /** Where the sun stands, for the sounds: in its true direction, but near enough to be heard. */
@@ -140,6 +182,11 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
         root.addChild(pages)
         land.addChild(outside)
         land.addChild(block.shadows(casts = false))
+        table.scale = Vector3(1 / SCALE, 1 / SCALE, 1 / SCALE)
+        table.addChild(marks.entity)
+        land.addChild(table)
+        petals.entity.scale = Vector3(PETAL_SIZE, PETAL_SIZE, PETAL_SIZE)
+        land.addChild(petals.entity)
         // The sky is centred on the player's eyes, so that the sun stands where the simulation says. It has its
         // true size at once, and never moves: something steady to hold on to while the garden grows.
         sky.entity.position = Vec(0.0, EYE_HEIGHT, 0.0).metres()
@@ -261,7 +308,10 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     suspend fun build(lawn: List<Pair<MeshModel, BoundingBox>>, steps: Steps) {
         land.addChild(ModelEntity(groundMesh().mine(), turf).shadows(casts = false))
         for (thing in garden.things) {
-            land.addChild(make(thing))
+            val standing = make(thing)
+            standing.mover.jumpTo(thing)
+            things[thing.id] = standing
+            table.addChild(standing.entity)
             breathe()
         }
         steps.done("garden")
@@ -296,7 +346,9 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
         props.firstOrNull { it.prop == Prop.BENCH }?.let { bench ->
             // On the cushion. It turns with the bench.
             val at = Stand(0.0, bench.turn).toRoom(Vec(-0.36, 0.53, 0.02))
-            animals.sleepAt(Vec(bench.x, 0.0, bench.z) + PATH + at, bench.turn.toFloat() + 15f)
+            cushion = Vec(bench.x, 0.0, bench.z) + PATH + at
+            catTurn = bench.turn.toFloat() + 15f
+            animals.sleepAt(cushion, catTurn)
         }
         animals.load()
         for (at in props) {
@@ -306,6 +358,24 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
             model.quaternion = aboutY(at.turn.toFloat())
             outside.addChild(model.shadows())
+            this.props += at to model
+        }
+    }
+
+    private val props = mutableListOf<Pair<PropAt, Entity>>()
+    private var cushion = Vec(0.0, 0.0, 0.0)
+    private var catTurn = 0f
+
+    /** Things were moved: a pergola that would now shade a bed gives way, since the rules do not know about it. */
+    private fun clearProps() {
+        val sun = ready ?: return
+        val away = garden.spoiledBy(props.map { it.first }, sun)
+        for ((at, model) in props) {
+            val here = at !in away
+            if (model.selfEnabled == here) continue
+            model.enabled = here
+            // Whoever sleeps on the bench goes on sleeping, in the grass.
+            if (at.prop == Prop.BENCH) animals.sleepAt(if (here) cushion else Vec(cushion.x, 0.0, cushion.z), catTurn)
         }
     }
 
@@ -313,7 +383,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     private fun perch(): Vector3 {
         val best =
             garden.things
-                .filter { it.kind != Kind.BED }
+                .filter { it.kind != Kind.BED && it.id != held }
                 .maxByOrNull {
                     val away = hypot(it.x - spot.x, it.z - spot.z).coerceAtLeast(0.1)
                     val ahead = ((it.x - spot.x) * spot.lookX + (it.z - spot.z) * spot.lookZ) / away
@@ -369,8 +439,10 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
 
     private enum class Now { NOT_HERE, WAITING, AT_HOME }
 
-    private suspend fun make(thing: Thing): Entity {
+    private suspend fun make(thing: Thing): Standing {
         val holder = Entity()
+        var plants: Plants? = null
+        var crown: Entity? = null
         when (thing.kind) {
             Kind.HOUSE ->
                 holder.addChild(models.make(place.house).also { it.part("glass")?.paint(window) })
@@ -381,19 +453,134 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
                 val (well, sad) = listOf(name, "${name}_sad").map { Entity().apply { addChild(models.make(it)) } }
                 holder.addChild(well)
                 holder.addChild(sad)
-                plants[thing.id] = Plants(well, sad)
+                plants = Plants(well, sad)
             }
             Kind.TREE -> holder.addChild(models.make("tree").also { crown = it.findEntity("leaves") })
             else -> holder.addChild(models.make(thing.kind.name.lowercase()))
         }
         holder.shadows()
-        holder.position = Vec(thing.x, 0.0, thing.z).metres()
-        if (thing.turned) holder.quaternion = aboutY(90f)
-        return holder
+        // Back to garden metres.
+        holder.scale = Vector3(SCALE, SCALE, SCALE)
+        // What cannot be moved can be pinched too, and then moves the sun: a hand never reaches through a wall.
+        holder.components.set(CollisionComponent(thing.shapes(), PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+        holder.components.set(InteractableComponent())
+        if (thing.movable) holder.components.set(HoverEffectComponent())
+        return Standing(holder, plants, crown)
     }
 
+    /** What of the garden [entity] stands for, if it can be moved. */
+    fun movableAt(entity: Entity): Thing? {
+        val id = things.entries.firstOrNull { it.value.entity.id == entity.id }?.key ?: return null
+        return garden.things.firstOrNull { it.id == id }?.takeIf { it.movable }
+    }
+
+    /** Shows the garden as the game has it now. */
+    fun place(garden: Garden) {
+        if (garden == this.garden) return
+        this.garden = garden
+        garden.things.forEach { things[it.id]?.mover?.goTo(it) }
+        if (held == null) settle()
+    }
+
+    /** All that waits until the hand is empty again. */
+    private fun settle() {
+        placeSigns()
+        clearProps()
+        showHappy(happyIds)
+        animals.robin?.home = perch()
+    }
+
+    /** The hand has [thing]. It hangs over the garden until [letGo]. */
+    fun lift(thing: Thing) {
+        held = thing.id
+        animals.robin?.let {
+            it.goHome()
+            it.home = perch()
+        }
+        things[thing.id]?.mover?.hold()
+        marks.show(thing, null)
+        followSign(thing)
+    }
+
+    /** The hand is at ([x], [z]) and wants [landing]. The game has the thing [standing] there, or where it last fitted. */
+    fun carry(x: Double, z: Double, landing: Landing, standing: Thing) {
+        val thing = landing.thing
+        marks.show(standing, thing.takeIf { !landing.free })
+        faceMarks(thing)
+        // It never hangs before the player's eyes, or they would be inside it.
+        if (!thing.leavesRoom(spot)) return
+        val roomX = PLOT / 2 - thing.halfX
+        val roomZ = PLOT / 2 - thing.halfZ
+        val at = thing.copy(x = x.coerceIn(-roomX, roomX), z = z.coerceIn(-roomZ, roomZ))
+        things[thing.id]?.mover?.follow(at.x, at.z)
+        followSign(at)
+    }
+
+    fun letGo() {
+        marks.hide()
+        val id = held ?: return
+        held = null
+        garden.things.firstOrNull { it.id == id }?.let { things[id]?.mover?.letGo(it) }
+        settle()
+    }
+
+    /** The thing turns, or shakes its head when there is no room for [landing]. */
+    fun showTurnOf(id: String, landing: Landing) {
+        val mover = things[id]?.mover ?: return
+        if (landing.free) {
+            mover.hop()
+        } else {
+            mover.shake()
+            faceMarks(landing.thing)
+            marks.refuseFor(0.9f, landing.thing)
+        }
+    }
+
+    private fun faceMarks(thing: Thing) = marks.face(aboutY(facing(spot.x - thing.x, spot.z - thing.z).toFloat()))
+
+    fun carrySign(id: String, panel: Entity) {
+        signs[id] = panel
+        pages.addChild(panel)
+        placeSigns()
+    }
+
+    private fun placeSigns() {
+        val places = garden.signPlaces(spot, control)
+        signs.forEach { (id, sign) -> places[id]?.let { sign.showSign(it) } }
+    }
+
+    /** The sign goes with its bed, right above the plants: its hours are what the player wants to see now. */
+    private fun followSign(bed: Thing) {
+        val crop = bed.crop ?: return
+        signs[bed.id]?.showSign(spot.around(Vec(bed.x, crop.tall + 0.55, bed.z)))
+    }
+
+    /** Further signs are larger, to be read from here. */
+    private fun Entity.showSign(at: Vec) = face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 4.0).toFloat())
+
+    /** The page with the hour stays within reach, and never before the sun of [light]. It comes before the signs. */
+    fun carryControl(panel: Entity, light: Vec) {
+        control = garden.controlLook(spot, light)
+        val (side, up) = control
+        val flat = CONTROL_AWAY * cos(up)
+        panel.face(Vec(flat * sin(side), EYE_HEIGHT + CONTROL_AWAY * sin(up), -flat * cos(side)).metres(), 0.95f)
+        pages.addChild(panel)
+    }
+
+    private var party = 0f
+
+    /** Everybody is happy: for a while, butterflies come from all over and petals drift down over the nearest bed. */
+    fun celebrate() {
+        party = PARTY
+        val bed = garden.beds.minByOrNull { it.distance(spot.x, spot.z) } ?: return
+        petals.entity.position = Vec(bed.x, 0.0, bed.z).metres()
+    }
+
+    private var happyIds = setOf<String>()
+
     fun showHappy(ids: Set<String>) {
-        plants.forEach { (id, them) -> them.feel(id in ids) }
+        happyIds = ids
+        things.forEach { (id, it) -> it.plants?.feel(id in ids) }
         blooming = garden.beds.filter { it.id in ids }
         happy = blooming.map { Vec(it.x, 0.0, it.z).metres() * (1 / BUTTERFLY) }
         animals.showBlooming(blooming)
@@ -423,9 +610,17 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
     fun tick(seconds: Float) {
         time += seconds
-        plants.values.forEach { it.tick(seconds, time) }
-        butterflies.forEach { it.tick(seconds, time, happy, dance = 0f) }
-        crown?.quaternion = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
+        val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
+        for (it in things.values) {
+            it.mover.tick(seconds, time)
+            it.plants?.tick(seconds, time)
+            it.crown?.quaternion = wind
+        }
+        marks.tick(seconds, time)
+        party = (party - seconds).coerceAtLeast(0f)
+        // Guests come while there is a party, but fly from bed to bed like the others.
+        butterflies.forEach { it.tick(seconds, time, happy, dance = if (party > 0f) 0.01f else 0f) }
+        petals.tick(time, minOf(party, PARTY - party, 1f))
         leadRobin(seconds)
         animals.tick(seconds)
         sky.tick(time)
@@ -440,7 +635,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     fun close() {
         listOfNotNull(root, veil).forEach { if (it.valid) it.destroy(true) }
         sky.close()
-        (made + turf + earth + window + body + dark + wings + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
+        (made + turf + earth + window + body + dark + wings + petalColours + brass + red + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
         if (models.inUse == place.house) models.inUse = null
     }
 }
@@ -461,6 +656,25 @@ private suspend fun breathe() = delay(1)
 /** The file of a prop in models/. */
 val Prop.model
     get() = name.lowercase()
+
+/** Where a pinch can take this, in garden metres around its foot. */
+private fun Thing.shapes(): List<ShapeResource> {
+    fun box(w: Double, h: Double, d: Double, low: Double) =
+        ShapeResource.createBox(Vec(w, h, d).metres()).offsetByTranslation(Vec(0.0, low + h / 2, 0.0).metres())
+    // One can look and point past a trunk, under the leaves. The fence is thin: a hand gets some more to aim at.
+    return if (kind == Kind.TREE) listOf(box(0.6, 2.4, 0.6, 0.0), box(2.4, 2.4, 2.4, 2.3))
+    else listOf(box(kind.width, maxOf(kind.height, crop?.tall ?: 0.8, 0.8), maxOf(kind.depth, 0.5), 0.0))
+}
+
+/** Puts a panel at a place on the stage, its face to the player's eyes. */
+private fun Entity.face(at: Vector3, size: Float) {
+    components[TransformComponent::class.java]?.apply {
+        position = at
+        val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z))
+        eulerAngles = EulerAngles(Math.toDegrees(up.toDouble()).toFloat(), Math.toDegrees(atan2(-at.x, -at.z).toDouble()).toFloat(), 0f)
+        scaleVector = Vector3(size, size, size)
+    }
+}
 
 /** A room of invisible walls around the player: wherever a pinch points, it finds something to hold. */
 private fun pinchRoom(): Entity {

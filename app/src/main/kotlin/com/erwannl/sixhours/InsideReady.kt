@@ -59,7 +59,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             val soil =
                 async(Dispatchers.Default) {
                     val turf = context.assets.open("models/turf.png").use { BitmapFactory.decodeStream(it) }
-                    Lawn(turf).paint(SunMap(garden, sun), plainly = false)
+                    Lawn(turf).also { painter = it }.paint(SunMap(garden, sun), plainly = false)
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
