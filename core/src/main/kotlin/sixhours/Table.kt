@@ -46,38 +46,56 @@ data class Stand(val tip: Double, val turn: Double) {
     }
 }
 
-/** The size of the volume on the player's table, in metres. Whatever sticks out of it is cut off. */
-val VOLUME = Vec(1.5, 0.9, 0.9)
+/**
+ * The size on the table of one metre of the garden, in metres: a 10 m plot is 78 cm wide. The tray is then 1.27 m from
+ * corner to corner, and with the panel beside it that takes the whole width of [VOLUME].
+ */
+const val METRE_ON_TABLE = 0.0784
+
+/** All that is made by hand for the table was drawn when a metre of garden was 5.6 cm. It is so many times larger now. */
+const val LARGER = METRE_ON_TABLE / 0.056
+
+/**
+ * The size of the volume on the player's table, in metres. Whatever sticks out of it is cut off. The system takes
+ * no more than 2.16 m each way (5400 dots, in the log of the emulator). The manifest must say the same.
+ */
+val VOLUME = Vec(2.0, 1.26, 1.26)
 
 /** How far the garden is tipped towards the player, in degrees. */
 const val TIPPED = 32.0
 
-/**
- * Where the middle of the plot stands in the volume. The tray is 91 cm from corner to corner and the
- * panel takes most of the rest of the width, so a larger garden would be cut when it is turned.
- */
-val EASEL_AT = Vec(-0.292, -0.14, -0.04)
-
-/** The size on the table of one metre of the garden, in metres. */
-const val METRE_ON_TABLE = 0.056
+/** Where the middle of the plot stands in the volume: as far left as the corners of the tray and the sun allow. */
+val EASEL_AT = Vec(-0.355, -0.196, -0.056)
 
 /** From the middle of the plot to the outside of the wooden tray, and how far down it goes, in garden metres. */
 const val TRAY = 5.72
 const val TRAY_DEEP = 0.86
 
 /** How far from the middle of the plot the little sun travels, in metres. */
-const val SUN_PATH = 0.38
+const val SUN_PATH = 0.38 * LARGER
 
 /** The size of the little sun, and of the light around it where nothing is in the way. */
-const val SUN_RADIUS = 0.032
-const val GLOW_RADIUS = 0.115
+const val SUN_RADIUS = 0.032 * LARGER
+const val GLOW_RADIUS = 0.115 * LARGER
+
+/**
+ * Where the panel stands in the volume, how it is turned to the player, and how many times larger it is than its dots
+ * make it. Its words are read from about 1.6 m.
+ */
+val PANEL_AT = Vec(0.64, -0.028, 0.14)
+const val PANEL_PITCH = -8.0
+const val PANEL_YAW = -22.0
+const val PANEL_LARGER = 1.45
+
+/** How many dots a panel has to the metre, measured in the emulator: 3750 pixels, two to a dot, were 1.5 m. */
+const val DOTS_PER_METRE = 1250.0
 
 /**
  * Where the player's eye is when the garden opens, in metres from the middle of the plot: in front, a
- * little above and to the right. Players sit nearer or further; these two were measured on
- * screenshots from the emulator, and [EYE] is halfway.
+ * little above and to the right. The system puts the middle of the volume before the player. Players sit nearer
+ * or further; these two were measured from there on screenshots from the emulator, and [EYE] is halfway.
  */
-val EYES = listOf(Vec(0.26, 0.15, 1.30), Vec(0.30, 0.16, 1.86))
+val EYES = listOf(Vec(-0.032, 0.01, 1.26), Vec(0.008, 0.02, 1.82)).map { it - EASEL_AT }
 val EYE = (EYES[0] + EYES[1]) * 0.5
 
 /** How far [at], a place in the volume, is from its nearest side. */
@@ -142,7 +160,7 @@ fun Garden.bestTurn(tip: Double, latitude: Double): Double {
             val worst = shares.minOrNull() ?: 1.0
             // A path that is a line, or a bed out of sight, cannot be played, however pretty the rest.
             val playable = openness(latitude, stand) > 0.33 && worst >= 0.75
-            (if (playable) 200 else 0) + worst * 100 + shares.sum() + open * 6 +
+            (if (playable) 200 else 0) + (if (signsRead(stand)) 60 else 0) + worst * 100 + shares.sum() + open * 6 +
                 (if (house) 65 * frontSeen(stand) else 0.0) + 40 * lawnSeen(stand)
         }
 }

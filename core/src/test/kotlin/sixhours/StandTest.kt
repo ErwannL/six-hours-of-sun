@@ -1,6 +1,8 @@
 package sixhours
 
 import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.abs
 import kotlin.test.Test
@@ -75,6 +77,18 @@ class StandTest {
     }
 
     @Test
+    fun `nothing in the player's own garden is cut, even a house in a corner`() = everyTurn { turn, stand ->
+        for (kind in Kind.entries) for (turned in listOf(false, true)) {
+            val thing = Thing("thing", kind, 0.0, 0.0, turned = turned, movable = true)
+            for (x in listOf(5 - thing.halfX, thing.halfX - 5)) for (z in listOf(5 - thing.halfZ, thing.halfZ - 5)) for (sx in listOf(-1, 1)) for (sz in listOf(-1, 1)) {
+                val wide = if (kind == Kind.TREE) 0.5 else 1.0
+                val top = Vec(x + sx * thing.halfX * wide, kind.height + 0.56, z + sz * thing.halfZ * wide)
+                assertTrue(inVolume(top, stand) > 0, "a $kind at $x $z, turned $turned, is cut at $turn")
+            }
+        }
+    }
+
+    @Test
     fun `the sun and its light are never cut, and always wider than the sun itself`() = everyTurn { turn, stand ->
         for (latitude in listOf(-80.0, -37.8, 0.0, 43.1, 69.6, 80.0)) for (day in listOf(91, 172, 264, 355)) {
             val sun = Sun(latitude, day)
@@ -84,6 +98,44 @@ class StandTest {
                 val glow = glowRadius(at, stand)
                 assertTrue(glow > SUN_RADIUS * 1.9, "$latitude on day $day, turned $turn: only $glow of light")
                 assertTrue(roomAround(EASEL_AT + stand.toRoom(at * SUN_PATH)) > glow)
+            }
+        }
+    }
+
+    @Test
+    fun `the signs of the beds are never cut, wherever a bed stands`() = everyTurn { turn, stand ->
+        // The sign may stand at any corner of its bed.
+        for (crop in Crop.entries) for (turned in listOf(false, true)) {
+            val bed = Thing("bed", Kind.BED, 0.0, 0.0, turned = turned, movable = true, crop = crop)
+            for (x in listOf(5 - bed.halfX, bed.halfX - 5)) for (z in listOf(5 - bed.halfZ, bed.halfZ - 5)) {
+                val there = bed.copy(x = x, z = z)
+                val plate = signPlate(there, Garden(listOf(there)).signSpot(there, stand), stand)
+                assertTrue(inVolume(plate, stand) > SIGN / 2 * METRE_ON_TABLE, "$crop at $x $z is cut at $turn")
+            }
+        }
+    }
+
+    @Test
+    fun `the panel is whole, and stands clear of the garden`() {
+        val halfX = 620 / DOTS_PER_METRE * PANEL_LARGER / 2
+        val halfY = 640 / DOTS_PER_METRE * PANEL_LARGER / 2
+        val yaw = Math.toRadians(PANEL_YAW)
+        val pitch = Math.toRadians(PANEL_PITCH)
+        for (sx in listOf(-1, 1)) for (sy in listOf(-1, 1)) {
+            // Both orders of the two turns: the SDK does not say which comes first.
+            val y = sy * halfY * cos(pitch)
+            val z = sy * halfY * sin(pitch)
+            val tipped = Vec(sx * halfX * cos(yaw) + z * sin(yaw), y, -sx * halfX * sin(yaw) + z * cos(yaw))
+            val turned = -sx * halfX * sin(yaw)
+            val other = Vec(sx * halfX * cos(yaw), y - turned * sin(pitch), z + turned * cos(pitch))
+            for (corner in listOf(tipped, other)) assertTrue(roomAround(PANEL_AT + corner) > 0.005, "$corner is cut")
+        }
+        // As the player sees them, from near and from far, whatever corner of the tray points at the panel.
+        val left = PANEL_AT - EASEL_AT + Vec(-halfX * cos(yaw), 0.0, halfX * sin(yaw))
+        for (eye in EYES) everyTurn { turn, stand ->
+            for (sx in listOf(-1, 1)) for (sz in listOf(-1, 1)) {
+                val corner = stand.toRoom(Vec(sx * TRAY, 0.0, sz * TRAY) * METRE_ON_TABLE)
+                assertTrue((corner - eye).let { it.x / -it.z } < (left - eye).let { it.x / -it.z }, "the panel hides the tray at $turn")
             }
         }
     }

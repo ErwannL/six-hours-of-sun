@@ -34,6 +34,7 @@ import kotlinx.coroutines.CompletableDeferred
 import sixhours.EASEL_AT
 import sixhours.Garden
 import sixhours.Kind
+import sixhours.LARGER
 import sixhours.Landing
 import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
@@ -49,8 +50,11 @@ import sixhours.Vec
 import sixhours.facing
 import sixhours.nearestRest
 
-/** Metres on the table for one metre of garden: a 10 m plot becomes 56 cm. */
+/** Metres on the table for one metre of garden: a 10 m plot becomes 78 cm. */
 const val SCALE = METRE_ON_TABLE.toFloat()
+
+/** How many times larger the table is than the one that its details, below in metres, were drawn for. */
+const val DRAWN = LARGER.toFloat()
 
 /** How far from the middle of the plot the little sun travels. */
 private const val ARC = SUN_PATH.toFloat()
@@ -103,7 +107,7 @@ class Scene(private val models: Models) {
     private var garden = Garden(emptyList())
     private var happy = setOf<String>()
 
-    /** Where the happy beds are: what butterflies want to know. */
+    /** Where the happy beds are in the [air]: what butterflies want to know. */
     private var visits = listOf<Vector3>()
 
     /** Who lives here. Its space is that of the garden, in true metres. */
@@ -127,10 +131,10 @@ class Scene(private val models: Models) {
     private val sunLight = Entity()
     private val sunLamp = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true).apply {
         // The whole shadow map on the garden: by default it is spread over metres of empty room.
-        shadowProjectionType = ShadowProjectionType.Fixed(0.05f, 1.4f, 1.05f, 1.05f)
+        shadowProjectionType = ShadowProjectionType.Fixed(0.05f, 1.4f * DRAWN, 1.05f * DRAWN, 1.05f * DRAWN)
     }
     private var path: Entity? = null
-    private val hours = List(HOURS) { ball(if (it == 12) 0.0055f else 0.0032f, paint.brass) }
+    private val hours = List(HOURS) { ball((if (it == 12) 0.0055f else 0.0032f) * DRAWN, paint.brass) }
     private var label: Entity? = null
     private var sunNow = Vec(0.0, 1.0, 0.0)
     private val trail = SunTrail(paint.spark)
@@ -144,6 +148,9 @@ class Scene(private val models: Models) {
         ButterflyShape().let { shape ->
             List(8) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it, guest = it >= 3, shape) }
         }
+
+    /** Where they fly, in the measures they are drawn in. */
+    private val air = Entity()
     private val petals = Petals(paint.petals)
 
     /** How much there is to celebrate, from 0 to 1. */
@@ -161,21 +168,24 @@ class Scene(private val models: Models) {
         table.addChild(north())
         table.addChild(ground)
         ground.canBeDragged(
-            ShapeResource.createBox(Vector3(PLOT_ON_TABLE, 0.03f, PLOT_ON_TABLE))
-                .offsetByTranslation(Vector3(0f, -0.015f, 0f))
+            ShapeResource.createBox(Vector3(PLOT_ON_TABLE, 0.03f * DRAWN, PLOT_ON_TABLE))
+                .offsetByTranslation(Vector3(0f, -0.015f * DRAWN, 0f))
         )
         hours.forEach { table.addChild(it) }
 
-        sunBall.canBeGrabbed(ShapeResource.createSphere(0.055f))
+        sunBall.canBeGrabbed(ShapeResource.createSphere(0.055f * DRAWN))
         table.addChild(sunBall)
         sunLight.components.set(sunLamp)
         table.addChild(sunLight)
-        butterflies.forEach { table.addChild(it.entity) }
+        butterflies.forEach { air.addChild(it.entity) }
+        air.scale = Vector3(DRAWN, DRAWN, DRAWN)
+        table.addChild(air)
         buildRim()
         table.family().forEach { it.shadows() }
         (sunBall.family() + hours).forEach { it.shadows(casts = false, receives = false) }
         // These light up or guide: none of them has a shadow of its own.
         listOf(marks.entity, trail.entity, petals.entity).forEach { table.addChild(it) }
+        petals.entity.scale = Vector3(DRAWN, DRAWN, DRAWN)
         animals.entity.scale = Vector3(SCALE, SCALE, SCALE)
         table.addChild(animals.entity)
         faceMarks()
@@ -183,21 +193,24 @@ class Scene(private val models: Models) {
 
     private fun buildRim() {
         val out = (PLOT / 2 + EDGE).toFloat() * SCALE
-        val wide = 0.034f
+        val wide = 0.034f * DRAWN
         val sides = listOf(0f to -out, 0f to out, -out to 0f, out to 0f)
         for ((x, z) in sides) {
-            val along = 2 * out + 0.003f
-            val size = if (x == 0f) Vector3(along, 0.004f, 0.003f) else Vector3(0.003f, 0.004f, along)
-            rim.addChild(ModelEntity(MeshResource.createBox(size, 0f), paint.brass).at(x, WOOD.toFloat() * SCALE + 0.0005f, z))
+            val thin = 0.003f * DRAWN
+            val high = 0.004f * DRAWN
+            val along = 2 * out + thin
+            val size = if (x == 0f) Vector3(along, high, thin) else Vector3(thin, high, along)
+            rim.addChild(ModelEntity(MeshResource.createBox(size, 0f), paint.brass).at(x, WOOD.toFloat() * SCALE + 0.0005f * DRAWN, z))
         }
         // Wider and deeper than the wood, for a hand that is not precise, but never over the lawn.
         val shapes =
             sides.map { (x, z) ->
                 val far = PLOT_ON_TABLE / 2 + wide / 2 + 0.001f
                 val length = PLOT_ON_TABLE + 2 * wide
-                val size = if (x == 0f) Vector3(length, 0.055f, wide) else Vector3(wide, 0.055f, length)
+                val deep = 0.055f * DRAWN
+                val size = if (x == 0f) Vector3(length, deep, wide) else Vector3(wide, deep, length)
                 ShapeResource.createBox(size)
-                    .offsetByTranslation(Vector3(if (x == 0f) 0f else sign(x) * far, -0.022f, if (z == 0f) 0f else sign(z) * far))
+                    .offsetByTranslation(Vector3(if (x == 0f) 0f else sign(x) * far, -0.022f * DRAWN, if (z == 0f) 0f else sign(z) * far))
             }
         rim.components.set(CollisionComponent(shapes, PhysicsMaterialResource(0.5f, 0.5f, 0f)))
         rim.components.set(InteractableComponent())
@@ -393,7 +406,7 @@ class Scene(private val models: Models) {
 
     private fun findVisits() {
         val blooming = garden.beds.filter { it.id in happy }
-        visits = blooming.map { Vec(it.x, 0.0, it.z).onTable() }
+        visits = blooming.map { Vec(it.x, 0.0, it.z).onTable() * (1 / DRAWN) }
         animals.showBlooming(blooming)
     }
 
@@ -528,6 +541,7 @@ class Scene(private val models: Models) {
     /** The little sign with the hour, which stays above the sun and upright. */
     fun carryLabel(entity: Entity) {
         label = entity
+        entity.scale = Vector3(DRAWN, DRAWN, DRAWN)
         root.addChild(entity)
         placeLabel()
     }
@@ -536,7 +550,7 @@ class Scene(private val models: Models) {
         val sun = sunBall.position
         // Before the sun, whose light would wash the numbers out.
         val at = stand.toRoom(Vec(sun.x.toDouble(), sun.y.toDouble(), sun.z.toDouble()))
-        label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + SUN_RADIUS.toFloat() * 1.15f + 0.034f, at.z.toFloat() + 0.05f)
+        label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + SUN_RADIUS.toFloat() * 1.15f + 0.034f * DRAWN, at.z.toFloat() + 0.05f * DRAWN)
     }
 
     fun showGround(bitmap: Bitmap) {
@@ -628,7 +642,8 @@ class Scene(private val models: Models) {
             plate.addChild(box(0.003f, 0.002f, 0.017f, paint.dark).at(x, 0.003f, 0f))
         }
         plate.addChild(box(0.003f, 0.002f, 0.0195f, paint.dark).at(0f, 0.003f, 0f).apply { quaternion = aboutY(33f) })
-        return plate.at(0f, -0.022f, -PLOT_ON_TABLE / 2 - 0.022f)
+        plate.scale = Vector3(DRAWN, DRAWN, DRAWN)
+        return plate.at(0f, -0.022f * DRAWN, -PLOT_ON_TABLE / 2 - 0.022f * DRAWN)
     }
 }
 
@@ -641,7 +656,7 @@ private val ORDER = listOf(Kind.BED, Kind.TREE, Kind.SHED, Kind.FENCE, Kind.HOUS
 private const val SUNLIGHT = 2900f
 
 /** How far from the middle of the garden its light stands, in metres. */
-private const val SHADOW_FROM = 0.7f
+private const val SHADOW_FROM = 0.7f * DRAWN
 
 private class Paint {
     val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.5f, metal = 0.6f)
@@ -788,7 +803,7 @@ private fun pathMesh(sun: Sun): MeshResource {
     val reach = ARC + 0.01f
     return MeshResource.createWithMeshModel(
         MeshModel(
-            positions = rings.flatten().zip(normals) { (centre, _), n -> centre + n * 0.0011f },
+            positions = rings.flatten().zip(normals) { (centre, _), n -> centre + n * 0.0011f * DRAWN },
             triangleIndices =
                 (0 until ARC_STEPS).flatMap { i ->
                     (0 until ARC_SIDES).flatMap { s ->

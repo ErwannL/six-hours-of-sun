@@ -29,9 +29,9 @@ private const val STRANDS = 18
 private const val HOURS_DRAWN = 12
 
 /** The widths of a ray in the sun, one in the shade, and the one of this very hour, in metres on the table. */
-private const val SUNNY = 0.0052f
-private const val SHADY = 0.0054f
-private const val NOW = 0.0105f
+private const val SUNNY = 0.0052f * DRAWN
+private const val SHADY = 0.0054f * DRAWN
+private const val NOW = 0.0105f * DRAWN
 
 private const val SPARKS = 3
 
@@ -60,7 +60,7 @@ class Rays(table: Entity) {
     private val nowLight = Strand(ModelEntity(open, bright))
     private val nowShade = Strand(ModelEntity(stopped, cool))
     private val strands = sunny + shady + nowLight + nowShade
-    private val sparks = List(SPARKS) { ball(0.0024f, spark) }
+    private val sparks = List(SPARKS) { ball(0.0024f * DRAWN, spark) }
 
     private val glows = mutableMapOf<Kind, MeshResource>()
     private val glowing = List(THIEVES) { Glow() }
@@ -160,7 +160,7 @@ class Rays(table: Entity) {
     /** Down the ray to the bed, or as far as they get. */
     private fun runSparks() {
         val length = nowLight.length
-        val shown = nowLight.settled && length > 0.03f
+        val shown = nowLight.settled && length > 0.03f * DRAWN
         for (i in sparks.indices) {
             val spark = sparks[i]
             if (spark.selfEnabled != shown) spark.enabled = shown
@@ -371,7 +371,7 @@ private const val GLOW_WIDE = 0.65
 private const val GLOW_HIGH = 0.55
 
 /** Above the blades of grass, and above the marks of a thing in hand, in metres on the table. */
-private const val OVER_GRASS = 0.0104f
+private const val OVER_GRASS = 0.0104f * DRAWN
 
 /** Light around the foot of a [kind] of thing: over the lawn, and a low curtain that thins out upwards. */
 private fun glowMesh(kind: Kind): MeshResource {
@@ -414,7 +414,7 @@ private fun glowMesh(kind: Kind): MeshResource {
     }
     val x = ((kind.width / 2 + 1) * SCALE).toFloat()
     val z = ((kind.depth / 2 + 1) * SCALE).toFloat()
-    return thin(points, triangles, Vector3(-x, 0f, -z), Vector3(x, 0.06f, z), "thief")
+    return thin(points, triangles, Vector3(-x, 0f, -z), Vector3(x, 0.06f * DRAWN, z), "thief")
 }
 
 /** A mesh without shading or picture. */

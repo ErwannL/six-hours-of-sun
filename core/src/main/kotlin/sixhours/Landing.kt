@@ -1,9 +1,11 @@
 package sixhours
 
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.round
+import kotlin.math.sqrt
 
 /** Where a thing would stand if it were let go, and whether that place is [free]. */
 data class Landing(val thing: Thing, val free: Boolean)
@@ -39,30 +41,64 @@ fun signHeight(bed: Thing) =
         else -> 0.8
     }
 
-/** The width of the plate, in garden metres. */
-const val SIGN = 1.3
+/** The width of the plate, in garden metres: 12.5 cm on the table, to be read from a chair. */
+const val SIGN = 1.6
+
+/** The middle of the plate of a sign whose foot stands at [foot], for a player who looks at the garden as in [stand]. */
+fun signPlate(bed: Thing, foot: Vec, stand: Stand) = foot + Vec(0.0, signHeight(bed), 0.0) + stand.toGarden(Vec(0.0, SIGN * 0.48, 0.0))
 
 /**
- * The foot of the sign of [bed]: beside the bed, where most of the plate can be seen. Behind the bed
- * is best, since the plants then stay in view, and in front is the last resort.
+ * The foot of the sign of [bed]: beside the bed, where most of the plate can be seen and it covers no sign of
+ * the beds before it. Behind the bed is best, since the plants then stay in view, and in front is the last resort.
  */
-fun Garden.signSpot(bed: Thing, stand: Stand): Vec {
+fun Garden.signSpot(bed: Thing, stand: Stand): Vec = signSpots(stand).getValue(bed.id)
+
+/** The feet of all signs, by the id of the bed. */
+fun Garden.signSpots(stand: Stand): Map<String, Vec> {
+    val eye = stand.toGarden(EYE) * (1 / METRE_ON_TABLE)
+    val taken = mutableListOf<Vec>()
+    return beds.associate { bed ->
+        val foot =
+            besideBed(bed)
+                .sortedBy { (it - Vec(bed.x, 0.0, bed.z)).unit() dot stand.sight }
+                .maxBy { foot ->
+                    val plate = signPlate(bed, foot, stand)
+                    signSeen(plate, stand) - taken.maxOfOrNull { 6 * covered(plate, it, eye) }.let { it ?: 0.0 }
+                }
+        taken += signPlate(bed, foot, stand)
+        bed.id to foot
+    }
+}
+
+private fun besideBed(bed: Thing): List<Vec> {
+    val x = bed.halfX + 0.12
+    val z = bed.halfZ + 0.12
+    // Its sides first, then its corners.
+    return listOf(x to 0.0, -x to 0.0, 0.0 to z, 0.0 to -z, x to z, x to -z, -x to z, -x to -z).map { (dx, dz) -> Vec(bed.x + dx, 0.0, bed.z + dz) }
+}
+
+/** How many of five points of a [plate] nothing hides: its middle and its four ends. */
+private fun Garden.signSeen(plate: Vec, stand: Stand): Int {
     val eye = stand.toGarden(EYE) * (1 / METRE_ON_TABLE)
     val right = stand.toGarden(Vec(SIGN * 0.45, 0.0, 0.0))
     val up = stand.toGarden(Vec(0.0, SIGN * 0.45, 0.0))
-    val gap = 0.12
-    return listOf(
-            Vec(bed.x + bed.halfX + gap, 0.0, bed.z),
-            Vec(bed.x - bed.halfX - gap, 0.0, bed.z),
-            Vec(bed.x, 0.0, bed.z + bed.halfZ + gap),
-            Vec(bed.x, 0.0, bed.z - bed.halfZ - gap),
-        )
-        .sortedBy { (it - Vec(bed.x, 0.0, bed.z)).unit() dot stand.sight }
-        .maxBy { foot ->
-            val middle = foot + Vec(0.0, signHeight(bed), 0.0) + up
-            listOf(middle, middle + right, middle - right, middle + up, middle - up)
-                .count { isLit(it, (eye - it).unit()) }
-        }
+    return listOf(plate, plate + right, plate - right, plate + up, plate - up).count { isLit(it, (eye - it).unit()) }
+}
+
+/** How far the round plates [a] and [b] lie over each other as seen from [eye]: 0 not at all, 1 completely. */
+fun covered(a: Vec, b: Vec, eye: Vec): Double {
+    fun far(v: Vec) = (v - eye).let { sqrt(it dot it) }
+    val apart = acos(((a - eye).unit() dot (b - eye).unit()).coerceIn(-1.0, 1.0))
+    return (1 - apart / (SIGN / 2 / far(a) + SIGN / 2 / far(b))).coerceAtLeast(0.0)
+}
+
+/** Whether each sign can be read: nothing stands before the middle of any, and hardly one before another. */
+fun Garden.signsRead(stand: Stand): Boolean {
+    val eye = stand.toGarden(EYE) * (1 / METRE_ON_TABLE)
+    val spots = signSpots(stand)
+    val plates = beds.map { signPlate(it, spots.getValue(it.id), stand) }
+    return plates.all { isLit(it, (eye - it).unit()) } &&
+        plates.indices.all { i -> (0 until i).all { covered(plates[i], plates[it], eye) < 0.1 } }
 }
 
 /**

@@ -15,8 +15,8 @@ import sixhours.Thing
 import sixhours.Vec
 
 /** Just above the blades of grass, in metres on the table. */
-private const val ABOVE_GRASS = 0.0095f
-private const val BAR = 0.0032f
+private const val ABOVE_GRASS = 0.0095f * DRAWN
+private const val BAR = 0.0032f * DRAWN
 private const val MARGIN = 0.12f
 
 /** The outline of a thing on the ground: four bars, and two more for a [cross]. */
@@ -80,7 +80,7 @@ class Marks(brass: Material, red: Material, light: Material) {
         for (turn in listOf(45f, -45f)) {
             badge.addChild(
                 bar(red).apply {
-                    scale = Vector3(0.026f, 0.0045f, 0.0035f)
+                    scale = Vector3(0.026f, 0.0045f, 0.0035f) * DRAWN
                     quaternion = aboutZ(turn)
                 }
             )
@@ -145,7 +145,7 @@ private const val TRAIL_SECONDS = 2.4f
 /** Sparks that run ahead of the sun along its path: slide me this way. */
 class SunTrail(light: Material) {
     val entity = Entity()
-    private val sparks = List(SPARKS) { ball(0.0075f - 0.0005f * it, light) }
+    private val sparks = List(SPARKS) { ball((0.0075f - 0.0005f * it) * DRAWN, light) }
 
     init {
         sparks.forEach { entity.addChild(it) }
