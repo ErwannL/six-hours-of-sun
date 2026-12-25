@@ -55,6 +55,9 @@ class BedDay(garden: Garden, bed: Thing, sun: Sun) {
     /** Hours of direct sun, averaged over the bed. */
     val hours: Double
 
+    /** Who takes the light, worked out when somebody asks. */
+    val thieves by lazy { Thieves(garden, bed, sun) }
+
     init {
         val points = bed.bedPoints()
         // Whole numbers, because a bed that gets exactly six hours must not end up a hair under.

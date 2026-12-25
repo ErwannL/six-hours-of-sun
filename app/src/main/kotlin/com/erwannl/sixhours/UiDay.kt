@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,15 +32,20 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.Locale
 import sixhours.BedDay
 import sixhours.Crop
 import sixhours.Sun
 import sixhours.Thing
+import sixhours.roomToWrite
 
 // All the days on the page stand exactly under each other: midnight is on the left, midnight on the right.
 private val MARGIN = 68.dp
@@ -136,7 +142,17 @@ fun hours(day: BedDay) = "${oneDigit(day.hours)} h"
 
 /** The day of a bed from midnight to midnight: a column for each hour, as high as the share of the bed in the sun. */
 @Composable
-private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) =
+private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
+    val measurer = rememberTextMeasurer()
+    // Who takes the light, written into the empty stretches where there is room.
+    val names =
+        remember(day, height) {
+            day.thieves.spans.mapNotNull { span ->
+                val thief = span.thief?.let(day.thieves::nameOf) ?: return@mapNotNull null
+                val room = day.roomToWrite(span) ?: return@mapNotNull null
+                room to listOf("the $thief", thief).map { measurer.measure(it, TextStyle(ShadeInk, STRIP_WORDS, FontWeight.SemiBold), maxLines = 1) }
+            }
+        }
     Canvas(Modifier.width(DAY).height(height)) {
         val round = CornerRadius(5.dp.toPx())
         val rise = at(sun.sunrise)
@@ -151,6 +167,12 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) =
                 drawLine(BrassInk, Offset(h * width, top + 1), Offset((h + 1) * width, top + 1), 2.dp.toPx())
             }
         }
+        for ((room, words) in names) {
+            val from = at(room.start)
+            val wide = at(room.endInclusive) - from
+            val fits = words.firstOrNull { it.size.width + 8.dp.toPx() <= wide } ?: continue
+            drawText(fits, topLeft = Offset(from + (wide - fits.size.width) / 2, (size.height - fits.size.height) / 2))
+        }
         night(0f, rise)
         night(set, size.width)
         drawRoundRect(BrassInk, cornerRadius = round, style = Stroke(1.dp.toPx()))
@@ -160,6 +182,11 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) =
         drawLine(PaperLight, Offset(now, 0f), Offset(now, size.height), 6.dp.toPx())
         drawLine(Ink, Offset(now, 0f), Offset(now, size.height), 3.dp.toPx())
     }
+}
+
+/** The colour of the shade, dark enough to be read on paper. The strip of a small card is no higher than these words. */
+internal val ShadeInk = Color(0xFF2F55C4)
+private val STRIP_WORDS = 17.sp
 
 /** Night is hatched, so that it never looks like shade. */
 private fun DrawScope.night(from: Float, to: Float) =

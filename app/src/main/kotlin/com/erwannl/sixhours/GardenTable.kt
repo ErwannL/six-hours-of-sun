@@ -59,12 +59,14 @@ import sixhours.turning
 fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scene = remember { Scene(Visit.models) }
+    val thieves = remember { SunThieves(game, scene) }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
     DisposableEffect(Unit) {
         onDispose {
             // Whatever is still in hand is put down, or the next table opens with it in the air.
             game.release()
             scene.close()
+            thieves.close()
         }
     }
     val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
@@ -72,7 +74,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
     // Once the player has moved the sun, nobody has to show how.
     var knowsSun by remember { mutableStateOf(save.getBoolean(KNOWS_SUN, false)) }
     val hand = remember {
-        Hand(game, scene, sounds, moment) {
+        Hand(game, scene, sounds, moment, thieves) {
             if (!knowsSun) {
                 knowsSun = true
                 save.edit().putBoolean(KNOWS_SUN, true).apply()
@@ -131,6 +133,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                 saveGame(context, game)
             }
     }
+    LaunchedEffect(Unit) { thieves.follow() }
     PlaySounds(game, scene, sounds)
     LaunchedEffect(Unit) {
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
@@ -160,7 +163,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
         while (true) {
             val now = withFrameNanos { it }
             // After a pause, life goes on from where it stopped.
-            scene.tick(((now - last) / 1e9f).coerceAtMost(0.1f))
+            val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
+            scene.tick(seconds)
+            thieves.tick(seconds)
             scene.showTrail(!knowsSun && game.levelIndex == 0, game.sun, game.hour)
             last = now
         }
@@ -191,7 +196,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value ->
                             Log.i(TAG, "tap ${value.targetEntity?.id}")
-                            value.targetEntity?.let(hand::tap)
+                            value.targetEntity?.let { hand.tap(it, value.position) }
                         },
                     )
                 },
@@ -208,12 +213,16 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
             }
             attachments.entity(HOUR)?.let(scene::carryLabel)
             scene.signs.forEachIndexed { i, sign -> attachments.entity("$BED_SIGN $i")?.let(sign::carry) }
+            thieves.names.names.forEachIndexed { i, name -> attachments.entity("$THIEF $i")?.let { thieves.names.carry(name, it) } }
         },
         attachments = {
             AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game, opening, onStepInside) } }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.signs.forEachIndexed { i, sign ->
-                AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) }
+                AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) { thieves.watch.toggle(it) } }
+            }
+            thieves.names.names.forEachIndexed { i, name ->
+                AttachmentPanel("$THIEF $i") { ThiefFace(name, signWidth / SIGN_WIDTH) }
             }
         },
     )
@@ -223,6 +232,7 @@ private const val TAG = "SixHours"
 private const val PANEL = "panel"
 private const val HOUR = "hour"
 private const val BED_SIGN = "sign"
+private const val THIEF = "thief"
 private const val KNOWS_SUN = "knows the sun"
 
 /** The thing of the hint, where the hint wants it. */
@@ -324,6 +334,7 @@ private class Hand(
     private val scene: Scene,
     private val sounds: Sounds,
     private val moment: SolvedMoment,
+    private val thieves: SunThieves,
     private val onSunMoved: () -> Unit,
 ) {
     var content: SpatialViewContent? = null
@@ -343,6 +354,7 @@ private class Hand(
         val sun = entity != null && scene.isSun(entity)
         moment.skip(takesSun = sun)
         game.grab(placing = thing != null)
+        thieves.grabbed(thing?.id)
         when {
             // The hand keeps its own position, so that snapping to the grid never eats small moves.
             thing != null -> {
@@ -358,11 +370,12 @@ private class Hand(
         }
     }
 
-    fun tap(entity: Entity) {
+    fun tap(entity: Entity, spot: Offset3D) {
         // The end of a drag can look like a tap, and must not turn what was just put down.
         if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
         moment.skip()
-        val id = thingOf(entity)?.id ?: return
+        val id = thingOf(entity)?.id ?: return if (scene.isSun(entity)) thieves.tappedLawn(inRoom(spot)) else Unit
+        thieves.tapped(id)
         val landing = game.garden.turning(id)
         val before = game.garden
         game.turn(id)
@@ -424,10 +437,12 @@ private class Hand(
 
     /** Where the hand took the edge. If that is unclear, it took the side in front of the player. */
     private fun onEdge(start: Offset3D): Vector3 {
-        val place = content?.convertPosition(Vector3(start.x, start.y, start.z), ViewCoordinateSpace.Local, scene.root)
-        val from = place?.let(scene::fromMiddle)
+        val from = inRoom(start)?.let(scene::fromMiddle)
         return from?.takeIf { hypot(it.x, it.z) in 0.2f..0.55f } ?: Vector3(0f, 0f, 0.3f)
     }
+
+    private fun inRoom(at: Offset3D) =
+        content?.convertPosition(Vector3(at.x, at.y, at.z), ViewCoordinateSpace.Local, scene.root)
 
     /** The conversion gives sizes in metres but leaves out how the table is turned. */
     private fun inVolume(step: Offset3D): Vector3? {
