@@ -11,7 +11,7 @@ from kit import *
 # One shared picture: a column for each kind of leaf, and in each column four rows, from deep shade to light.
 TONES = {
     "tree": ("#4C7C2A", "#A6CC55"), "tomato": ("#33702F", "#7DB24B"), "lettuce": ("#74B034", "#D6EE86"),
-    "fern": ("#2C7A3C", "#86C65C"), "sad": ("#857634", "#C9B25A"), "stem": ("#5C7A32", "#8CA64C"),
+    "fern": ("#2C7A3C", "#86C65C"), "sad": ("#8A7022", "#E0BC48"), "stem": ("#5C7A32", "#8CA64C"),
     "fruit": ("#C01A0E", "#F2452B"), "flower": ("#EDE7DA", "#FFFFFF"), "bloom": ("#B01663", "#F761A6"),
     "sun": ("#EE8E00", "#FFCB12"), "seed": ("#2E1A0E", "#6E4522"), "lilac": ("#8E6BC2", "#D0B4F2"),
     "straw": ("#B08D3E", "#F0D994"), "grape": ("#3A1D4E", "#7E4C96"), "red": ("#6E1F2C", "#B4473F"),
@@ -19,7 +19,7 @@ TONES = {
 }
 COLUMNS = list(TONES)
 GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge")
-ROWS, CELL = 4, 64
+ROWS, CELL = 4, 96
 
 
 def foliage_picture():
@@ -27,15 +27,21 @@ def foliage_picture():
     px = np.zeros((ROWS * CELL, len(COLUMNS) * CELL, 3), np.float32)
     v, u = np.mgrid[0:CELL, 0:CELL] / (CELL - 1)
     side = np.abs(u - 0.5) * 2
-    veins = np.clip(1 - np.abs(((v * 6 - side * 1.6) % 1) - 0.5) * 6, 0, 1) * (1 - side * 0.6)
-    rib = np.clip(1 - side * 8, 0, 1)
+    veins = np.clip(1 - np.abs(((v * 6 - side * 1.6) % 1) - 0.5) * 9, 0, 1) * (1 - side * 0.7)
+    # Between two veins the leaf swells a little, and catches more light on one side.
+    swell = np.sin(((v * 6 - side * 1.6) % 1) * 2 * math.pi) * (1 - side * 0.5)
+    rib = np.clip(1 - side * 11, 0, 1)
     for c, name in enumerate(COLUMNS):
         dark, light = (np.array(linear(t)[:3]) for t in TONES[name])
         for row in range(ROWS):
-            speck = rng.normal(0, 0.05, (CELL // 4, CELL // 4)).repeat(4, 0).repeat(4, 1)
+            # Soft patches, not little squares: a leaf may be held before the eyes.
+            speck = rng.normal(0, 0.07, (CELL // 4, CELL // 4)).repeat(4, 0).repeat(4, 1)
+            for _ in range(3):
+                speck = (speck + np.roll(speck, 1, 0) + np.roll(speck, 1, 1) + np.roll(speck, (1, 1), (0, 1))) / 4
+            speck = speck + rng.normal(0, 0.012, (CELL, CELL))
             mix = 0.45 + 0.25 * v - 0.2 * side + speck
             if name in GREEN:
-                mix = mix + 0.3 * rib + 0.16 * veins
+                mix = mix + 0.3 * rib + 0.15 * veins + 0.06 * swell
             if name in ("lettuce", "red"):
                 mix = mix + 0.35 * side - 0.1
             if name == "sad":
@@ -73,7 +79,7 @@ class Plant:
         u, v = pad + u * (1 - 2 * pad), pad + v * (1 - 2 * pad)
         return ((COLUMNS.index(kind) + u) / len(COLUMNS), (row + v) / ROWS)
 
-    def leaf(self, at, way, face, long, wide, kind, light, bend=0.3, fold=0.15, steps=3, tip=0.0, round_from=None, frill=0.0):
+    def leaf(self, at, way, face, long, wide, kind, light, bend=0.3, fold=0.15, steps=3, tip=0.0, round_from=None, frill=0.0, lobes=0.0, belly=0.42):
         """A leaf from [at] towards [way], its upper side to [face]. [bend] lets its end hang."""
         way = Vector(way).normalized()
         across = way.cross(Vector(face)).normalized()
@@ -84,9 +90,9 @@ class Plant:
             hang = Vector((0, 0, -bend * long))
             for u, v, p in (
                 (0.5, 0, Vector()),
-                (1, 0.45, way * long * 0.42 + across * wide / 2 + up * fold * wide + hang * 0.2),
+                (1, 0.45, way * long * belly + across * wide / 2 + up * fold * wide + hang * 0.2),
                 (0.5, 1, way * long + hang),
-                (0, 0.45, way * long * 0.42 - across * wide / 2 + up * fold * wide + hang * 0.2),
+                (0, 0.45, way * long * belly - across * wide / 2 + up * fold * wide + hang * 0.2),
             ):
                 p = self.rest(Vector(at) + p)
                 self.v.append(p)
@@ -97,6 +103,10 @@ class Plant:
         for i in range(steps + 1):
             t = i / steps
             half = wide / 2 * (math.sin(math.pi * min(t * 0.86 + 0.09, 1)) ** 0.8 if i < steps else tip)
+            half *= 1 + lobes * (1 if i % 2 else -1)
+            # The light follows the bend of the leaf, and rolls over its two halves.
+            ahead = way * (1 - 0.3 * bend * t) - Vector((0, 0, 2 * bend * t))
+            top = across.cross(ahead).normalized()
             mid = Vector(at) + way * long * t * (1 - 0.15 * bend * t) - Vector((0, 0, 1)) * bend * long * t * t
             for s in (-1, 0, 1):
                 wave = frill * random.uniform(-1, 1) * long if s else 0
@@ -105,12 +115,43 @@ class Plant:
                 self.v.append(p)
                 self.uv.append(self.cell(kind, light, (s + 1) / 2, t))
                 # Leaves of one crown share its round light, or it sparkles like broken glass.
-                n = (p - Vector(round_from)).normalized() * 0.75 + up * 0.25 if round_from else up + Vector((0, 0, 0.6))
+                n = (p - Vector(round_from)).normalized() * 0.75 + up * 0.25 if round_from else top + across * s * 0.4 + Vector((0, 0, 0.45))
                 self.n.append(n.normalized())
         for i in range(steps):
             a = start + i * 3
             for s in (0, 1):
                 self.thin.append((a + s, a + s + 1, a + s + 4, a + s + 3))
+
+    def star(self, at, way, long, wide, kind, light, face=(0, 0, 1), bend=0.35):
+        """One tip of a green star or a petal, seen from its [face] only."""
+        way, face = Vector(way).normalized(), Vector(face).normalized()
+        across = way.cross(face).normalized()
+        start = len(self.v)
+        for u, v in ((0, 0), (0.5, 0.5), (0, 1), (-0.5, 0.5)):
+            p = Vector(at) + way * long * v + across * wide * u - face * bend * long * v * v
+            self.v.append(p)
+            self.uv.append(self.cell(kind, light, u + 0.5, v))
+            self.n.append((face + across * u * 0.5 + way * v * 0.4).normalized())
+        self.f += [(start, start + 1, start + 2), (start, start + 2, start + 3)]
+
+    def oval(self, at, way, face, long, wide, kind, light, bend=0.2, round_from=None, under=True):
+        """A small leaf with a round outline, in four triangles. Without [under] it has no underside."""
+        way = Vector(way).normalized()
+        across = way.cross(Vector(face)).normalized()
+        up = across.cross(way).normalized()
+        start = len(self.v)
+        for u, v in ((0, 0), (0.42, 0.24), (0.40, 0.62), (0, 1), (-0.40, 0.62), (-0.42, 0.24)):
+            p = Vector(at) + way * long * v + across * wide * u * 1.1 + up * wide * abs(u) * 0.3 - Vector((0, 0, bend * long * v * v))
+            p = self.rest(p)
+            n = (p - Vector(round_from)).normalized() * 0.75 + up * 0.25 if round_from else up + across * u * 0.9 + Vector((0, 0, 0.4))
+            self.v.append(p)
+            self.uv.append(self.cell(kind, light, u + 0.5, v))
+            self.n.append(n.normalized())
+        faces = [tuple(start + k for k in t) for t in ((0, 1, 5), (1, 2, 5), (2, 4, 5), (2, 3, 4))]
+        if under:
+            self.thin += faces
+        else:
+            self.f += faces
 
     def stem(self, points, radii, kind="stem", light=0.6, sides=5):
         start, a = len(self.v), None
@@ -143,7 +184,10 @@ class Plant:
         for i in range(rings):
             for s in range(sides):
                 a = start + i * (sides + 1) + s
-                self.f.append((a, a + sides + 1, a + sides + 2, a + 1))
+                if i < rings - 1:
+                    self.f.append((a, a + sides + 1, a + sides + 2))
+                if i:
+                    self.f.append((a, a + sides + 2, a + 1))
 
     def done(self, name, image, rough=0.6):
         # A leaf gets a second face of its own instead of one drawn from both sides: that would turn its
@@ -208,7 +252,7 @@ def tree(image):
         d = (Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)) + rand_dir() * 0.16).normalized()
         clumps.append((centre + d * size * random.uniform(0.62, 0.86), random.uniform(0.26, 0.42), random.uniform(-0.14, 0.12)))
     for c, radius, tone in clumps:
-        for _ in range(150):
+        for _ in range(92):
             d = rand_dir()
             at = c + d * radius * random.random() ** 0.35
             off = at - centre
@@ -218,10 +262,11 @@ def tree(image):
             up = (at.z - c.z) / radius
             light = tone + 0.42 * far**3 + 0.4 * up + 0.1 * off.z / size + random.uniform(-0.12, 0.18)
             way = (d + rand_dir() * 0.9 + off.normalized() * 0.4 + Vector((0, 0, -0.1))).normalized()
-            long = random.uniform(0.12, 0.19)
+            long = random.uniform(0.13, 0.205)
             # The clump has its own roundness, and the crown lends it some of hers.
-            p.leaf(at, way, off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.7, long, long * 0.66, "tree", max(light, 0.02), 0.2, 0.12, 1, round_from=c.lerp(centre, 0.2))
-    return [wood_ob, p.done("leaves", image, 0.55)]
+            face = off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.7
+            p.oval(at, way, face, long, long * 0.62, "tree", max(light, 0.02), 0.25, c.lerp(centre, 0.2), under=off.z < size * 0.25)
+    return [wood_ob, p.done("leaves", image, 0.95)]
 
 
 SPOTS = [(x, y) for x in (-0.48, 0.0, 0.48) for y in (-0.23, 0.23)]
@@ -259,13 +304,16 @@ def tomatoes(image, sad):
             tip = base + out.normalized() * long + Vector((0, 0, -0.12 if sad else -0.03))
             p.stem([base, base.lerp(tip, 0.5) + Vector((0, 0, 0.03)), tip], [0.006, 0.005, 0.003], "stem", 0.5, 4)
             light = 0.35 + 0.6 * t
-            droop = 1.3 if sad else 0.35
+            droop = 1.1 if sad else 0.35
+            # A thirsty plant gives up its lower leaves first.
+            if sad:
+                green = "tomato" if random.random() < 0.55 * t else "sad"
             for k in (0.4, 0.7):
                 at = base.lerp(tip, k)
                 cross = out.cross(Vector((0, 0, 1))).normalized()
                 for s in (-1, 1):
-                    p.leaf(at, cross * s + out * 0.6, (0, 0, 1), long * 0.58, long * 0.4, green, light + random.uniform(-0.12, 0.12), droop, 0.2, 2, frill=0.03)
-            p.leaf(tip, out, (0, 0, 1), long * 0.72, long * 0.5, green, light + 0.1, droop, 0.2, 3, frill=0.03)
+                    p.leaf(at, cross * s + out * 0.6, (0, 0, 1), long * 0.58, long * 0.4, green, light + random.uniform(-0.12, 0.12), droop, 0.16, 3, frill=0.015, lobes=0.12)
+            p.leaf(tip, out, (0, 0, 1), long * 0.72, long * 0.5, green, light + 0.1, droop, 0.16, 5, frill=0.015, lobes=0.14)
         for i in range(1 if sad else 5):
             a = a0 + 1.2 + i * 1.75
             z = GROUND + 0.2 + 0.15 * i
@@ -275,8 +323,8 @@ def tomatoes(image, sad):
                 at = hub + flat(a + k - 1) * 0.055 + Vector((0, 0, -0.05 * k))
                 p.ball(at, r, "fruit", 0.95 if k else 0.7, 5, 8)
                 for q in range(5):
-                    p.leaf(at + Vector((0, 0, r * 0.88)), flat(q * 1.257, 0.1), (0, 0, 1), r * 0.9, r * 0.4, "stem", 0.7, 0.3, 0, 1)
-    return [p.done("plants", image, 0.45)]
+                    p.star(at + Vector((0, 0, r * 0.9)), flat(q * 1.257, 0.05), r * 0.95, r * 0.36, "stem", 0.75)
+    return [p.done("plants", image, 0.8)]
 
 
 def lettuces(image, sad):
@@ -294,7 +342,7 @@ def lettuces(image, sad):
                     Vector((x, y, GROUND + 0.012 + 0.012 * ring)) + flat(a) * 0.012, flat(a, rise * (0.35 if sad else 1)), flat(a) * -0.4 + Vector((0, 0, 1)),
                     long * size * random.uniform(0.9, 1.1), long * size * 0.95, kind, light, 0.75 if sad else 0.12, 0.28, 5, tip=0.5, frill=0.05 if sad else 0.08,
                 )
-    return [p.done("plants", image, 0.4)]
+    return [p.done("plants", image, 0.8)]
 
 
 def ferns(image, sad):
@@ -308,9 +356,9 @@ def ferns(image, sad):
             way = flat(a, rise).normalized()
             cross = way.cross(Vector((0, 0, 1))).normalized()
             hang = 0.7 if sad else 0.45
-            n = 13
+            n = 17
             pts = [p.rest(Vector((x, y, GROUND)) + way * long * t + Vector((0, 0, -1)) * hang * long * t * t) for t in np.linspace(0, 1, n + 1)]
-            p.stem(pts[::3] + pts[-1:], [0.006, 0.005, 0.004, 0.003, 0.002, 0.001], "stem", 0.6, 3)
+            p.stem(pts[::4] + pts[-1:], [0.006, 0.005, 0.004, 0.003, 0.002, 0.001][: len(pts[::4]) + 1], "stem", 0.6, 3)
             for k in range(1, n + 1):
                 t = k / n
                 ahead = (pts[k] - pts[k - 1]).normalized()
@@ -318,8 +366,8 @@ def ferns(image, sad):
                 up = cross.cross(ahead)
                 light = 0.4 + 0.55 * t + random.uniform(-0.08, 0.08)
                 for s in (-1, 1):
-                    p.leaf(pts[k], cross * s + ahead * 0.4, up if up.z > 0 else -up, wing, long * 0.075, "sad" if sad else "fern", light, 0.25, 0.08, 1)
-    return [p.done("plants", image, 0.55)]
+                    p.leaf(pts[k], cross * s + ahead * 0.4, up if up.z > 0 else -up, wing * random.uniform(0.94, 1.06), long * 0.068, "sad" if sad else "fern", light, 0.3, 0.06, 1, belly=0.2)
+    return [p.done("plants", image, 0.8)]
 
 
 def strawberries(image, sad):
@@ -352,7 +400,7 @@ def strawberries(image, sad):
         for i in range(0 if sad else 4):
             a = a0 + 0.2 + i * 1.6
             flower(p, Vector((x, y, GROUND + 0.27)) + flat(a) * random.uniform(0.08, 0.17), 5, 0.034, 0.034, "flower")
-    return [p.done("plants", image, 0.4)]
+    return [p.done("plants", image, 0.8)]
 
 
 def flower(p, at, petals, long, wide, kind, face=(0, 0, 1), heart="sun"):
@@ -409,7 +457,7 @@ def sunflowers(image, sad):
             a = k * 0.628
             way = side * math.cos(a) + other * math.sin(a)
             p.leaf(hub + way * wide * 0.6 - face * 0.03, way - face * 0.1, -face, wide * 0.75, wide * 0.4, "stem", 0.7, 0, 0.1, 1)
-    return [p.done("plants", image, 0.5)]
+    return [p.done("plants", image, 0.8)]
 
 
 def mints(image, sad):
@@ -437,7 +485,7 @@ def mints(image, sad):
             if not sad and i % 3 == 0:
                 for k in range(4):
                     p.ball(tip + Vector((0, 0, 0.03 + 0.032 * k)), 0.022 - 0.003 * k, "lilac", 0.95 if k % 2 else 0.8, 3, 6)
-    return [p.done("plants", image, 0.5)]
+    return [p.done("plants", image, 0.8)]
 
 
 def climb(p, bloom, wall=1.25, height=3.95, leaves=300, inwards=1.5, kind="tree", start=0):
@@ -460,22 +508,34 @@ def climb(p, bloom, wall=1.25, height=3.95, leaves=300, inwards=1.5, kind="tree"
                 out = Vector((random.uniform(-1, 1), side * 0.5, random.uniform(-0.9, 0.4)))
                 flowers = bloom and random.random() < 0.4
                 long = random.uniform(0.12, 0.18) * (0.8 if flowers else 1)
-                p.leaf(at, out, (0, side, 0.5), long, long * 0.85, bloom if flowers else kind, 0.4 + 4.5 * proud + random.uniform(-0.1, 0.1), 0.1, 0.15, 1)
+                p.oval(at, out, (0, side, 0.5), long, long * 0.85, bloom if flowers else kind, 0.4 + 4.5 * proud + random.uniform(-0.1, 0.1), 0.15, under=False)
     for v in p.v:
         v.y = min(max(v.y, -wall - 0.19), wall + 0.19)
     return p
 
 
 def posy(p, at, spread, bloom, count, tall=0.1):
-    """Flowers in a pot or a window box, [spread] metres to each side."""
+    """Flowers in a pot or a window box, [spread] metres to each side: leaves below, open blossoms above them."""
     for i in range(count):
         x = random.uniform(-1, 1) * spread
         y = random.uniform(-1, 1) * min(spread, 0.05)
         z = tall * random.random()
-        way = Vector((x / spread * 0.7, y * 12, random.uniform(0.2, 1)))
-        petal = i % 5 < 2
-        long = 0.055 if petal else 0.085
-        p.leaf(Vector(at) + Vector((x, y, z + (0.03 if petal else 0))), way, (0, 0, 1), long, long * 0.8, bloom if petal else "tomato", 0.95 if petal else 0.4 + 5 * z, 0.2, 0.15, 1)
+        out = Vector((x / spread * 0.7, y * 12, random.uniform(0.2, 1)))
+        spot = Vector(at) + Vector((x, y, z))
+        if i % 5 >= 2:
+            long = random.uniform(0.07, 0.1)
+            p.oval(spot, out, (0, 0, 1), long, long * 0.8, "tomato", 0.4 + 5 * z, 0.35)
+            continue
+        # A geranium looks at whoever looks at it: outwards and up.
+        face = Vector((x / spread * 0.4, 1 if at[1] > 0 else -1, random.uniform(0.3, 1.1))).normalized()
+        side = face.orthogonal().normalized()
+        other = face.cross(side)
+        head = spot + Vector((0, 0, 0.045)) + face * 0.02
+        turn, r = random.uniform(0, 6), random.uniform(0.024, 0.032)
+        for k in range(5):
+            a = turn + k * 1.257
+            p.star(head, side * math.cos(a) + other * math.sin(a), r, r * 0.95, bloom, 0.95 - 0.25 * (i % 2), face, 0.15)
+        p.star(head - side * r * 0.2 + face * 0.004, side, r * 0.4, r * 0.4, "sun", 0.95, face, 0)
 
 
 def hedge(image):
@@ -502,7 +562,7 @@ def hedge(image):
             long = random.uniform(0.15, 0.2)
             light = 0.35 + 0.35 * (at.z / size.z) + (0.15 if out.z else 0) + lump * -6 + random.uniform(-0.16, 0.16)
             p.leaf(at + Vector((0, 0, 0.7)), way, out + rand_dir() * 0.35, long, long * 0.75, "hedge", light, 0.05, 0.12, 1, round_from=at + Vector((0, 0, 0.45)) - out * 0.4)
-    ob = p.done("leaves", image, 0.5)
+    ob = p.done("leaves", image, 0.9)
     for v in ob.data.vertices:
         v.co.z = max(v.co.z, 0)
     return [ob]

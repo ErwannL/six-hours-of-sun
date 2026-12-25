@@ -1,5 +1,6 @@
 """Reads the finished models: python3 check.py. Counts triangles, measures sizes, looks for faces that would
 flicker, and compares the shadow of each model with the shadow that the rules in core/Garden.kt give it."""
+import io
 import json
 import os
 import struct
@@ -97,8 +98,75 @@ def truth(tris, rule):
     return f"  shadow wrong by {np.mean(wrong) * 100:.0f} %, at worst {max(wrong) * 100:.0f} %"
 
 
+def slits(tris, wide=2.9, top=4.1, dot=0.006):
+    """Looks at a house from eye level, all around it: how many looks per thousand go through a crack in it.
+
+    A picture taken towards the wall is a bundle of rays. Faces seen from behind are not drawn, just as in the game."""
+    worst, where = 0, None
+    for side in (-1, 1):
+        for x in (-2.4, -1.1, 0.0, 1.1, 2.4):
+            for eye_high, away in ((1.6, 1.0), (1.6, 3.0), (1.1, 1.6)):
+                eye = np.array([x, eye_high, side * (1.25 + away)])
+                facing = (np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]) * (eye - tris[:, 0])).sum(1) > 0
+                t = tris[facing] - eye
+                t = t[(t[..., 2] * -side > 0.05).all(1)]
+                # Everything as it falls on the plane of the wall.
+                flat = t[..., :2] * (away / (t[..., 2:] * -side)) + eye[:2]
+                size = (int(2 * wide / dot), int(top / dot))
+                image = Image.new("1", size)
+                pen = ImageDraw.Draw(image)
+                for f in (flat + (wide, -0.02)) / dot - 0.5:
+                    pen.polygon([tuple(p) for p in f], 1)
+                open_ = ~np.array(image)
+                share = open_.mean() * 1000
+                if share > worst:
+                    j, i = np.argwhere(open_)[len(np.argwhere(open_)) // 2]
+                    worst, where = share, (side, round(x, 1), "at", round(i * dot - wide, 2), round(j * dot + 0.02, 2))
+    return worst, where
+
+
+def sharpness(path, low=0.3, high=2.4):
+    """For each node with a picture: dots to the metre between knee and lintel, for the blurriest tenth and the middle."""
+    raw = open(path, "rb").read()
+    n = struct.unpack_from("<I", raw, 12)[0]
+    tree, data = json.loads(raw[20 : 20 + n]), raw[28 + n :]
+
+    def read(i, width):
+        a = tree["accessors"][i]
+        at = tree["bufferViews"][a["bufferView"]]["byteOffset"]
+        return np.frombuffer(data, KIND[a["componentType"]], a["count"] * width, at)
+
+    def dots(texture):
+        view = tree["bufferViews"][tree["images"][tree["textures"][texture["index"]]["source"]]["bufferView"]]
+        return Image.open(io.BytesIO(data[view["byteOffset"] :][: view["byteLength"]])).size
+
+    found, memory = {}, sum(np.prod(dots({"index": i})) for i in range(len(tree.get("textures", []))))
+    for node in tree["nodes"]:
+        for p in tree["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
+            look = tree["materials"][p["material"]]["pbrMetallicRoughness"].get("baseColorTexture")
+            if not look:
+                continue
+            v, uv = read(p["attributes"]["POSITION"], 3).reshape(-1, 3), read(p["attributes"]["TEXCOORD_0"], 2).reshape(-1, 2) * dots(look)
+            index = read(p["indices"], 1).reshape(-1, 3)
+            a, b = v[index], uv[index]
+            area = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1)
+            s, t = b[:, 1] - b[:, 0], b[:, 2] - b[:, 0]
+            ink = np.abs(s[:, 0] * t[:, 1] - s[:, 1] * t[:, 0])
+            normal_up = np.abs(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0])[:, 1]) / np.maximum(area, 1e-9)
+            middle = a[..., 1].mean(1)
+            use = (middle > low) & (middle < high) & (area > 0.002) & (normal_up < 0.7)
+            density = np.sqrt(ink[use] / area[use])
+            # What is hidden inside the house may be blurry.
+            shown = density > 30
+            if shown.any():
+                order = np.argsort(density[shown])
+                share = np.cumsum(area[use][shown][order]) / area[use][shown].sum()
+                found[node["name"]] = [round(density[shown][order][np.searchsorted(share, q)]) for q in (0.1, 0.5)]
+    return found, memory * 4 / 3 * 4 / 1e6
+
+
 if __name__ == "__main__":
-    total = 0
+    total, broken = 0, []
     for file in sorted(os.listdir(MODELS)):
         path = os.path.join(MODELS, file)
         total += os.path.getsize(path)
@@ -116,7 +184,18 @@ if __name__ == "__main__":
         rule = crown() if file == "tree.glb" else block(*RULES[file[:-4]]) if file[:-4] in RULES else None
         if rule is not None:
             note += truth(np.concatenate([t for _, t in found]), rule)
+        if file.startswith("house"):
+            every_tri = np.concatenate([t for _, t in found])
+            through, where = slits(every_tri)
+            dots, memory = sharpness(path)
+            note += f"  sky through {through:.2f} per thousand {where or ''}  dots per metre {dots}  pictures {memory:.0f} MB"
+            if through:
+                broken.append(f"{file}: the sky shows through the house, seen from {where}")
+            if min(d[1] for k, d in dots.items() if k != "vine") < 350:
+                broken.append(f"{file}: blurry at eye level, {dots}")
         size = " ".join(f"{a:.2f}..{b:.2f}" for a, b in zip(low, high))
         names = ", ".join(f"{n} {len(t)}" for n, t in found)
         print(f"{file:22} {os.path.getsize(path) // 1024:5} KB  {sum(len(t) for _, t in found):6} ({names})  {size}{note}")
     print(f"all {total / 1e6:.1f} MB")
+    if broken:
+        sys.exit("\n".join(broken))

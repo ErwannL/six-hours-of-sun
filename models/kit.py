@@ -349,6 +349,27 @@ def apply(ob):
             bpy.ops.object.modifier_apply(modifier=m.name)
 
 
+def twin(ob, kind):
+    """Marks [ob] as one of many alike, such as a roof tile: all those of one [kind] share a place in the picture."""
+    m = ob.modifiers.new("t", "TRIANGULATE")
+    apply(ob)
+    n = len(ob.data.polygons)
+    ob.data.attributes.new("twin", "INT", "FACE").data.foreach_set("value", [1 + kind * 100 + i for i in range(n)])
+    twin.count += 1
+    ob.data.attributes.new("piece", "INT", "FACE").data.foreach_set("value", [twin.count] * n)
+    return ob
+
+
+twin.count = 0
+UNSEEN = -1
+
+
+def unseen(ob):
+    """Something dark behind the cracks, which needs next to no room in the picture."""
+    ob.data.attributes.new("twin", "INT", "FACE").data.foreach_set("value", [UNSEEN] * len(ob.data.polygons))
+    return ob
+
+
 def cut(ob, size, at):
     tool = box(size, at, ob.data.materials[0])
     m = ob.modifiers.new("cut", "BOOLEAN")
@@ -380,8 +401,11 @@ def bury(ob, others=(), ground=True):
         v += [o.matrix_world @ p.co for p in o.data.vertices]
         f += [tuple(start + i for i in p.vertices) for p in o.data.polygons]
     if ground:
+        # Only the ground right under it: somebody who stands two steps away sees the underside of an eave.
         start = len(v)
-        v += [Vector((x, y, -0.06)) for x, y in ((-99, -99), (99, -99), (99, 99), (-99, 99))]
+        x1, x2 = min(p.x for p in v) - 0.25, max(p.x for p in v) + 0.25
+        y1, y2 = min(p.y for p in v) - 0.25, max(p.y for p in v) + 0.25
+        v += [Vector((x, y, -0.06)) for x, y in ((x1, y1), (x2, y1), (x2, y2), (x1, y2))]
         f.append(tuple(range(start, start + 4)))
     tree = BVHTree.FromPolygons(v, f)
     rays = []
@@ -391,6 +415,9 @@ def bury(ob, others=(), ground=True):
         rays.append(Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)))
     gone = []
     for p in ob.data.polygons:
+        if ground and p.normal.z < -0.9 and p.center.z < 0.003:
+            gone.append(p.index)
+            continue
         a, b, c = (ob.data.vertices[i].co for i in p.vertices)
         # Tried every few centimetres: a long wall may show only between two shutters.
         n = min(max(3, math.ceil(max((a - b).length, (b - c).length, (c - a).length) / 0.09)), 24)
@@ -423,22 +450,175 @@ def bury(ob, others=(), ground=True):
 # ---------------------------------------------------------------- bake
 
 
-def bake(ob, pixels, samples=32, shade=0.85, reach=1.2):
-    """Unwraps [ob] and turns all its paints into one texture set, with soft shade in the corners."""
-    if os.environ.get("DRAFT"):
-        pixels //= 4
-    scene = bpy.context.scene
+def originals(ob):
+    """For every face the one it copies, corner by corner: {face: [(its loop, the loop it copies)]}.
+
+    A house is the same to the north and to the south, to the left and to the right. Its picture holds one
+    window, and that one can then be four times as sharp."""
+    mesh = ob.data
+    kinds, pieces = (mesh.attributes.get(k) for k in ("twin", "piece"))
+    kinds = [d.value for d in kinds.data] if kinds else [0] * len(mesh.polygons)
+    pieces = [d.value for d in pieces.data] if pieces else [0] * len(mesh.polygons)
+    copies, first = {}, {}
+    whole = {}
+    for f, k in enumerate(kinds):
+        if k > 0:
+            whole[pieces[f]] = whole.get(pieces[f], 0) + 1
+    # The tile that shows most of itself is the one to paint.
+    for f in sorted((f for f, k in enumerate(kinds) if k > 0), key=lambda f: (-whole[pieces[f]], pieces[f], f)):
+        if kinds[f] in first:
+            copies[f] = list(zip(mesh.polygons[f].loop_indices, mesh.polygons[first[kinds[f]]].loop_indices))
+        else:
+            first[kinds[f]] = f
+
+    def spot(v):
+        return tuple(round(c * 500) for c in v)
+
+    # Which loose part each corner belongs to: a copy takes all of its paint from one part.
+    root = list(range(len(mesh.vertices)))
+
+    def top(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+
+    for p in mesh.polygons:
+        for v in p.vertices[1:]:
+            root[top(v)] = top(p.vertices[0])
+
+    def way(n, sx=1, sy=1):
+        return tuple(round(c * 20) for c in (n.x * sx, n.y * sy, n.z))
+
+    painted = {}
+    for p in sorted((p for p in mesh.polygons if not kinds[p.index]), key=lambda p: (p.center.y > 0, p.center.x > 0)):
+        corners = [mesh.vertices[v].co for v in p.vertices]
+        # The other half of a part that lies across the middle stays as it is.
+        for sx, sy in ((1, -1), (-1, 1), (-1, -1)):
+            there = [painted.get((way(p.normal, sx, sy), spot((c.x * sx, c.y * sy, c.z))), {}) for c in corners]
+            part = next((k for k in there[0] if k != top(p.vertices[0]) and all(k in t for t in there)), None)
+            if part is not None:
+                copies[p.index] = [(i, t[part]) for i, t in zip(p.loop_indices, there)]
+                break
+        else:
+            for i, c in zip(p.loop_indices, corners):
+                painted.setdefault((way(p.normal), spot(c)), {})[top(p.vertices[0])] = i
+    return copies
+
+
+def unwrap(ob, pixels, share, room):
+    """Gives every face its place in the picture. [room]: how large a piece may be, by its middle and its normal."""
+    mesh = ob.data
+    copies = originals(ob) if share else {}
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
+    bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True)
+    mesh.polygons.foreach_set("select", [p.index not in copies for p in mesh.polygons])
     bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=2.5 / pixels)
     bpy.ops.object.mode_set(mode="OBJECT")
+    if room:
+        uv = mesh.uv_layers.active.data
+        kinds = mesh.attributes.get("twin")
+        root = list(range(len(mesh.polygons)))
+
+        def top(i):
+            while root[i] != i:
+                root[i] = root[root[i]]
+                i = root[i]
+            return i
+
+        seen = {}
+        mine = [p for p in mesh.polygons if p.index not in copies]
+        for p in mine:
+            for i in p.loop_indices:
+                key = (mesh.loops[i].vertex_index, round(uv[i].uv.x, 5), round(uv[i].uv.y, 5))
+                root[top(p.index)] = top(seen.setdefault(key, p.index))
+        islands = {}
+        for p in mine:
+            islands.setdefault(top(p.index), []).append(p)
+        pieces = []
+        for island in islands.values():
+            area = sum(p.area for p in island) or 1
+            middle = sum((p.center * p.area for p in island), Vector()) / area
+            normal = sum((p.normal * p.area for p in island), Vector()) / area
+            size = 0.03 if kinds and kinds.data[island[0].index].value == UNSEEN else room(middle, normal)
+            loops = [i for p in island for i in p.loop_indices]
+            at = np.array([uv[i].uv for i in loops])
+            # Straight in its box, long side up.
+            edges = np.concatenate([at[k::3] - at[(k + 1) % 3 :: 3] for k in range(3)])
+            turns = [at @ np.array([[y, x], [-x, y]]) / math.hypot(x, y) for x, y in edges[np.argsort(-(edges**2).sum(1))][:24] if x or y]
+            at = min(turns or [at], key=lambda t: np.prod(np.ptp(t, 0)))
+            at = at if np.ptp(at[:, 1]) >= np.ptp(at[:, 0]) else at @ np.array([[0, 1], [-1, 0]])
+            # As many dots to the metre in every piece, times what it is worth.
+            ink = sum(abs((uv[b].uv - uv[a].uv).cross(uv[c].uv - uv[a].uv)) / 2 for a, b, c in (p.loop_indices for p in island))
+            at = (at - at.min(0)) * math.sqrt(area / max(ink, 1e-12))
+            # A ledge as long as the house would set the scale for all the rest.
+            at = at * min(size, 3.6 / max(at[:, 1].max(), 1e-6))
+            pieces.append((loops, at))
+        shelve(uv, pieces, 3.0 / pixels)
+    # The copies wait outside the picture while it is painted. There the picture would repeat anyway.
+    uv = mesh.uv_layers.active.data
+    for pairs in copies.values():
+        for i, j in pairs:
+            uv[i].uv = uv[j].uv + Vector((1, 0))
+    return [i for pairs in copies.values() for i, _ in pairs]
+
+
+def shelve(uv, pieces, gap):
+    """Packs the pieces, the tallest first, each where the pile is lowest, as large as they will go."""
+    pieces.sort(key=lambda p: -p[1][:, 1].max())
+    sizes = [p[1].max(0) for p in pieces]
+
+    def places(scale):
+        # The outline of the pile: (left, right, height).
+        pile, found = [(gap, 1.0, gap)], []
+        for w, h in sizes:
+            w, h = w * scale + gap, h * scale + gap
+            best = None
+            for k, (x, _, _) in enumerate(pile):
+                if x + w > 1:
+                    break
+                y, j = 0, k
+                while j < len(pile) and pile[j][0] < x + w - 1e-9:
+                    y, j = max(y, pile[j][2]), j + 1
+                if y + h <= 1 and (best is None or y < best[1] - 1e-9):
+                    best = (x, y)
+            if best is None:
+                return None
+            x, y = best
+            found.append(best)
+            rest = []
+            for l, r, top in pile:
+                if l < x:
+                    rest.append((l, min(r, x), top))
+                if r > x + w:
+                    rest.append((max(l, x + w), r, top))
+            pile = sorted([q for q in rest if q[1] - q[0] > 1e-9] + [(x, x + w, y + h)])
+        return found
+
+    low, high = 0.0, 1.0
+    for _ in range(13):
+        mid = (low + high) / 2
+        low, high = (mid, high) if places(mid) else (low, mid)
+    for (loops, at), place in zip(pieces, places(low)):
+        for i, p in zip(loops, at * low + place):
+            uv[i].uv = p
+
+
+def bake(ob, pixels, samples=32, shade=0.85, reach=1.2, share=False, room=None, normal_pixels=None):
+    """Unwraps [ob] and turns all its paints into one texture set, with soft shade in the corners."""
+    normal_pixels = normal_pixels or pixels
+    if os.environ.get("DRAFT"):
+        pixels, normal_pixels = pixels // 4, normal_pixels // 4
+    scene = bpy.context.scene
+    away = unwrap(ob, pixels, share, room)
     world = bpy.data.worlds.new("w")
     scene.world = world
     world.light_settings.distance = reach
-    scene.render.bake.margin = 4
+    scene.render.bake.margin = 3
     scene.render.bake.use_pass_direct = scene.render.bake.use_pass_indirect = False
     scene.render.bake.use_pass_color = True
 
@@ -456,18 +636,67 @@ def bake(ob, pixels, samples=32, shade=0.85, reach=1.2):
 
     colour = take("DIFFUSE", 4, False)
     around = take("AO", samples, True, pixels // 2)[:, :, :1].repeat(2, 0).repeat(2, 1)
-    normal = take("NORMAL", 6, True)
+    normal = take("NORMAL", 6, True, normal_pixels)
     rough = take("ROUGHNESS", 1, True)[:, :, :1]
     # Metal has no diffuse colour to bake: the game's metal parts are painted in code instead.
     lit = colour * (1 - shade + shade * around)
     size = (pixels, pixels)
     maps = {
         "colour": picture(ob.name + "_colour", lit, size, False),
-        "normal": picture(ob.name + "_normal", normal, size, True),
+        "normal": picture(ob.name + "_normal", normal, (normal_pixels,) * 2, True),
         "rough": picture(ob.name + "_rough", np.concatenate([around, rough, rough * 0], 2)[::2, ::2], (pixels // 2,) * 2, True),
     }
+    uv = ob.data.uv_layers.active.data
+    for i in away:
+        uv[i].uv.x -= 1
     finish(ob, maps)
     return ob
+
+
+def lay(ob, name, pictures, unit):
+    """Covers [ob] with a picture that repeats every [unit] metres, straight up and round the corners."""
+    layer = ob.data.uv_layers.active or ob.data.uv_layers.new(name="UVMap")
+    for p in ob.data.polygons:
+        n = p.normal
+        for i in p.loop_indices:
+            c = ob.data.vertices[ob.data.loops[i].vertex_index].co
+            if abs(n.z) > 0.7:
+                at = (c.x, c.y)
+            elif abs(n.y) > abs(n.x):
+                at = (c.x * (1 if n.y < 0 else -1), c.z)
+            else:
+                at = (c.y * (1 if n.x > 0 else -1), c.z)
+            layer.data[i].uv = (at[0] / unit, at[1] / unit)
+    return finish(ob, pictures)
+
+
+def plank(ob, lane, lanes, wide, unit):
+    """Lays a board of the picture on a board of the wall: [lane] is which one."""
+    layer = ob.data.uv_layers.new(name="UVMap")
+    v = ob.data.vertices
+    middle = sum((p.co for p in v), Vector()) / len(v)
+    for p in ob.data.polygons:
+        for i in p.loop_indices:
+            c = v[ob.data.loops[i].vertex_index].co
+            across = c.x - middle.x if abs(p.normal.y) > 0.5 else c.y - middle.y
+            along = c.z + (0 if abs(p.normal.z) < 0.7 else c.y - middle.y)
+            layer.data[i].uv = ((lane % lanes + 0.5 + 0.98 * min(max(across / wide, -0.5), 0.5)) / lanes, along / unit + lane * 0.37)
+    return ob
+
+
+def part_off(ob, wanted, name):
+    """Takes the faces that [wanted] picks out of [ob], and makes them an object of their own."""
+    twin_ = ob.copy()
+    twin_.data = ob.data.copy()
+    twin_.name = twin_.data.name = name
+    bpy.context.collection.objects.link(twin_)
+    for o, keep in ((ob, False), (twin_, True)):
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if wanted(f, o.data.materials) != keep], context="FACES")
+        bm.to_mesh(o.data)
+        bm.free()
+    return twin_
 
 
 def picture(name, px, size, data):

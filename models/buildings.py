@@ -6,10 +6,12 @@ import math
 import random
 
 import bpy
+import bmesh  # Only known once bpy is there.
 from mathutils import Matrix, Vector
 
 from kit import *
 from plants import Plant, climb, foliage_picture, posy
+from surfaces import FOOT, LANES, surface
 
 HOUSE = (6.0, 2.5, 4.5)
 WALL = HOUSE[1] / 2
@@ -48,8 +50,8 @@ def courses(long, high, tones, joint, name, band=None, edge=0.006):
 def dressed(tone):
     p = Paint("dressed stone")
     grain = p.noise(9, 9, 0.7)
-    base = p.mix(0.7, tone, p.ramp(grain, (0.3, "#A8A8A8"), (0.65, "#FFFFFF")), "MULTIPLY")
-    base = p.mix(0.5, base, p.ramp(p.piece, (0, "#C4C0B8"), (1, "#FFFFFF")), "MULTIPLY")
+    base = p.mix(0.7, tone, p.ramp(grain, (0.3, "#D6CFC2"), (0.6, "#FFFFFF")), "MULTIPLY")
+    base = p.mix(0.5, base, p.ramp(p.piece, (0, "#DAD5CB"), (1, "#FFFFFF")), "MULTIPLY")
     return p.done(base, 0.9, grain, 0.012, edge=0.012, worn="#EFE6D2")
 
 
@@ -173,11 +175,43 @@ class House:
     def pot(self, side, x, out=0.1, r=0.1, z=0.0, mat=None):
         self.add(lathe([(r * 0.68, 0), (r * 0.9, r * 1.5), (r, r * 1.5), (r, r * 1.85), (r * 0.8, r * 1.85), (r * 0.8, r * 1.6)], (x, side * (WALL + out), z), mat or clay(), 8))
 
-    def done(self, green):
+    def done(self, green, core, wall):
+        """[core]: how deep the dark inside is, which closes every crack. [wall]: the surface the walls wear."""
         glass = join(self.panes, "glass")
+        paint = self.body.data.materials[0]
         ob = bury(join([self.body, *self.parts], "house"), [glass])
-        bake(ob, 2048)
-        return [ob, glass, green]
+        walls = part_off(ob, lambda f, paints: paints[f.material_index] == paint, "wall")
+        ob = join([ob, unseen(box((HOUSE[0] - 0.5, core, 4.1), (0, 0, 2.06), plain("#17110C", 0.95, name="inside")))], "house")
+        # What climbs over the wall would leave its shade as a stain.
+        green.hide_render = True
+        bake(ob, 2048, shade=0.6, reach=0.7, share=True, room=near_the_eyes, normal_pixels=1024)
+        return [ob, *cover(walls, wall), glass, green]
+
+
+def near_the_eyes(middle, normal):
+    """What a player on the lawn can walk up to gets most of the picture."""
+    if normal.z < -0.7:
+        return 0.12 if middle.z > 4 else 0.35
+    return 1.0 if middle.z < 2.5 else 0.5 if middle.z < 4.1 else 0.3
+
+
+def cover(walls, name):
+    """The walls, and the darker strip along their foot."""
+    colour, foot, ridges, normal, unit = surface(name)
+    bm = bmesh.new()
+    bm.from_mesh(walls.data)
+    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, 0, FOOT), plane_no=(0, 0, 1), dist=1e-4)
+    # Nobody sees what a wall stands on.
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z < 0.001 for v in f.verts)], context="FACES")
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(walls.data)
+    bm.free()
+    low = part_off(walls, lambda f, _: f.calc_center_median().z < FOOT, "foot")
+    lay(walls, "wall", {"colour": colour, "normal": normal, "roughness": 0.92}, unit)
+    lay(low, "foot", {"colour": foot, "normal": ridges, "roughness": 0.92}, unit)
+    for loop in low.data.uv_layers.active.data:
+        loop.uv.y = 0.01 + 0.98 * loop.uv.y * unit / FOOT
+    return [walls, low]
 
 
 # ---------------------------------------------------------------- three towns
@@ -191,17 +225,17 @@ def clay_roof(house, eaves, rise):
     under = wood("#A88560", "#6B4C30", "X", 0.2)
     red = clay()
     v = [(-long, -deep, eaves), (long, -deep, eaves), (long, deep, eaves), (-long, deep, eaves), (-ridge, 0, eaves + rise), (ridge, 0, eaves + rise)]
-    house.add(solid(v, [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)], red))
+    house.add(unseen(solid(v, [(0, 1, 5, 4), (1, 2, 5), (2, 3, 4, 5), (3, 0, 4)], red)))
     v = [(x, y, z) for z in (eaves - 0.05, eaves - 0.001) for x, y in ((-long, -deep), (long, -deep), (long, deep), (-long, deep))]
     house.add(solid(v, [(3, 2, 1, 0), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], under))
 
-    def tile(at, turn, r=0.108, length=0.42):
+    def tile(at, turn, r=0.108, length=0.42, kind=0):
         arc = [math.pi * i / 4 for i in range(5)]
         v = [(q * math.cos(a), y, q * math.sin(a) * 0.75) for y, q in ((-length / 2, r), (length / 2, r * 0.84)) for a in arc]
         ob = solid(v, [(i + 1, i, 5 + i, 6 + i) for i in range(4)] + [(0, 1, 2, 3, 4)], red)
         ob.data.polygons.foreach_set("use_smooth", [True] * 4 + [False])
+        house.add(twin(ob, kind + random.randrange(12)))
         ob.matrix_world = Matrix.Translation(at) @ turn
-        house.add(ob)
 
     pitch = math.atan2(rise, deep)
     slope = math.hypot(rise, deep)
@@ -216,7 +250,7 @@ def clay_roof(house, eaves, rise):
             plan = up * math.cos(pitch)
             for c in range(count):
                 x = (c - (count - 1) / 2) * half * 2 / count
-                if abs(x) > half - plan + 0.03:
+                if abs(x) > half - plan - 0.04:
                     continue
                 at = Vector((x, plan - far, eaves + up * math.sin(pitch) + 0.012 + row * 0.009 + random.uniform(-0.006, 0.006)))
                 tile(spin @ at, spin @ Matrix.Rotation(pitch + 0.035 + random.uniform(-0.015, 0.015), 4, "X"))
@@ -226,10 +260,10 @@ def clay_roof(house, eaves, rise):
             way = (high - low).normalized()
             turn = way.to_track_quat("Y", "Z").to_matrix().to_4x4()
             for i in range(5):
-                tile(low.lerp(high, (i + 0.4) / 5), turn, 0.13)
+                tile(low.lerp(high, (i + 0.56) / 5.1), turn, 0.13, kind=20)
     n = round(ridge * 2 / 0.36)
     for i in range(n + 1):
-        tile((-ridge + i * ridge * 2 / n, 0, eaves + rise + 0.05 + 0.006 * (i % 2)), Matrix.Rotation(-math.pi / 2, 4, "Z"), 0.135)
+        tile((-ridge + i * ridge * 2 / n, 0, eaves + rise + 0.05 + 0.006 * (i % 2)), Matrix.Rotation(-math.pi / 2, 4, "Z"), 0.135, kind=40)
 
 
 def sundial(house, z):
@@ -250,7 +284,7 @@ def sundial(house, z):
 
 def toulon():
     """Provence: rough plaster, blue shutters, a low roof of clay tiles and a sundial on the south wall."""
-    wall, stone_ = plaster("#F2DFB6", "#D6B27C"), dressed("#D8C7A2")
+    wall, stone_ = plaster("#F2DFB6", "#D6B27C"), dressed("#EAD9B2")
     eaves = 4.27
     h = House(box((HOUSE[0], HOUSE[1], eaves), (0, 0, eaves / 2), wall), wood("#8A6A48", "#4E3622", "Z", 0), stone_, plain("#F4EBDB", 0.9, name="linen"))
     blue = painted("#6F9BA6")
@@ -281,10 +315,10 @@ def toulon():
     p = climb(Plant(), "bloom", leaves=145, inwards=1.7)
     for side in (-1, 1):
         for x in (-1.95, 1.95) if side < 0 else (-1.95, 0, 1.95):
-            posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 30, 0.14)
+            posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 22, 0.14)
         for x in (-0.86, 0.86, 1.06):
             posy(p, (x, side * (WALL + 0.1), 0.22), 0.07, "lilac" if x < 0 else "sun", 14)
-    return h.done(p.done("vine", foliage_picture(), 0.55))
+    return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "render")
 
 
 def edinburgh():
@@ -332,7 +366,7 @@ def edinburgh():
                 up = (row + 0.5) * slope / rows
                 at = Vector((x, side * (half - up * math.cos(pitch)), eaves - 0.01 + up * math.sin(pitch) + random.uniform(0, 0.006)))
                 turn = Matrix.Rotation(0 if side < 0 else math.pi, 3, "Z") @ Matrix.Rotation(pitch + 0.06, 3, "X")
-                h.add(box((5.36 / n - 0.012, slope / rows * 1.25, 0.03), at + Vector((0, 0, 0.03)), dark, turn=turn))
+                h.add(twin(box((5.36 / n - 0.012, slope / rows * 1.25, 0.03), at + Vector((0, 0, 0.03)), dark, turn=turn), random.randrange(24)))
         for x in (-1.2, 1.2):
             up = slope * 0.55
             at = Vector((x, side * (half - up * math.cos(pitch)), eaves + up * math.sin(pitch) + 0.07))
@@ -340,7 +374,7 @@ def edinburgh():
             h.add(box((0.52, 0.62, 0.06), at, h.metal, turn=turn))
             h.panes.append(box((0.42, 0.52, 0.02), at + Vector((0, 0, 0.032)), h.glass, turn=turn))
     v = [(x, y, z) for x in (-2.9, 2.9) for y, z in ((-half, eaves - 0.03), (half, eaves - 0.03), (0, eaves + rise - 0.03))]
-    h.add(solid(v, [(0, 2, 1), (3, 4, 5), (0, 3, 5, 2), (1, 2, 5, 4), (0, 1, 4, 3)], dark))
+    h.add(unseen(solid(v, [(0, 2, 1), (3, 4, 5), (0, 3, 5, 2), (1, 2, 5, 4), (0, 1, 4, 3)], dark)))
     h.add(box((5.4, 0.2, 0.06), (0, 0, eaves + rise + 0.06), plain("#5E666D", 0.5, name="lead", edge=0.01)))
     for x in (-2.84, 2.84):
         for i in range(4):
@@ -355,7 +389,7 @@ def edinburgh():
     for side in (-1, 1):
         for s in (-1, 1):
             posy(p, (s * 0.95, side * (WALL + 0.1), 0.24), 0.09, "flower", 16, 0.16)
-    return h.done(p.done("vine", foliage_picture(), 0.55))
+    return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "ashlar")
 
 
 def melbourne():
@@ -403,6 +437,8 @@ def melbourne():
                 h.add(solid(v, f if face < 0 else [q[::-1] for q in f], iron))
         h.block(side, 0, -0.04, 2.56, (5.44, 0.02, 0.5), iron)
         h.block(side, 0, -0.04, 2.84, (5.44, 0.06, 0.05), white)
+        # The boards over the upper floor: without them the sky would show through the iron roof.
+        h.block(side, 0, mid + 0.05, 4.13, (5.7, back - 0.06, 0.04), white)
         # The parapet, with the arch that every terrace wears like a hat.
         h.block(side, 0, -0.06, 4.2, (6.03, 0.14, 0.44), cream)
         h.block(side, 0, 0.01, 4.0, (6.06, 0.24, 0.06), cream)
@@ -437,7 +473,7 @@ def melbourne():
     for side in (-1, 1):
         for x in (-0.66, 0.66, 2.45):
             posy(p, (x, side * (WALL - 0.2), 0.32), 0.12, "bloom" if x > 1 else "flower", 16)
-    return h.done(p.done("vine", foliage_picture(), 0.55))
+    return h.done(p.done("vine", foliage_picture(), 0.85), 1.02, "brick")
 
 
 # ---------------------------------------------------------------- shed, fence, bed
@@ -457,11 +493,13 @@ def shed():
     for side in (-1, 1):
         for i in range(13):
             x, z = (i + 0.5) / 13 * w - w / 2, top(side * d / 2) - 0.03
-            parts.append(box((w / 13 - 0.012, 0.04, z), (x, side * (d / 2 - 0.02) + random.uniform(-0.007, 0.007), z / 2), boards))
+            board = box((w / 13 - 0.012, 0.04, z), (x, side * (d / 2 - 0.02) + random.uniform(-0.007, 0.007), z / 2), boards)
+            parts.append(nail(board, i * 3 + (side > 0)))
         for i in range(10):
             y = (i + 0.5) / 10 * d - d / 2
             z = top(y) - 0.03
-            parts.append(box((0.04, d / 10 - 0.012, z), (side * (w / 2 - 0.02) + random.uniform(-0.007, 0.007), y, z / 2), boards))
+            board = box((0.04, d / 10 - 0.012, z), (side * (w / 2 - 0.02) + random.uniform(-0.007, 0.007), y, z / 2), boards)
+            parts.append(nail(board, i * 3 + 2 + (side > 0)))
     parts.append(box((w - 0.07, d - 0.07, h - 0.2), (0, 0, (h - 0.2) / 2), plain("#241A12", 0.95, name="dark")))
     for x in (-1, 1):
         for y in (-1, 1):
@@ -507,12 +545,28 @@ def shed():
     parts.append(lathe([(0.055, 0), (0.06, 0.02), (0.045, 0.03), (0.05, 0.12), (0.075, 0.13), (0.02, 0.19)], (0.02, front - 0.1, 1.78), iron, 6))
     for x, r in ((0.16, 0.09), (0.95, 0.1)):
         parts.append(lathe([(r * 0.68, 0), (r * 0.9, r * 1.5), (r, r * 1.5), (r, r * 1.85), (r * 0.8, r * 1.85), (r * 0.8, r * 1.6)], (x, front - 0.1, 0), clay(), 10))
-    ob = bake(bury(join(parts, "shed")), 1024)
+    ob, planks = panel(bury(join(parts, "shed")), boards)
     p = Plant()
     posy(p, (0.5, front - 0.08, 1.1), 0.33, "bloom", 60)
     posy(p, (0.16, front - 0.1, 0.18), 0.07, "sun", 18)
     posy(p, (0.95, front - 0.1, 0.2), 0.08, "flower", 20)
-    return [ob, p.done("plants", foliage_picture(), 0.55)]
+    return [ob, planks, p.done("plants", foliage_picture(), 0.85)]
+
+
+def nail(board, lane):
+    """A board out of the picture of boards. Its corners are in the garden already, not only its middle."""
+    board.data.transform(board.matrix_world)
+    board.matrix_world = Matrix()
+    return plank(board, lane, LANES, 0.139, 1.23)
+
+
+def panel(ob, paint):
+    """Boards in the shared picture, all else in one of its own."""
+    planks = part_off(ob, lambda f, paints: paints[f.material_index] == paint, "boards")
+    colour, _, _, normal, _ = surface("boards")
+    bake(ob, 1024, shade=0.7, normal_pixels=512)
+    finish(planks, {"colour": colour, "normal": normal, "roughness": 0.85})
+    return ob, planks
 
 
 def fence():
@@ -525,7 +579,7 @@ def fence():
         a, b = i / n * w - w / 2, (i + 1) / n * w - w / 2
         jut = random.uniform(-0.004, 0.004)
         v = [(x, y, z) for z in (0.1, h - 0.07) for x, y in ((a, -0.062 + jut), (b, -0.036 + jut), (b, -0.01), (a, -0.01))]
-        parts.append(solid(v, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], boards))
+        parts.append(nail(solid(v, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], boards), i * 3 + i // 8))
     parts.append(box((w, 0.05, 0.16), (0, -0.035, 0.08), rail))
     parts.append(box((w, 0.2, 0.05), (0, 0.0, h - 0.035), rail, turn=Matrix.Rotation(0.08, 3, "X")))
     for z in (0.4, 1.0, 1.55):
@@ -533,7 +587,7 @@ def fence():
     for x in (-w / 2 + 0.06, -0.65, 0.65, w / 2 - 0.06):
         parts.append(box((0.11, 0.1, h), (x, 0.06, h / 2), rail))
         parts.append(box((0.16, 0.17, 0.035), (x, 0.045, h + 0.02), rail))
-    ob = bake(bury(join(parts, "fence")), 1024)
+    ob, planks = panel(bury(join(parts, "fence")), boards)
     # A clematis has found it.
     p = Plant()
     for side in (-1, 1):
@@ -548,7 +602,7 @@ def fence():
                 at.x, at.z = min(at.x, 1.92), min(max(at.z, 0.1), 1.78)
                 kind, long = ("lilac", 0.1) if random.random() < 0.35 else ("tree", 0.13)
                 p.leaf(at, (random.uniform(-1, 1), side * 0.4, random.uniform(-0.8, 0.5)), (0, side, 0.4), long, long * 0.8, kind, random.uniform(0.4, 1), 0.1, 0.15, 1)
-    return [ob, p.done("vine", foliage_picture(), 0.55)]
+    return [ob, planks, p.done("vine", foliage_picture(), 0.85)]
 
 
 def bed():
