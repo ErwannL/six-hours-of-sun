@@ -1,6 +1,8 @@
 package com.erwannl.sixhours
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.DirectionalLightComponent
@@ -14,6 +16,7 @@ import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.ImageBasedLightingGenerationOption
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.ResourceLoadingException
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
@@ -26,6 +29,8 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import sixhours.Vec
 import sixhours.daylight
@@ -36,15 +41,17 @@ private const val SKY = 100f
 private const val CLOUDS = 98f
 private const val SUN_AWAY = 94.0
 
-/** Three times as wide as the real sun. At its true half degree it looks like a dot in a headset. */
-private const val SUN_SIZE = 1.3f
-private const val GLOW_SIZE = 38f
+/** Five times as wide as the real sun. At its true half degree it looks like a dot in a headset. */
+private const val SUN_SIZE = 2.1f
+
+/** The light around it is some thirty degrees wide, and as good as gone long before its edge. */
+private const val GLOW_SIZE = 54f
 
 /** The picture of the sky is small: it holds only soft colours, and is painted again as the sun moves. */
-private const val ACROSS = 96
-private const val UP = 64
+private const val ACROSS = 144
+private const val UP = 96
 
-private const val SUNLIGHT = 2200f
+private const val SUNLIGHT = 3000f
 
 /** From where the light shines, and the square it covers: the whole plot with the house and the tree. */
 private const val LAMP_AWAY = 30.0
@@ -53,7 +60,10 @@ private const val LAMP_REACH = 110f
 
 private const val TAG = "SixHours"
 
-/** The sky over the full-size garden, and all the light that comes from it. North is -z, as in the garden. */
+/**
+ * The sky over the full-size garden, and all the light that comes from it. North is -z, as in the garden.
+ * Its large pictures are the same on every visit: [fetchPictures] first.
+ */
 class SkyDome {
     val entity = Entity()
 
@@ -61,20 +71,21 @@ class SkyDome {
     private val clouds = unlit(BlendingMode.ADD)
     private val disc = unlit(BlendingMode.OPAQUE)
     private val glow = unlit(BlendingMode.ADD)
-    private val cloudDome = ModelEntity(domeMesh(CLOUDS, "clouds"), clouds)
+    private val meshes = listOf(domeMesh(CLOUDS, "clouds"), domeMesh(SKY, "sky"), MeshResource.createSphere(SUN_SIZE), squareMesh(GLOW_SIZE))
+    private val cloudDome = ModelEntity(meshes[0], clouds)
     private val sun = Entity()
     private val lamp = Entity()
-    private val sunlight = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true)
+    private val sunlight = DirectionalLightComponent(Color4(1f, 0.91f, 0.74f, 1f), SUNLIGHT, true)
     private var picture: TextureResource? = null
     private var everywhere: StageEnvironmentLightingComponent? = null
 
     init {
-        entity.addChild(ModelEntity(domeMesh(SKY, "sky"), air))
+        entity.addChild(ModelEntity(meshes[1], air))
         entity.addChild(cloudDome)
-        sun.addChild(ModelEntity(MeshResource.createSphere(SUN_SIZE), disc))
-        sun.addChild(ModelEntity(squareMesh(GLOW_SIZE), glow))
+        sun.addChild(ModelEntity(meshes[2], disc))
+        sun.addChild(ModelEntity(meshes[3], glow))
         glow.setBaseColorTexture(
-            TextureResource.create(glowPicture { far -> (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far) })
+            TextureResource.create(glowPicture { far -> (0.5 * exp(-far * 12) + 0.4 * exp(-far * 4.5)) * (1 - far) })
         )
         entity.addChild(sun)
         entity.shadows(casts = false, receives = false)
@@ -87,26 +98,21 @@ class SkyDome {
     /** The lamp belongs to the garden, not to the sky around the player: its beam is centred on the plot. */
     fun lightUp(garden: Entity) = garden.addChild(lamp)
 
-    fun showClouds(bitmap: Bitmap) = clouds.setBaseColorTexture(TextureResource.create(bitmap))
-
-    /** The soft light of the sky itself, which fills the shadows. Without it the system's own stays on. */
-    suspend fun loadSkylight() {
-        for (path in listOf("models/skylight.png", "asset://models/skylight.png")) {
-            try {
-                val texture =
-                    withContext(Dispatchers.IO) {
-                        TextureResource.load(path, LoadType.FROM_ASSETS, ImageBasedLightingGenerationOption())
-                    }
-                everywhere =
-                    StageEnvironmentLightingComponent(ImageBasedLightSource.Single(texture), SOFT_LIGHT)
-                        .also { entity.components.set(it) }
-                return
-            } catch (e: com.pico.spatial.core.ecs.resource.ResourceLoadingException) {
-                Log.w(TAG, "no light from the sky at $path", e)
-            }
-        }
+    /** Once the pictures are there. */
+    fun showClouds() {
+        cloudPicture?.let(clouds::setBaseColorTexture)
     }
 
+    /**
+     * The soft light of the sky itself, which fills the shadows. Without it the system's own stays on. Belongs
+     * to the stage, so it comes once that is open.
+     */
+    fun fillShadows() {
+        val texture = skylight ?: return
+        everywhere = StageEnvironmentLightingComponent(ImageBasedLightSource.Single(texture), softness).also { entity.components.set(it) }
+    }
+
+    private var softness = SOFT_LIGHT
     private var shown = Vec(0.0, -1.0, 0.0)
 
     /** Everything about the sun that costs next to nothing: done on every step. */
@@ -122,18 +128,19 @@ class SkyDome {
         shown = direction
         // The same colours as on the table: low sun shines through more air, turns orange and weakens.
         val clear = clearness(direction)
-        sunlight.color = Color4(1f, 0.52f + 0.41f * clear, 0.22f + 0.60f * clear, 1f)
-        sunlight.intensity = SUNLIGHT * (0.3f + 0.7f * clear)
-        disc.setBaseColor(Color4(1f, 0.80f + 0.18f * clear, 0.5f + 0.42f * clear, 1f))
-        glow.setBaseColor(Color4(1f, 0.55f + 0.37f * clear, 0.22f + 0.56f * clear, 1f))
+        sunlight.color = Color4(1f, 0.46f + 0.45f * clear, 0.16f + 0.58f * clear, 1f)
+        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
+        // The brightest thing there is, in a golden light that no sky swallows.
+        disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
+        glow.setBaseColor(Color4(0.8f + 0.2f * clear, 0.32f + 0.38f * clear, 0.06f + 0.16f * clear, 1f))
         val day = daylight(direction).toFloat()
         val bright = 0.72f + 0.1f * day
-        clouds.setBaseColor(Color4(bright, bright * (0.6f + 0.4f * day), bright * (0.46f + 0.54f * day), 1f))
-        everywhere?.intensityExponent = SOFT_LIGHT - 1.6f * (1 - day)
+        clouds.setBaseColor(Color4(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day), 1f))
+        softness = SOFT_LIGHT - 1.5f * (1 - day)
+        everywhere?.intensityExponent = softness
     }
 
-    fun showAir(bitmap: Bitmap) {
-        val next = TextureResource.create(bitmap)
+    fun showAir(next: TextureResource) {
         air.setBaseColorTexture(next)
         picture?.close()
         picture = next
@@ -144,12 +151,50 @@ class SkyDome {
         cloudDome.quaternion = aboutY(time * 0.02f)
     }
 
+    /** Comes after the entities are gone. */
+    fun close() {
+        (meshes + listOf(air, clouds, disc, glow) + listOfNotNull(picture)).forEach { if (it.valid) it.close() }
+    }
+
     companion object {
-        /** A power of two. Eight is what PICO's own sample room uses. */
-        private const val SOFT_LIGHT = 8f
+        /** Loaded once and kept: every visit has the same clouds, and the skylight takes long to work out. */
+        private var cloudPicture: TextureResource? = null
+        private var skylight: TextureResource? = null
+
+        private val oneAtATime = Mutex()
+
+        suspend fun fetchPictures(context: Context) = oneAtATime.withLock { fetch(context) }
+
+        private suspend fun fetch(context: Context) {
+            if (cloudPicture == null) {
+                val picture =
+                    withContext(Dispatchers.IO) {
+                        context.assets.open("models/clouds.png").use { TextureResource.create(BitmapFactory.decodeStream(it)) }
+                    }
+                picture.toGlobal()
+                cloudPicture = picture
+            }
+            if (skylight != null) return
+            for (path in listOf("models/skylight.png", "asset://models/skylight.png")) {
+                try {
+                    val picture =
+                        withContext(Dispatchers.IO) {
+                            TextureResource.load(path, LoadType.FROM_ASSETS, ImageBasedLightingGenerationOption())
+                        }
+                    picture.toGlobal()
+                    skylight = picture
+                    return
+                } catch (e: ResourceLoadingException) {
+                    Log.w(TAG, "no light from the sky at $path", e)
+                }
+            }
+        }
+
+        /** A power of two. Eight is what PICO's own sample room uses, but shade out of doors is brighter. */
+        private const val SOFT_LIGHT = 8.4f
 
         /** Slow enough for a frame to be missed: call it away from the main thread. */
-        fun paintAir(sun: Vec): Bitmap {
+        fun paintAir(sun: Vec): TextureResource {
             val pixels =
                 IntArray(ACROSS * UP) { i ->
                     // The first and the last column are the same direction, so that no seam shows.
@@ -158,7 +203,7 @@ class SkyDome {
                     val c = skyColour(towards(around, height), sun)
                     (0xFF shl 24) or (c.r.level() shl 16) or (c.g.level() shl 8) or c.b.level()
                 }
-            return Bitmap.createBitmap(pixels, ACROSS, UP, Bitmap.Config.ARGB_8888)
+            return TextureResource.create(Bitmap.createBitmap(pixels, ACROSS, UP, Bitmap.Config.ARGB_8888))
         }
     }
 }

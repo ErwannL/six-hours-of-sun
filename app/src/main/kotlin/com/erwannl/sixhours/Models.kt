@@ -1,48 +1,114 @@
 package com.erwannl.sixhours
 
+import android.os.SystemClock
 import android.util.Log
 import com.pico.spatial.core.ecs.DynamicShadowComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.resource.Material
+import com.pico.spatial.core.ecs.resource.Resource
 import com.pico.spatial.core.ecs.resource.ResourceLoadingException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import sixhours.Crop
+import sixhours.Kind
 import sixhours.Place
+import sixhours.Thing
 
-/** The models made by the scripts in models/. Each is loaded once, then copied wherever it is needed. */
+/** How long each step of something takes, in the log: a run on a headset then shows where the time goes. */
+class Steps(private val what: String) {
+    private val start = SystemClock.elapsedRealtime()
+    private var last = start
+
+    fun done(step: String) {
+        val now = SystemClock.elapsedRealtime()
+        Log.i("SixHours", "$what: $step, ${now - last} ms, ${now - start} ms in all")
+        last = now
+    }
+}
+
+/**
+ * The models made by the scripts in models/. Each is loaded once for as long as the app runs, then copied
+ * wherever it is needed: on the table, and in the full-size garden. Main thread only.
+ */
 class Models {
-    private val originals = mutableMapOf<String, Entity>()
+    /**
+     * Its copies share the meshes and materials of [entity]. The SDK closes a resource when an entity that uses
+     * it is destroyed, or when nothing in Kotlin holds it any more. So they are made global, and held here.
+     */
+    private class Original(val entity: Entity, val shared: List<Resource>) {
+        fun close() {
+            if (entity.valid) entity.destroy(true)
+            shared.forEach { if (it.valid) it.close() }
+        }
+    }
+
+    private val originals = mutableMapOf<String, Original>()
+
+    /** What is being loaded now, for everybody who waits for it. It goes on when one of them leaves. */
+    private val coming = mutableMapOf<String, Deferred<Unit>>()
+    private val scope = MainScope()
+
+    /** A house that must stay, because the full-size garden shows it or is about to. */
+    var inUse: String? = null
 
     val names
         get() = originals.keys.toList()
 
+    fun has(wanted: Collection<String>) = originals.keys.containsAll(wanted)
+
     /** Loads side by side what is not here yet. A model that cannot be loaded is left out: the rules go on. */
-    suspend fun fetch(wanted: Collection<String>) = coroutineScope {
+    suspend fun fetch(wanted: Collection<String>) {
         (wanted.toSet() - originals.keys)
-            .map { name ->
-                async {
-                    val loaded = load(name) ?: return@async
-                    // Two may have asked for the same one at the same time.
-                    if (name in originals) loaded.destroy(true) else originals[name] = loaded
-                }
-            }
+            .map { name -> coming.getOrPut(name) { scope.async { load(name) } } }
             .awaitAll()
     }
 
-    private suspend fun load(name: String) =
+    /** The same one by one, with a pause after each, for what may be wanted later. Never while [busy]. */
+    suspend fun fetchQuietly(wanted: Collection<String>, busy: () -> Boolean) {
+        for (name in wanted) {
+            while (busy()) delay(500)
+            if (name in originals) continue
+            fetch(listOf(name))
+            delay(250)
+        }
+    }
+
+    private suspend fun load(name: String) {
+        val steps = Steps("model $name")
         try {
-            Entity.loadSuspend("asset://models/$name.glb")
+            val entity = Entity.loadSuspend("asset://models/$name.glb")
+            originals[name] = Original(entity, share(entity, name))
+            steps.done("loaded")
         } catch (e: ResourceLoadingException) {
             Log.e("SixHours", "no model $name", e)
-            null
+        } finally {
+            coming.remove(name)
         }
+    }
+
+    private fun share(entity: Entity, name: String): List<Resource> {
+        val shared = mutableListOf<Resource>()
+        try {
+            for (part in entity.family()) {
+                val model = part.components[ModelComponent::class.java] ?: continue
+                shared += model.mesh
+                for (i in 0 until model.materials.size) shared += model.materials[i]
+            }
+            shared.forEach { it.toGlobal() }
+        } catch (e: Exception) {
+            // It can still be shown. At worst its copies go when the first of them goes.
+            Log.w("SixHours", "the parts of $name are not shared", e)
+        }
+        return shared.distinct()
+    }
 
     /** Gives the memory of [name] back. Its copies must be gone, because they share its pictures. */
     fun forget(name: String) {
-        originals.remove(name)?.destroy(true)
+        if (name != inUse) originals.remove(name)?.close()
     }
 
     /** A copy of [name], one garden metre still being one metre. Nothing at all if it cannot be loaded. */
@@ -51,14 +117,9 @@ class Models {
     /** The same for somebody who wants to know whether it is there. */
     suspend fun find(name: String): Entity? {
         fetch(listOf(name))
-        val copy = originals[name]?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
+        val copy = originals[name]?.entity?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
         if (copy == null) Log.w("SixHours", "left out: $name")
         return copy
-    }
-
-    fun close() {
-        originals.values.forEach { if (it.valid) it.destroy(true) }
-        originals.clear()
     }
 }
 
@@ -68,6 +129,14 @@ val Place.house
 
 val Crop.model
     get() = name.lowercase()
+
+/** The files that make up [thing]. */
+fun modelsOf(thing: Thing, place: Place) =
+    when (thing.kind) {
+        Kind.HOUSE -> listOf(place.house)
+        Kind.BED -> thing.crop!!.model.let { listOf("bed", it, "${it}_sad") }
+        else -> listOf(thing.kind.name.lowercase())
+    }
 
 /** This entity and everything under it. */
 fun Entity.family(): List<Entity> = listOf(this) + getChildren().flatMap { it.family() }

@@ -1,10 +1,15 @@
 package sixhours
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.tan
 
 /** The height of a standing player's eyes, in metres. */
 const val EYE_HEIGHT = 1.6
@@ -36,54 +41,248 @@ fun Thing.distance(x: Double, z: Double): Double {
 
 private const val GRID = 0.25
 
-/** How far from the bed one still stands beside it. */
-val REACH_OF_BED = 0.6..1.6
+/** How far from the bed one sees all of it, and still feels near it. From its middle, in metres. */
+val VIEW_OF_BED = 2.25..3.5
+
+/** No wall may stand nearer than this in front of the player, or fill the first view. */
+const val CLEAR_AHEAD = 2.0
+
+/** Nor anything but a bed nearer than this on any side: nobody wants a wall in their back. */
+const val CLEAR_AROUND = 1.0
 
 /** One may stand a little outside the plot: there is a meadow around it. */
-private const val OUTSIDE = 1.5
+private const val OUTSIDE = 1.25
+
+/** Half of what a player takes in at one look, in degrees. */
+private const val HALF_VIEW = 45
 
 /**
- * A free spot beside the first bed, near enough to bend over it, with nothing in the way of the eyes.
- * Of those, the best has room all around and open sky in view, not only a wall, and faces the side where
- * the sun goes by at noon: then the player sees it, and the shadows come towards them.
+ * Where the first look at the full-size garden is the most beautiful: a few steps from the first bed, with
+ * light on what lies ahead, the house or the tree in the picture, and the sun of [hour] in front or to the
+ * side, so that the shadows come towards the player.
  */
-fun Garden.standingSpot(latitude: Double): Spot {
-    val noon = if (latitude >= 0) 1.0 else -1.0
-    // One's own garden may have no beds: then from the side, with all of it in view.
-    val bed = beds.firstOrNull() ?: return Spot(0.0, -noon * (PLOT / 2 + OUTSIDE), 0.0, noon)
+fun Garden.standingSpot(sun: Sun, hour: Double = 10.0): Spot {
+    val now = sun.direction(hour)
+    // Before sunrise and in the polar night: as if it were noon, somewhere above the horizon.
+    val light = if (now.y > 0.02) now else sun.direction(12.0).let { Vec(it.x, 0.4, it.z) }.unit()
+    // One's own garden may have no beds: then all of it is the subject.
+    if (beds.isEmpty()) return bestView(0.0, 0.0, 3.0..6.0, light) ?: fromOutside(0.0, 0.0, light)
+    for (bed in beds) bestView(bed.x, bed.z, VIEW_OF_BED, light, bed)?.let { return it }
+    // Beds walled in on every side: from outside the garden, over the wall.
+    return fromOutside(beds[0].x, beds[0].z, light)
+}
+
+/** The best free place at a distance [away] from ([x], [z]), looking at it. None if walls stand everywhere. */
+private fun Garden.bestView(x: Double, z: Double, away: ClosedFloatingPointRange<Double>, light: Vec, bed: Thing? = null): Spot? {
     val steps = ceil((PLOT / 2 + OUTSIDE) / GRID).toInt()
-    val spots =
-        (-steps..steps).flatMap { i -> (-steps..steps).map { j -> i * GRID to j * GRID } }
-            .filter { (x, z) -> bed.distance(x, z) in REACH_OF_BED }
-            .filter { (x, z) -> things.all { it.distance(x, z) >= ELBOW_ROOM } }
-            .filter { (x, z) -> sees(x, z, bed) }
-    val (x, z) =
-        spots.maxByOrNull { (x, z) ->
-            val room = things.filter { it !== bed }.minOfOrNull { it.distance(x, z) } ?: 2.0
-            val far = hypot(bed.x - x, bed.z - z)
-            val (aheadX, aheadZ) = (bed.x - x) / far to (bed.z - z) / far
-            minOf(room, 2.0) * 0.5 + aheadZ * noon + openSky(x, z, aheadX, aheadZ) * 2.5 + if (inPlot(x, z)) 0.3 else 0.0
-        }
-            // A bed walled in on every side: look at it over the wall, from outside the garden.
-            ?: (0.0 to -noon * (PLOT / 2 + OUTSIDE))
-    val far = hypot(bed.x - x, bed.z - z)
-    return Spot(x, z, (bed.x - x) / far, (bed.z - z) / far)
+    return (-steps..steps)
+        .flatMap { i -> (-steps..steps).map { j -> i * GRID to j * GRID } }
+        .filter { (atX, atZ) -> hypot(x - atX, z - atZ) in away }
+        .map { (atX, atZ) -> towards(atX, atZ, x, z) }
+        .filter { spot -> things.all { it.distance(spot.x, spot.z) >= if (it.kind == Kind.BED) ELBOW_ROOM else CLEAR_AROUND } }
+        .filter { spot -> (-HALF_VIEW..HALF_VIEW step 5).all { roomAhead(spot, it.toDouble()) >= CLEAR_AHEAD } }
+        .filter { spot -> bed == null || sees(spot, bed) }
+        .maxByOrNull { beauty(it, light) }
 }
 
-private fun inPlot(x: Double, z: Double) = max(abs(x), abs(z)) <= PLOT / 2 - ELBOW_ROOM
-
-private fun Garden.sees(x: Double, z: Double, bed: Thing): Boolean {
-    val eye = Vec(x, EYE_HEIGHT, z)
-    val look = (Vec(bed.x, 0.0, bed.z) - eye).unit()
-    return things.none { it.shades(eye, look) }
+private fun towards(x: Double, z: Double, toX: Double, toZ: Double): Spot {
+    val far = hypot(toX - x, toZ - z)
+    return Spot(x, z, (toX - x) / far, (toZ - z) / far)
 }
 
-/** The share of the sky ahead, a quarter turn wide, that nothing hides from ([x], [z]). */
-private fun Garden.openSky(x: Double, z: Double, aheadX: Double, aheadZ: Double): Double {
-    val eye = Vec(x, EYE_HEIGHT, z)
-    val rays =
-        listOf(-0.8, -0.5, -0.2, 0.2, 0.5, 0.8).flatMap { side ->
-            listOf(0.2, 0.5, 0.9).map { up -> Vec(aheadX - aheadZ * side, up, aheadZ + aheadX * side).unit() }
+/** The side of the plot from which most can be seen. Nothing ever stands there. */
+private fun Garden.fromOutside(x: Double, z: Double, light: Vec): Spot {
+    val out = PLOT / 2 + 1.5
+    return listOf(Vec(0.0, 0.0, -out), Vec(0.0, 0.0, out), Vec(-out, 0.0, 0.0), Vec(out, 0.0, 0.0))
+        .map { towards(it.x, it.z, x, z) }
+        .maxBy { beauty(it, light) }
+}
+
+/** The direction [degrees] to the right of what the player looks at, and [up] the same way. */
+private fun Spot.ray(degrees: Double, up: Double = 0.0): Vec {
+    val a = Math.toRadians(degrees)
+    val b = Math.toRadians(up)
+    return Vec((lookX * cos(a) - lookZ * sin(a)) * cos(b), sin(b), (lookZ * cos(a) + lookX * sin(a)) * cos(b))
+}
+
+/** How far one can walk in this direction before a wall, a fence or a trunk. */
+private fun Garden.roomAhead(spot: Spot, degrees: Double): Double {
+    val ray = spot.ray(degrees)
+    return things
+        .filter { it.kind != Kind.BED }
+        .minOfOrNull {
+            val tree = it.kind == Kind.TREE
+            it.reach(Vec(spot.x, 0.0, spot.z), ray, if (tree) Thing.TRUNK else it.halfX, if (tree) Thing.TRUNK else it.halfZ, 1.0)
+        } ?: Double.MAX_VALUE
+}
+
+/** How far a [ray] goes from [from] until it meets a box around the foot of this thing. */
+private fun Thing.reach(from: Vec, ray: Vec, hx: Double, hz: Double, height: Double): Double {
+    var near = 0.0
+    var far = Double.MAX_VALUE
+    fun slab(p: Double, d: Double, lo: Double, hi: Double) {
+        if (abs(d) < 1e-12) {
+            if (p !in lo..hi) far = -1.0
+            return
         }
-    return rays.count { ray -> things.none { it.shades(eye, ray) } } / rays.size.toDouble()
+        near = maxOf(near, minOf((lo - p) / d, (hi - p) / d))
+        far = minOf(far, maxOf((lo - p) / d, (hi - p) / d))
+    }
+    slab(from.x, ray.x, x - hx, x + hx)
+    slab(from.y, ray.y, 0.0, height)
+    slab(from.z, ray.z, z - hz, z + hz)
+    return if (near <= far) near else Double.MAX_VALUE
+}
+
+/** Whether the middle and most of [bed] are in sight. */
+private fun Garden.sees(spot: Spot, bed: Thing): Boolean {
+    val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
+    fun open(at: Vec) = (at - eye).unit().let { look -> things.none { it.shades(eye, look) } }
+    // Down at the soil: a look over a bed must not end in the wall behind it.
+    return open(Vec(bed.x, 0.05, bed.z)) && bed.bedPoints().count { open(it + Vec(0.0, 0.05, 0.0)) } >= BED_POINTS - 1
+}
+
+/** How much one would like to open one's eyes here, with the sun in the direction [light]. */
+private fun Garden.beauty(spot: Spot, light: Vec): Double {
+    val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
+    val rays = VIEW.map { (side, up) -> spot.ray(side, up) }
+    var points = rays.sumOf { glow(eye, it, light) } / rays.size * 4
+    // The sun ahead, or beside. From behind, all shadows hide behind what throws them.
+    val flat = hypot(light.x, light.z).coerceAtLeast(1e-6)
+    val ahead = (light.x * spot.lookX + light.z * spot.lookZ) / flat
+    points += if (ahead > -0.2) 1.0 else (ahead + 1) * 0.6
+    if (things.none { it.shades(eye, light) }) points += if (ahead > 0.75) 1.0 else 0.5
+    // Something tall in the picture, or it is only a lawn.
+    for (it in things) {
+        val at = spot.around(Vec(it.x, 0.0, it.z))
+        val inView = at.z < 0 && abs(at.x) < -at.z * 1.1
+        if (inView) points += when (it.kind) { Kind.HOUSE -> 0.9; Kind.TREE -> 0.7; Kind.BED -> 0.3; else -> 0.1 }
+        // Under the leaves the light is gone, and so is the sky.
+        if (it.kind == Kind.TREE && hypot(it.x - spot.x, it.z - spot.z) < Thing.CROWN + 0.5) points -= 1.0
+    }
+    return points + if (max(abs(spot.x), abs(spot.z)) <= PLOT / 2 - ELBOW_ROOM) 0.2 else 0.0
+}
+
+/** Where the eye goes in the first moment, in degrees to the right and up. */
+private val VIEW = listOf(-40.0, -28.0, -14.0, 0.0, 14.0, 28.0, 40.0).flatMap { side -> listOf(-25.0, -12.0, 4.0, 20.0, 34.0).map { side to it } }
+
+/** How bright it is where the player's [look] ends. Nothing dulls a view more than a wall in the shade. */
+private fun Garden.glow(eye: Vec, look: Vec, light: Vec): Double {
+    val hits = things.filter { it.kind != Kind.BED && it.shades(eye, look) }
+    val wall = hits.filter { it.kind != Kind.TREE }.minByOrNull { it.reach(eye, look, it.halfX, it.halfZ, it.kind.height) }
+    if (wall != null) {
+        val far = wall.reach(eye, look, wall.halfX, wall.halfZ, wall.kind.height)
+        return if (isLit(eye + look * (far - 0.02), light)) 1.1 else -0.9
+    }
+    if (hits.isNotEmpty()) return 0.6
+    if (look.y >= 0) return 0.9
+    return if (isLit(eye + look * (eye.y / -look.y), light)) 1.0 else 0.35
+}
+
+/** How high the plants of this crop stand when they are well, in metres. */
+val Crop.tall
+    get() =
+        when (this) {
+            Crop.SUNFLOWER -> 1.8
+            Crop.TOMATO -> 1.25
+            Crop.MINT -> 0.75
+            else -> 0.5
+        }
+
+/** A part of what the player sees from where they stand, in radians to the right and up. */
+data class Patch(val left: Double, val right: Double, val low: Double, val high: Double) {
+    fun overlaps(o: Patch) = left < o.right && o.left < right && low < o.high && o.low < high
+}
+
+/** Everything between the ground around [bed] and the tips of its plants. */
+fun Spot.patchOf(bed: Thing): Patch {
+    val corners =
+        listOf(-1, 1).flatMap { u -> listOf(-1, 1).map { v -> around(Vec(bed.x + u * bed.halfX, 0.0, bed.z + v * bed.halfZ)) } }
+    val middle = around(Vec(bed.x, 0.0, bed.z)).let { atan2(it.x, -it.z) }
+    // Measured from the middle, or a bed right behind the player would seem to go all the way round.
+    val sides = corners.map { middle + ((atan2(it.x, -it.z) - middle) / PI * 180 + 540).mod(360.0).minus(180) * PI / 180 }
+    val far = corners.map { hypot(it.x, it.z).coerceAtLeast(0.3) }
+    val top = (bed.crop?.tall ?: 0.3) - EYE_HEIGHT
+    return Patch(sides.min(), sides.max(), atan2(-EYE_HEIGHT, far.min()), atan2(top, if (top < 0) far.max() else far.min()))
+}
+
+/** The half width and half height of the sign of a bed, as the player sees it, in radians. */
+const val SIGN_HALF_WIDE = 0.165
+const val SIGN_HALF_HIGH = 0.055
+
+/** The page with the hour is within reach of a hand, below the eyes. */
+const val CONTROL_AWAY = 0.85
+const val CONTROL_HALF_WIDE = 0.18
+const val CONTROL_HALF_HIGH = 0.2
+
+/** Where the page with the hour goes: to the right, or wherever it hides neither a bed nor the sun of [light]. */
+fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
+    val taken = beds.map(spot::patchOf)
+    val toSun = spot.around(light + Vec(spot.x, 0.0, spot.z))
+    val sun = atan2(toSun.x, -toSun.z) to asin(toSun.y.coerceIn(-1.0, 1.0))
+    return listOf(37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
+        .flatMap { side -> listOf(-32, -22).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
+        .minBy { (side, up) ->
+            val page = Patch(side - CONTROL_HALF_WIDE, side + CONTROL_HALF_WIDE, up - CONTROL_HALF_HIGH, up + CONTROL_HALF_HIGH)
+            val glare = abs(sun.first - side) < CONTROL_HALF_WIDE + 0.1 && abs(sun.second - up) < CONTROL_HALF_HIGH + 0.1
+            taken.count { it.overlaps(page) } * 10.0 + (if (glare) 5.0 else 0.0) + abs(side)
+        }
+}
+
+/**
+ * Where the sign of each bed stands, around the player's feet: beside its bed as they see it or above it,
+ * never in front of any bed, another sign or the page with the hour at [control].
+ */
+fun Garden.signPlaces(spot: Spot, control: Pair<Double, Double>): Map<String, Vec> {
+    val patches = beds.map(spot::patchOf)
+    val taken =
+        (patches + Patch(control.first - CONTROL_HALF_WIDE, control.first + CONTROL_HALF_WIDE, control.second - CONTROL_HALF_HIGH, control.second + CONTROL_HALF_HIGH))
+            .toMutableList()
+    val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
+    return beds.mapIndexed { i, bed ->
+        val own = patches[i]
+        val far = hypot(bed.x - spot.x, bed.z - spot.z)
+        val middle = (own.left + own.right) / 2
+        val above = own.high + SIGN_HALF_HIGH + 0.03
+        fun place(look: Pair<Double, Double>) =
+            Vec(sin(look.first) * far, EYE_HEIGHT + tan(look.second) * far, -cos(look.first) * far)
+        fun patch(look: Pair<Double, Double>) =
+            Patch(look.first - SIGN_HALF_WIDE, look.first + SIGN_HALF_WIDE, look.second - SIGN_HALF_HIGH, look.second + SIGN_HALF_HIGH)
+        val low = atan2(0.55 - EYE_HEIGHT, far)
+        val beside = SIGN_HALF_WIDE + 0.03
+        val tries =
+            listOf(own.left - beside to low, own.right + beside to low) +
+                (0..5).map { middle to above + it * 0.06 } +
+                // A crowd of beds: the free place nearest to its own.
+                (-20..20).flatMap { i -> (-4..14).map { j -> middle + i * 0.08 to j * 0.06 } }
+                    .sortedBy { (side, up) -> hypot(side - middle, up - above) }
+        val best =
+            tries.firstOrNull { look ->
+                val at = place(look)
+                val inGarden = Vec(spot.x, 0.0, spot.z) + spot.toGarden(at)
+                val ray = (inGarden - eye).unit()
+                // Nor inside a wall, or behind one.
+                taken.none { it.overlaps(patch(look)) } && things.none { it.kind != Kind.TREE && it.shades(eye, ray) && it.reach(eye, ray, it.halfX, it.halfZ, it.kind.height) < far + 0.1 }
+            } ?: (middle to 0.9)
+        taken += patch(best)
+        bed.id to place(best)
+    }
+        .toMap()
+}
+
+/** Where to turn to see the sun, in words, for a player who looks ahead from here. Null when they see it already. */
+fun Spot.wayToSun(direction: Vec): String? {
+    if (direction.y <= 0) return null
+    val at = around(direction + Vec(x, 0.0, z))
+    val side = Math.toDegrees(atan2(at.x, -at.z))
+    val up = Math.toDegrees(asin(at.y.coerceIn(-1.0, 1.0)))
+    val hand = if (side < 0) "left" else "right"
+    return when {
+        up > 65 -> "The sun is high above you"
+        abs(side) > 150 -> "The sun is right behind you"
+        abs(side) > 105 -> "The sun is behind you, on the $hand"
+        abs(side) > 35 -> "The sun is on your $hand"
+        up > 32 -> "The sun is ahead, higher up"
+        else -> null
+    }
 }

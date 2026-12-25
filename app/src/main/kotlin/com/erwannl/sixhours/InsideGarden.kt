@@ -1,8 +1,8 @@
 package com.erwannl.sixhours
 
-import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,23 +43,31 @@ import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BedDay
+import sixhours.CONTROL_AWAY
+import sixhours.EYE_HEIGHT
 import sixhours.Spot
-import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
-import sixhours.eveningWalk
-import sixhours.propsAround
+import sixhours.controlLook
+import sixhours.signPlaces
 import sixhours.standingSpot
+import sixhours.until
+import sixhours.wayToSun
 
 private const val TAG = "SixHours"
 private const val CONTROL = "control"
+private const val HOUR = "hour"
 
 /** Slower than on the table: around oneself, a shadow that sweeps too fast is unpleasant. */
 private const val DAY_IN_SECONDS = 24.0
@@ -67,15 +75,19 @@ private const val DAY_IN_SECONDS = 24.0
 /** How far a hand that points from afar moves, in metres, to swing the sun through 45 degrees. */
 private const val ARM = 0.9f
 
-/** The eyes open slowly on the garden. */
-private const val WAKING = 3000
+/** How long the eyes take to open, in milliseconds. */
+private const val WAKING = 900
 
 /** The garden from inside, exactly as it was left on the table. Only the sun can be moved here. */
 @Composable
 fun InsideGarden(game: Game, onBack: () -> Unit) {
     val context = LocalContext.current
-    val spot = remember { game.garden.standingSpot(game.level.place.latitude) }
-    val scene = remember { InsideScene(game.garden, game.level.place, spot) }
+    // Made ready while the table was on show. Without it, the player waits behind the veil.
+    val scene = remember {
+        Visit.take() ?: InsideScene(game.garden, game.level.place, game.garden.standingSpot(game.sun, game.hour), Visit.models)
+    }
+    val spot = scene.spot
+    var entered by remember { mutableStateOf(false) }
     val sounds = remember {
         // The music has no place of its own here, so it comes from above.
         val above = Vec(spot.x, 5.0, spot.z).metres()
@@ -86,6 +98,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -94,45 +107,24 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) {
-        try {
-            val lawn = withContext(Dispatchers.Default) { lawnModels(game.garden, spot) }
-            val (clouds, turf) =
-                withContext(Dispatchers.IO) {
-                    listOf("clouds", "turf").map { name ->
-                        context.assets.open("models/$name.png").use { BitmapFactory.decodeStream(it) }
-                    }
-                }
-            scene.sky.showClouds(clouds)
-            scene.showGround(
-                withContext(Dispatchers.Default) { Lawn(turf).paint(SunMap(game.garden, game.sun), plainly = false) }
-            )
-            scene.build(lawn)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Better a garden with something missing than a player left in the dark.
-            Log.e(TAG, "the full-size garden is not complete", e)
-        }
-        // Everything is in memory now, but the first frame that shows it takes longer than the others.
-        repeat(3) { withFrameNanos {} }
-        scene.showHappy(game.happyNow)
-        // Beside the fade, not before it: the garden never waits for its bench. The robin comes first, and is
-        // there before the veil is thin enough to see it arrive.
+        if (scene.ready == null) scene.furnish(context, game, Visit.models)
+        snapshotFlow { entered }.first { it }
+        Visit.steps.done("the stage is open")
+        // The first frame that shows everything takes longer than the others.
+        repeat(2) { withFrameNanos {} }
+        Visit.steps.done("the first frames are drawn")
+        // Beside the fade, not before it: the garden never waits for its bench.
         launch {
             try {
-                val (props, walk) =
-                    withContext(Dispatchers.Default) {
-                        game.garden.propsAround(spot, game.sun).let { it to game.garden.eveningWalk(spot, it) }
-                    }
-                scene.decorate(props, walk)
+                scene.decorate()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
         }
-        veil.animateTo(0f, tween(WAKING)) { scene.showVeil(value) }
-        Log.i(TAG, "inside the garden, at $spot")
+        veil.animateTo(0f, tween(WAKING, easing = LinearOutSlowInEasing)) { scene.showVeil(value) }
+        Visit.steps.done("inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
         snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
@@ -149,6 +141,11 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             scene.tick(((now - last) / 1e9f).coerceAtMost(0.1f))
             last = now
         }
+    }
+    LaunchedEffect(holding || playing) {
+        // It stays a moment, to be read once the hand is still.
+        if (!holding && !playing) delay(1500)
+        scene.showHour(holding || playing)
     }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
@@ -183,36 +180,35 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     onDragStart = { _, value ->
                         Log.i(TAG, "inside: grab ${value.interactionKind}")
                         playing = false
+                        holding = true
                         hand.grab()
                     },
-                    onDragEnd = {},
-                    onDragCancel = {},
+                    onDragEnd = { holding = false },
+                    onDragCancel = { holding = false },
                     onDrag = {
-                        Log.i(TAG, "inside: drag ${it.interactionKind} ${it.dragAmount}")
                         hand.drag(it.dragAmount, it.interactionKind)
                     },
                 )
             },
         initial = { content, attachments ->
             hand.content = content
-            content.addEntity(scene.root)
-            content.addEntity(scene.veil)
-            // Within reach of the right hand, and out of the way of the bed.
-            attachments.entity(CONTROL)?.let { scene.root.show(it, Vector3(0.52f, 1.02f, -0.56f), 1.1f) }
+            scene.enter(content)
+            entered = true
+            attachments.entity(HOUR)?.let(scene::carryHour)
+            val control = game.garden.controlLook(spot, game.sun.direction(game.hour))
+            attachments.entity(CONTROL)?.let { scene.root.show(it, reach(control), 0.95f) }
+            val signs = game.garden.signPlaces(spot, control)
             game.garden.beds.forEach { bed ->
-                val at = spot.around(Vec(bed.x, 0.0, bed.z)).metres()
-                val far = hypot(at.x, at.z)
-                // At the near edge of the bed, below the eyes. Further signs are larger, to be read from here.
-                val near = 1 - 0.75f / far.coerceAtLeast(1f)
-                attachments.entity(bed.id)?.let {
-                    scene.root.show(it, Vector3(at.x * near, 0.42f, at.z * near), (0.9f * far).coerceIn(1.2f, 4f))
-                }
+                val at = signs.getValue(bed.id).metres()
+                // Further signs are larger, to be read from here.
+                attachments.entity(bed.id)?.let { scene.root.show(it, at, (0.85f * hypot(at.x, at.z)).coerceIn(1.2f, 4f)) }
             }
         },
         attachments = {
             AttachmentPanel(CONTROL) {
                 Control(
                     game = game,
+                    spot = spot,
                     playing = playing,
                     onPlay = { playing = !playing },
                     onBack = {
@@ -227,16 +223,25 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     },
                 )
             }
+            AttachmentPanel(HOUR) { HourSign(game) }
             game.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed) } }
         },
     )
 }
 
-/** Puts a panel at a place on the stage, turned to the player and tipped back like a page on a desk. */
+/** The place of a page to hold on to, in a direction to the right and up. */
+private fun reach(look: Pair<Double, Double>): Vector3 {
+    val (side, up) = look
+    val flat = CONTROL_AWAY * cos(up)
+    return Vec(flat * sin(side), EYE_HEIGHT + CONTROL_AWAY * sin(up), -flat * cos(side)).metres()
+}
+
+/** Puts a panel at a place on the stage, its face to the player's eyes. */
 private fun Entity.show(panel: Entity, at: Vector3, size: Float) {
     panel.components[TransformComponent::class.java]?.apply {
         position = at
-        eulerAngles = EulerAngles(-24f, Math.toDegrees(atan2(-at.x, -at.z).toDouble()).toFloat(), 0f)
+        val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z))
+        eulerAngles = EulerAngles(Math.toDegrees(up.toDouble()).toFloat(), Math.toDegrees(atan2(-at.x, -at.z).toDouble()).toFloat(), 0f)
         scaleVector = Vector3(size, size, size)
     }
     addChild(panel)
@@ -244,13 +249,14 @@ private fun Entity.show(panel: Entity, at: Vector3, size: Float) {
 
 /** A page of the almanac to hold on to: the hour, the day as a film, and the way back. */
 @Composable
-private fun Control(game: Game, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
+private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
     Column(
         Modifier.width(384.dp).page().padding(horizontal = 30.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Hour(game)
+        WayToSun(game, spot)
         Words("${game.level.place.label.substringBefore(',')}, ${game.season.label}", 22, color = InkSoft)
         Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.fillMaxWidth(), onClick = onPlay)
         WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
@@ -265,11 +271,20 @@ private fun Hour(game: Game) =
         Words(clock(game.hour), 46, weight = FontWeight.Bold, book = true)
     }
 
-/** What the bed gets in the whole day, and whether the sun is on it now. */
+/** For whoever does not see the sun from here. The line stays when they do, so that nothing jumps. */
+@Composable
+private fun WayToSun(game: Game, spot: Spot) {
+    val way by remember { derivedStateOf { spot.wayToSun(game.sun.direction(game.hour)) } }
+    Words(way ?: "The sun is before you", 22, color = BrassInk, weight = FontWeight.SemiBold)
+}
+
+/** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */
 @Composable
 private fun BedSign(game: Game, bed: Thing) {
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
+    // In tenths of an hour: the sign is only drawn again when a number on it changes.
+    val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, game.sun)) } }
     val lit by remember { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour)) } }
     val mood = Mood.of(crop, day.hours)
     val happy = mood == Mood.HAPPY
@@ -282,10 +297,13 @@ private fun BedSign(game: Game, bed: Thing) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words("${crop.label}: ${crop.wish}", 24, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("${oneDigit(day.hours)} h today", 26, color = mood.color, weight = FontWeight.Bold)
+                Words("$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
+                Words(if (lit) "in the sun now" else "in the shade now", 20, color = if (lit) BrassInk else Night)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words("${oneDigit(day.hours)} h in the whole day", 22, color = mood.color, weight = FontWeight.Bold)
                 MoodWords(mood, 22)
             }
-            Words(if (lit) "In the sun now" else "In the shade now", 22, color = if (lit) BrassInk else Night)
         }
     }
 }

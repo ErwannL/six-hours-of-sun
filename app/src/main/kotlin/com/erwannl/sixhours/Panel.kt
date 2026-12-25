@@ -49,7 +49,7 @@ val PAGE_WIDTH: Dp = WIDTH - PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
@@ -68,7 +68,7 @@ fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
         ) {
             if (picking) Picker(game) { picking = false }
             else {
-                Header(game, bare = steps.inGarden, onStepInside) { picking = true }
+                Header(game, bare = steps.inGarden, opening, onStepInside) { picking = true }
                 if (steps.inGarden) {
                     FirstLesson(steps, game.placing, Modifier.weight(1f))
                     return@Column
@@ -115,7 +115,7 @@ private suspend fun playTheDay(game: Game): Boolean {
 }
 
 @Composable
-private fun Header(game: Game, bare: Boolean, onStepInside: (() -> Unit)?, onPick: () -> Unit) =
+private fun Header(game: Game, bare: Boolean, opening: Boolean, onStepInside: (() -> Unit)?, onPick: () -> Unit) =
     Row(
         Modifier.fillMaxWidth().height(76.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -134,16 +134,25 @@ private fun Header(game: Game, bare: Boolean, onStepInside: (() -> Unit)?, onPic
         }
         if (bare) return@Row
         Tool(GARDENS, "Gardens", Modifier.width(100.dp), onClick = onPick)
-        onStepInside?.let { StepInside(it) }
+        onStepInside?.let { StepInside(opening, it) }
     }
 
 @Composable
-private fun StepInside(onClick: () -> Unit) =
+private fun StepInside(opening: Boolean, onClick: () -> Unit) =
     Row(
-        Modifier.width(124.dp).height(76.dp).press("Step into the garden", paper = Leaf, edge = Leaf, onClick = onClick),
+        Modifier.width(124.dp).height(76.dp)
+            .press("Step into the garden", paper = if (opening) LeafPale else Leaf, edge = Leaf, onClick = { if (!opening) onClick() }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words("Step into\nthe garden", 20, Modifier.weight(1f), color = PaperLight, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+        Words(
+            if (opening) "Opening the\ngarden..." else "Step into\nthe garden",
+            20,
+            Modifier.weight(1f),
+            color = if (opening) Leaf else PaperLight,
+            weight = FontWeight.Bold,
+            lines = 2,
+            align = TextAlign.Center,
+        )
     }
 
 /** One thing to read at a time: a hint, a first step or the brief. */

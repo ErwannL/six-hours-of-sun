@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import android.graphics.Bitmap
+import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
@@ -12,6 +13,7 @@ import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
+import com.pico.spatial.core.ecs.resource.Resource
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -19,8 +21,12 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import sixhours.EYE_HEIGHT
 import sixhours.Garden
 import sixhours.Kind
@@ -30,6 +36,7 @@ import sixhours.Prop
 import sixhours.PropAt
 import sixhours.Spot
 import sixhours.Stand
+import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.distance
@@ -41,6 +48,11 @@ const val PINCH_AWAY = 3f
 /** Butterflies are drawn for the table, where they are as big as a bed. Here one is four centimetres wide. */
 private const val BUTTERFLY = 4f
 
+/** The sign with the hour: how far away, how many times its size on the table, and how far above the sun in radians. */
+private const val HOUR_AWAY = 8.0
+private const val HOUR_SIZE = 8f
+private const val HOUR_ABOVE = 0.1
+
 /** The mown path around the plot lies a little lower than the lawn. */
 private val PATH = Vec(0.0, -0.02, 0.0)
 
@@ -48,7 +60,7 @@ private val PATH = Vec(0.0, -0.02, 0.0)
  * The garden of the table at its true size, one metre for one metre. The player stands at the origin of
  * the stage, on the floor. The garden is put around them once, and then never moves.
  */
-class InsideScene(private val garden: Garden, private val place: Place, private val spot: Spot) {
+class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private val models: Models) {
     /** The stage itself: the player's feet at the origin, what they first see towards -z. */
     val root = Entity()
 
@@ -56,11 +68,10 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
     val land = Entity()
     val sky = SkyDome()
 
-    /** Black before the player's eyes, for the way in and the way out. It follows the head. */
-    val veil: Entity = AnchorEntity(AnchorTarget.createCameraTarget())
+    /** Black before the player's eyes, for the way in and the way out. It follows the head, once there is a stage. */
+    private var veil: Entity? = null
     private val dark = UnlitMaterial.create(BlendingMode.TRANSPARENT)
 
-    private val models = Models()
     private val turf = matt(BlendingMode.OPAQUE)
     private val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     private val body = matt(BlendingMode.OPAQUE, 0x1D1A17)
@@ -87,7 +98,13 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
     var sunNearby = Vector3.ZERO
         private set
 
+    /** The hour, just above the sun while a hand moves it. In its direction, but not as far away. */
+    private val hourSign = Entity()
+
     init {
+        hourSign.scale = Vector3(HOUR_SIZE, HOUR_SIZE, HOUR_SIZE)
+        hourSign.enabled = false
+        root.addChild(hourSign)
         land.quaternion = aboutY(spot.turn.toFloat())
         land.position = spot.around(Vec(0.0, 0.0, 0.0)).metres()
         root.addChild(land)
@@ -102,36 +119,84 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
         land.addChild(animals.entity)
         root.addChild(pinchRoom())
         dark.setBaseColor(Color4(0f, 0f, 0f, 1f))
-        veil.addChild(ModelEntity(domeMesh(0.3f, "veil", lowest = -90), dark))
-        showVeil(1f)
+        dark.toGlobal()
+        // The table must not drop this house while it is wanted here.
+        models.inUse = place.house
+    }
+
+    /** What only makes sense on a stage: the light all around, and the veil before the eyes. */
+    fun enter(content: SpatialViewContent) {
+        content.addEntity(root)
+        sky.fillShadows()
+        veil =
+            AnchorEntity(AnchorTarget.createCameraTarget()).also {
+                it.addChild(ModelEntity(domeMesh(0.3f, "veil", lowest = -90), dark))
+                content.addEntity(it)
+            }
+        showVeil(veiled)
+    }
+
+    fun carryHour(panel: Entity) {
+        hourSign.addChild(panel)
+    }
+
+    fun showHour(on: Boolean) {
+        hourSign.enabled = on
+    }
+
+    private fun placeHour(direction: Vec) {
+        val sun = spot.around(direction + Vec(spot.x, 0.0, spot.z))
+        val up = (asin(sun.y.coerceIn(-1.0, 1.0)) + HOUR_ABOVE).coerceAtMost(1.45)
+        val side = atan2(sun.x, -sun.z)
+        hourSign.position = (Vec(sin(side) * cos(up), sin(up), -cos(side) * cos(up)) * HOUR_AWAY + Vec(0.0, EYE_HEIGHT, 0.0)).metres()
+        // Its face to the player.
+        hourSign.quaternion = aboutY(-Math.toDegrees(side).toFloat()) * aboutX(Math.toDegrees(up).toFloat())
     }
 
     /** [part] goes from 0, nothing before the eyes, to 1, black. */
     fun showVeil(part: Float) {
         veiled = part
         dark.setOpacity(part)
-        veil.enabled = part > 0f
+        veil?.enabled = part > 0f
     }
 
-    /** What anybody would notice missing comes first; the meadow and the grass last. */
-    suspend fun build(lawn: List<Pair<MeshModel, BoundingBox>>) {
-        val ground = ModelEntity(groundMesh(), turf)
-        land.addChild(ground.shadows(casts = false))
-        garden.things.forEach { land.addChild(make(it)) }
-        lawn.forEach { land.addChild(ModelEntity(it.mesh(), turf).shadows(casts = false)) }
+    /**
+     * The garden itself, and the land around it. Everything waits for the render thread now and then, so there is
+     * a breath between two things: the table is still on show.
+     */
+    suspend fun build(lawn: List<Pair<MeshModel, BoundingBox>>, steps: Steps) {
+        land.addChild(ModelEntity(groundMesh().mine(), turf).shadows(casts = false))
+        for (thing in garden.things) {
+            land.addChild(make(thing))
+            breathe()
+        }
+        steps.done("garden")
         val meadow = models.make("meadow")
         meadow.shadows(casts = false)
         // Far things need no shadows, and must not cost any.
         listOf("hedges", "country").forEach { meadow.findEntity(it)?.shadows(casts = false, receives = false) }
         land.addChild(meadow)
-        sky.loadSkylight()
+        steps.done("meadow")
+        for (it in lawn) {
+            land.addChild(ModelEntity(it.mesh().mine(), turf).shadows(casts = false))
+            breathe()
+        }
+        steps.done("lawn")
     }
 
+    /** The day the garden was made ready for, once everything but the guests is there. */
+    var ready: Sun? = null
+
+    /** Where the props go and the hedgehog walks, until [decorate] has put them there. */
+    var guests: Pair<List<PropAt>, Pair<Vec, Vec>?>? = null
+
     /**
-     * What a gardener leaves about, and the animals. All this comes when the garden is already on show, and
-     * whatever cannot be loaded is left out.
+     * What a gardener leaves about, and the animals. If they are not loaded yet, all this comes when the garden is
+     * already on show. Whatever cannot be loaded is left out.
      */
-    suspend fun decorate(props: List<PropAt>, walk: Pair<Vec, Vec>?) {
+    suspend fun decorate() {
+        val (props, walk) = guests ?: return
+        guests = null
         walk?.let { (from, to) -> animals.walkAlong(from + PATH, to + PATH) }
         props.firstOrNull { it.prop == Prop.BENCH }?.let { bench ->
             // On the cushion. It turns with the bench.
@@ -140,7 +205,8 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
         }
         animals.load()
         for (at in props) {
-            val model = models.find(at.prop.name.lowercase()) ?: continue
+            breathe()
+            val model = models.find(at.prop.model) ?: continue
             model.part("glass")?.paint(window)
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
             model.quaternion = aboutY(at.turn.toFloat())
@@ -251,6 +317,7 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
         sky.moveSun(direction)
         sunNearby = (Vec(spot.x, EYE_HEIGHT, spot.z) + direction * 2.0).metres()
         animals.showSun(direction)
+        placeHour(direction)
         // Somebody turns the lamps on at the ends of the day.
         val lamps = (1 - clearness(direction) * 2.2f).coerceIn(0f, 1f)
         if (lamps == this.lamps || abs(lamps - this.lamps) < 0.01f) return
@@ -269,15 +336,26 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
         sky.tick(time)
     }
 
-    /** Frees the models: they are large, and the table is about to load its own. */
+    /** Made for this visit, and closed with it. Those of the models stay for the next. */
+    private val made = mutableListOf<Resource>()
+
+    private fun <T : Resource> T.mine() = also { made += it }
+
+    /** Leaves nothing of this visit behind: the next one makes its own. */
     fun close() {
-        listOf(root, veil).forEach { if (it.valid) it.destroy(true) }
-        models.close()
-        // These were made to outlive the things they are on.
-        (listOf(turf, window, body) + wings).forEach { if (it.valid) it.close() }
-        ground?.takeIf { it.valid }?.close()
+        listOfNotNull(root, veil).forEach { if (it.valid) it.destroy(true) }
+        sky.close()
+        (made + turf + window + body + dark + wings + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
+        if (models.inUse == place.house) models.inUse = null
     }
 }
+
+/** Lets a frame go by. A yield would not: Compose runs all that waits before it gives the thread back. */
+private suspend fun breathe() = delay(1)
+
+/** The file of a prop in models/. */
+val Prop.model
+    get() = name.lowercase()
 
 /** A room of invisible walls around the player: wherever a pinch points, it finds something to hold. */
 private fun pinchRoom(): Entity {

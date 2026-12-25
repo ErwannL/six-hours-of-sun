@@ -56,9 +56,9 @@ import sixhours.turning
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
+fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val scene = remember { Scene() }
+    val scene = remember { Scene(Visit.models) }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
     DisposableEffect(Unit) {
         onDispose {
@@ -209,7 +209,7 @@ fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
             scene.signs.forEachIndexed { i, sign -> attachments.entity("$BED_SIGN $i")?.let(sign::carry) }
         },
         attachments = {
-            AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game, onStepInside) } }
+            AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game, opening, onStepInside) } }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) }

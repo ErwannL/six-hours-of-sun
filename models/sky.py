@@ -96,11 +96,14 @@ def clouds(width=2048, height=512):
 
 
 def skylight(width=256):
-    """The light that comes from everywhere but the sun: blue from above, green from the grass."""
+    """The light that comes from everywhere but the sun: pale blue from above, warm from the horizon and the ground.
+
+    True grass would throw back green light, and make every wall in the shade look mouldy.
+    """
     height = width // 2
     e = (0.5 - (np.arange(height) + 0.5) / height) * math.pi
     up = np.clip(np.sin(e), -1, 1)[:, None]
-    top, low, grass = (np.array(linear(c)[:3]) for c in ("#6FA3DC", "#DCEAF2", "#6E7F45"))
+    top, low, grass = (np.array(linear(c)[:3]) for c in ("#8DB4E0", "#FFF1DC", "#A8946C"))
     above = low + (top - low) * np.clip(up, 0, 1) ** 0.6
     px = np.where(up > 0, above, grass * (0.75 + 0.25 * (1 + up)))
     px = np.repeat(px[:, None, :], width, 1)
