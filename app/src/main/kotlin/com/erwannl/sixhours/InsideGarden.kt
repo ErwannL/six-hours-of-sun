@@ -43,19 +43,25 @@ import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BedDay
+import sixhours.CONTROL_AWAY
+import sixhours.EYE_HEIGHT
 import sixhours.Spot
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.controlLook
 import sixhours.eveningWalk
 import sixhours.propsAround
+import sixhours.signPlaces
 import sixhours.standingSpot
 
 private const val TAG = "SixHours"
@@ -74,7 +80,7 @@ private const val WAKING = 3000
 @Composable
 fun InsideGarden(game: Game, onBack: () -> Unit) {
     val context = LocalContext.current
-    val spot = remember { game.garden.standingSpot(game.level.place.latitude) }
+    val spot = remember { game.garden.standingSpot(game.sun, game.hour) }
     val scene = remember { InsideScene(game.garden, game.level.place, spot) }
     val sounds = remember {
         // The music has no place of its own here, so it comes from above.
@@ -197,16 +203,13 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             hand.content = content
             content.addEntity(scene.root)
             content.addEntity(scene.veil)
-            // Within reach of the right hand, and out of the way of the bed.
-            attachments.entity(CONTROL)?.let { scene.root.show(it, Vector3(0.52f, 1.02f, -0.56f), 1.1f) }
+            val control = game.garden.controlLook(spot, game.sun.direction(game.hour))
+            attachments.entity(CONTROL)?.let { scene.root.show(it, reach(control), 0.95f) }
+            val signs = game.garden.signPlaces(spot, control)
             game.garden.beds.forEach { bed ->
-                val at = spot.around(Vec(bed.x, 0.0, bed.z)).metres()
-                val far = hypot(at.x, at.z)
-                // At the near edge of the bed, below the eyes. Further signs are larger, to be read from here.
-                val near = 1 - 0.75f / far.coerceAtLeast(1f)
-                attachments.entity(bed.id)?.let {
-                    scene.root.show(it, Vector3(at.x * near, 0.42f, at.z * near), (0.9f * far).coerceIn(1.2f, 4f))
-                }
+                val at = signs.getValue(bed.id).metres()
+                // Further signs are larger, to be read from here.
+                attachments.entity(bed.id)?.let { scene.root.show(it, at, (0.85f * hypot(at.x, at.z)).coerceIn(1.2f, 4f)) }
             }
         },
         attachments = {
@@ -232,11 +235,19 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
     )
 }
 
-/** Puts a panel at a place on the stage, turned to the player and tipped back like a page on a desk. */
+/** The place of a page to hold on to, in a direction to the right and up. */
+private fun reach(look: Pair<Double, Double>): Vector3 {
+    val (side, up) = look
+    val flat = CONTROL_AWAY * cos(up)
+    return Vec(flat * sin(side), EYE_HEIGHT + CONTROL_AWAY * sin(up), -flat * cos(side)).metres()
+}
+
+/** Puts a panel at a place on the stage, its face to the player's eyes. */
 private fun Entity.show(panel: Entity, at: Vector3, size: Float) {
     panel.components[TransformComponent::class.java]?.apply {
         position = at
-        eulerAngles = EulerAngles(-24f, Math.toDegrees(atan2(-at.x, -at.z).toDouble()).toFloat(), 0f)
+        val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z))
+        eulerAngles = EulerAngles(Math.toDegrees(up.toDouble()).toFloat(), Math.toDegrees(atan2(-at.x, -at.z).toDouble()).toFloat(), 0f)
         scaleVector = Vector3(size, size, size)
     }
     addChild(panel)

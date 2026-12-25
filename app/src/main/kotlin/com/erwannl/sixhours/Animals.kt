@@ -15,6 +15,7 @@ import sixhours.Style
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.facing
+import sixhours.tall
 
 /** How many times its true size each animal is shown. On the table a true robin is one centimetre long. */
 class Sizes(val robin: Float, val bee: Float, val cat: Float, val hedgehog: Float)
@@ -290,7 +291,7 @@ class Bee(model: Entity, private val size: Float, private val seed: Int) {
             val bed = beds[(floor(next / 3f).toInt() + seed) % beds.size]
             val dx = (chance(next + seed * 7f) - 0.5f) * 1.7f * bed.halfX.toFloat()
             val dz = (chance(next + seed * 11f) - 0.5f) * 1.7f * bed.halfZ.toFloat()
-            aim = Vector3(bed.x.toFloat() + dx, bed.top() + 0.05f * size + 0.2f * chance(next + seed), bed.z.toFloat() + dz)
+            aim = Vector3(bed.x.toFloat() + dx, (bed.crop?.tall ?: 0.5).toFloat() + 0.05f * size + 0.2f * chance(next + seed), bed.z.toFloat() + dz)
             if (was == 0f) at = aim + Vector3(0f, 0.6f, 0f)
         }
         val way = aim - at
@@ -308,15 +309,6 @@ class Bee(model: Entity, private val size: Float, private val seed: Int) {
         right?.quaternion = aboutZ(beat)
     }
 }
-
-/** How high the plants of a bed stand when they are well, in metres: a bee belongs just above. */
-private fun Thing.top() =
-    when (crop?.model) {
-        "sunflower" -> 1.8f
-        "tomato" -> 1.25f
-        "mint" -> 0.75f
-        else -> 0.5f
-    }
 
 /** Comes out at dusk, and goes to and fro without haste. */
 class Hedgehog(model: Entity, private val size: Float) {

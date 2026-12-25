@@ -28,7 +28,7 @@ class InsideCostTest {
     @Test
     fun `the full-size garden stays under 220,000 triangles`() {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(level.place.latitude)
+            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val grass = lawnModels(level.garden, spot).sumOf { it.first.triangleIndices.size / 3 }
             val things =
                 level.garden.things.sumOf {

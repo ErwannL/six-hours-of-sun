@@ -9,8 +9,8 @@ import kotlin.test.assertTrue
 
 class AroundTest {
     private fun check(garden: Garden, level: Level, name: String): List<PropAt> {
-        val spot = garden.standingSpot(level.place.latitude)
         val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
+        val spot = garden.standingSpot(sun)
         val props = garden.propsAround(spot, sun)
         for (at in props) {
             assertTrue(max(abs(at.x) - at.halfX, abs(at.z) - at.halfZ) >= PLOT / 2, "$name: $at stands in the plot")
