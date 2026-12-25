@@ -113,6 +113,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         // The first frame that shows everything takes longer than the others.
         repeat(2) { withFrameNanos {} }
         Visit.steps.done("the first frames are drawn")
+        Visit.arrived = true
         // Beside the fade, not before it: the garden never waits for its bench.
         launch {
             try {

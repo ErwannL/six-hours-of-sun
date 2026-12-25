@@ -207,7 +207,7 @@ fun Spot.patchOf(bed: Thing): Patch {
 }
 
 /** The half width and half height of the sign of a bed, as the player sees it, in radians. */
-const val SIGN_HALF_WIDE = 0.165
+const val SIGN_HALF_WIDE = 0.18
 const val SIGN_HALF_HIGH = 0.055
 
 /** The page with the hour is within reach of a hand, below the eyes. */
@@ -258,17 +258,23 @@ fun Garden.signPlaces(spot: Spot, control: Pair<Double, Double>): Map<String, Ve
                     .sortedBy { (side, up) -> hypot(side - middle, up - above) }
         val best =
             tries.firstOrNull { look ->
-                val at = place(look)
-                val inGarden = Vec(spot.x, 0.0, spot.z) + spot.toGarden(at)
-                val ray = (inGarden - eye).unit()
-                // Nor inside a wall, or behind one.
-                taken.none { it.overlaps(patch(look)) } && things.none { it.kind != Kind.TREE && it.shades(eye, ray) && it.reach(eye, ray, it.halfX, it.halfZ, it.kind.height) < far + 0.1 }
+                // Nor inside a wall, or behind one, from its left end to its right end.
+                taken.none { it.overlaps(patch(look)) } &&
+                    listOf(-1.0, -0.5, 0.0, 0.5, 1.0).none { part ->
+                        val end = place(look.first + part * SIGN_HALF_WIDE to look.second)
+                        val way = Vec(spot.x, 0.0, spot.z) + spot.toGarden(end) - eye
+                        hides(eye, way.unit(), far + 0.15)
+                    }
             } ?: (middle to 0.9)
         taken += patch(best)
         bed.id to place(best)
     }
         .toMap()
 }
+
+/** Whether something solid stands in the way of a look from [eye] along [ray], less than [far] metres away. */
+private fun Garden.hides(eye: Vec, ray: Vec, far: Double) =
+    things.any { it.kind != Kind.TREE && it.shades(eye, ray) && it.reach(eye, ray, it.halfX, it.halfZ, it.kind.height) < far }
 
 /** Where to turn to see the sun, in words, for a player who looks ahead from here. Null when they see it already. */
 fun Spot.wayToSun(direction: Vec): String? {
@@ -280,7 +286,7 @@ fun Spot.wayToSun(direction: Vec): String? {
     return when {
         up > 65 -> "The sun is high above you"
         abs(side) > 150 -> "The sun is right behind you"
-        abs(side) > 105 -> "The sun is behind you, on the $hand"
+        abs(side) > 105 -> "Sun behind you, on the $hand"
         abs(side) > 35 -> "The sun is on your $hand"
         up > 32 -> "The sun is ahead, higher up"
         else -> null

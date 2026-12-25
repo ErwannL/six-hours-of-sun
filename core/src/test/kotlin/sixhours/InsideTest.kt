@@ -54,6 +54,18 @@ class InsideTest {
     private fun Level.sun() = Sun(place.latitude, seasons[0].dayOfYear)
 
     @Test
+    fun `there is a free place for every sign of the first look`() {
+        LEVELS.forEach { level ->
+            val spot = level.garden.standingSpot(level.sun(), 10.0)
+            val control = level.garden.controlLook(spot, level.sun().direction(10.0))
+            level.garden.signPlaces(spot, control).forEach { (bed, at) ->
+                val up = atan2(at.y - EYE_HEIGHT, hypot(at.x, at.z))
+                assertTrue(up < 0.85, "${level.title}: the sign of $bed hangs in the sky")
+            }
+        }
+    }
+
+    @Test
     fun `every garden opens with a view`() {
         LEVELS.forEach { level ->
             assertTrue(check(level.garden, level.sun(), level.title), "${level.title}: only from outside")
@@ -108,7 +120,7 @@ class InsideTest {
         assertEquals(null, spot.wayToSun(Vec(0.0, 0.2, -1.0).unit()))
         assertEquals("The sun is on your right", spot.wayToSun(Vec(1.0, 0.5, 0.0).unit()))
         assertEquals("The sun is on your left", spot.wayToSun(Vec(-1.0, 0.5, 0.1).unit()))
-        assertEquals("The sun is behind you, on the left", spot.wayToSun(Vec(-1.0, 0.5, 1.0).unit()))
+        assertEquals("Sun behind you, on the left", spot.wayToSun(Vec(-1.0, 0.5, 1.0).unit()))
         assertEquals("The sun is right behind you", spot.wayToSun(Vec(0.1, 0.5, 1.0).unit()))
         assertEquals(null, spot.wayToSun(Vec(0.0, -0.1, 1.0).unit()))
     }

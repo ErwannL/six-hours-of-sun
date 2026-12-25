@@ -1,6 +1,7 @@
 package sixhours
 
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 const val OWN_TITLE = "Your own garden"
@@ -107,6 +108,7 @@ val OWN_START =
 
 /**
  * This garden with one more thing, on the free spot nearest to the middle, or null if there is no room.
+ * With a path around it if there is one to be had, so that it is not taken for a part of its neighbour.
  * A bed needs a [crop]: tomatoes, if nobody says otherwise.
  */
 fun Garden.add(kind: Kind, crop: Crop? = null): Garden? {
@@ -119,10 +121,15 @@ fun Garden.add(kind: Kind, crop: Crop? = null): Garden? {
         steps
             .flatMap { x -> steps.map { z -> Thing(id, kind, x, z, turned, movable = true, crop = planted) } }
             .filter { new -> new.fits() && things.none { it.overlaps(new) } }
-            .minByOrNull { it.x * it.x + it.z * it.z }
+            .minByOrNull { new -> hypot(new.x, new.z) + if (hasPath(new)) 0.0 else PLOT }
             ?.let { Garden(things + it) }
     }
 }
+
+private const val PATH = 0.5
+
+private fun Garden.hasPath(new: Thing) =
+    listOf(-PATH, 0.0, PATH).all { x -> listOf(-PATH, 0.0, PATH).all { z -> new.copy(x = new.x + x, z = new.z + z).let { moved -> things.none { it.overlaps(moved) } } } }
 
 /** Where on the plot it stands, in words, to tell two of a kind apart. */
 val Thing.corner: String

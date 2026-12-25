@@ -38,13 +38,15 @@ import sixhours.skyColour
 /** Far enough to look endless, and beyond the hills of models/sky.py, which end 78 m from the plot. */
 private const val SKY = 100f
 private const val CLOUDS = 98f
-private const val SUN_AWAY = 94.0
+
+/** The square of light around the sun must not cut through the clouds: its corners are at 95 m. */
+private const val SUN_AWAY = 88.0
 
 /** Five times as wide as the real sun. At its true half degree it looks like a dot in a headset. */
-private const val SUN_SIZE = 2.1f
+private const val SUN_SIZE = 2f
 
 /** The light around it is some thirty degrees wide, and as good as gone long before its edge. */
-private const val GLOW_SIZE = 54f
+private const val GLOW_SIZE = 50f
 
 /** The picture of the sky is small: it holds only soft colours, and is painted again as the sun moves. */
 private const val ACROSS = 144
@@ -222,6 +224,8 @@ private fun unlit(mode: BlendingMode) =
     UnlitMaterial.create(mode).apply {
         // Painted colours, to be shown as they are.
         setApplyToneMapping(false)
+        // Light that is added must not hide the light behind it.
+        if (mode == BlendingMode.ADD) setDepthWrite(false)
     }
 
 /**

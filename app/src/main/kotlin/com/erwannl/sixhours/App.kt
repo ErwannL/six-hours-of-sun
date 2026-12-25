@@ -53,6 +53,9 @@ object Visit {
     /** Whether the player stands in the garden. The table closes when this turns true, the garden when false. */
     var inside by mutableStateOf(false)
 
+    /** Whether the garden can be seen. Until then the table stays, or the player has nothing but an empty room. */
+    var arrived by mutableStateOf(false)
+
     /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
     val models by lazy { Models() }
 
@@ -120,6 +123,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         }
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
+        Visit.arrived = false
         super.onCreate(savedInstanceState)
     }
 }
@@ -184,7 +188,7 @@ private fun Table() {
     }
     LaunchedEffect(Unit) {
         // The table goes only once the garden is there, and never leaves the player with neither.
-        snapshotFlow { Visit.inside }.first { it }
+        snapshotFlow { Visit.arrived }.first { it }
         navigator.closeWindowContainer()
     }
     LaunchedEffect(Unit) {
@@ -203,6 +207,7 @@ private fun Inside() {
     DisposableEffect(Unit) {
         Visit.inside = true
         onDispose {
+            Visit.arrived = false
             // Closed by the system, not by the button: the table is needed again.
             if (Visit.inside) {
                 Visit.inside = false
