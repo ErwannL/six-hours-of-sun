@@ -17,18 +17,6 @@ private val STRAW = floatArrayOf(1.16f, 1.04f, 0.78f)
 private fun parts(colour: Int) =
     floatArrayOf((colour shr 16 and 0xFF) / 1f, (colour shr 8 and 0xFF) / 1f, (colour and 0xFF) / 1f)
 
-private fun soil(hours: Double): FloatArray {
-    val at = (hours / FULL_SUN).coerceIn(0.0, 1.0) * (SOIL.size - 1)
-    val low = at.toInt().coerceAtMost(SOIL.size - 2)
-    val part = (at - low).toFloat()
-    return FloatArray(3) { SOIL[low][it] + (SOIL[low + 1][it] - SOIL[low][it]) * part }
-}
-
-private fun rgb(c: FloatArray) =
-    (0xFF shl 24) or (c[0].level() shl 16) or (c[1].level() shl 8) or c[2].level()
-
-private fun Float.level() = toInt().coerceIn(0, 255)
-
 /** The lawn from above, tinted by the light each spot gets in a day. */
 class Lawn(turf: Bitmap) {
     private val grass =
@@ -38,18 +26,24 @@ class Lawn(turf: Bitmap) {
 
     /** With [plainly], the light stands out more than the grass: that is what counts while placing a thing. */
     fun paint(map: SunMap, plainly: Boolean): Bitmap {
+        // Runs again for every step of a drag: nothing is allocated for a single pixel.
         val pixels =
             IntArray(PIXELS * PIXELS) { i ->
                 val hours = map.between((i % PIXELS + 0.5) / PIXELS, (i / PIXELS + 0.5) / PIXELS)
                 val part = (hours / FULL_SUN).coerceIn(0.0, 1.0).toFloat()
-                val blade = parts(grass[i])
-                val living = FloatArray(3) { blade[it] * (MOSS[it] + (STRAW[it] - MOSS[it]) * part) }
-                if (plainly) {
-                    val light = soil(hours)
-                    rgb(FloatArray(3) { living[it] * 0.25f + light[it] * 0.75f })
-                } else {
-                    rgb(living)
+                val at = part * (SOIL.size - 1)
+                val low = at.toInt().coerceAtMost(SOIL.size - 2)
+                var colour = 0xFF
+                for (c in 0..2) {
+                    val blade = (grass[i] shr (16 - 8 * c) and 0xFF).toFloat()
+                    var level = blade * (MOSS[c] + (STRAW[c] - MOSS[c]) * part)
+                    if (plainly) {
+                        val light = SOIL[low][c] + (SOIL[low + 1][c] - SOIL[low][c]) * (at - low)
+                        level = level * 0.25f + light * 0.75f
+                    }
+                    colour = (colour shl 8) or level.toInt().coerceIn(0, 255)
                 }
+                colour
             }
         return Bitmap.createBitmap(pixels, PIXELS, PIXELS, Bitmap.Config.ARGB_8888)
     }

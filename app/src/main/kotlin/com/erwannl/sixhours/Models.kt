@@ -45,13 +45,15 @@ class Models {
         originals.remove(name)?.destroy(true)
     }
 
-    /** A copy of [name], one garden metre still being one metre. */
-    suspend fun make(name: String): Entity {
+    /** A copy of [name], one garden metre still being one metre. Nothing at all if it cannot be loaded. */
+    suspend fun make(name: String): Entity = find(name) ?: Entity()
+
+    /** The same for somebody who wants to know whether it is there. */
+    suspend fun find(name: String): Entity? {
         fetch(listOf(name))
-        val original = originals[name] ?: return Entity()
-        return checkNotNull(original.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))) {
-            "cannot copy $name"
-        }
+        val copy = originals[name]?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
+        if (copy == null) Log.w("SixHours", "left out: $name")
+        return copy
     }
 
     fun close() {

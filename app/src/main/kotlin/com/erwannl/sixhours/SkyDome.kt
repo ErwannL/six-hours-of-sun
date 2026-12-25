@@ -72,7 +72,9 @@ class SkyDome {
         entity.addChild(cloudDome)
         sun.addChild(ModelEntity(MeshResource.createSphere(SUN_SIZE), disc))
         sun.addChild(ModelEntity(squareMesh(GLOW_SIZE), glow))
-        glow.setBaseColorTexture(TextureResource.create(glowPicture()))
+        glow.setBaseColorTexture(
+            TextureResource.create(glowPicture { far -> (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far) })
+        )
         entity.addChild(sun)
         entity.shadows(casts = false, receives = false)
         // The usual shadow stretches over everything in view, up to the hills, and turns to blocks at one's
@@ -212,7 +214,7 @@ fun domeMesh(radius: Float, name: String, lowest: Int = -12): MeshResource {
 }
 
 /** Stands upright and faces +z. */
-private fun squareMesh(size: Float): MeshResource {
+internal fun squareMesh(size: Float): MeshResource {
     val half = size / 2
     val corners = listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)
     return MeshResource.createWithMeshModel(
@@ -228,16 +230,14 @@ private fun squareMesh(size: Float): MeshResource {
     )
 }
 
-/** Light on black, to be added to the sky: bright around the sun and nothing at the edge. */
-private fun glowPicture(): Bitmap {
+/** A round of light on black, to be added to what is behind it. [light] goes from the middle, 0, to the edge, 1. */
+internal fun glowPicture(light: (Double) -> Double): Bitmap {
     val size = 128
     val pixels =
         IntArray(size * size) { i ->
             val x = (i % size + 0.5) / size * 2 - 1
             val y = (i / size + 0.5) / size * 2 - 1
-            val far = sqrt(x * x + y * y)
-            val light = (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far).coerceAtLeast(0.0)
-            val level = light.level()
+            val level = light(sqrt(x * x + y * y)).level()
             (0xFF shl 24) or (level shl 16) or (level shl 8) or level
         }
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)

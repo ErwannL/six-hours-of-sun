@@ -88,6 +88,9 @@ fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
                 if (garden == game.garden) scene.place(garden)
             }
     }
+    LaunchedEffect(Unit) { scene.loadAnimals() }
+    // Once for each garden: whoever sleeps is not woken because the table turns.
+    LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
     LaunchedEffect(Unit) {
         // A solved garden: the next one can be on its way while the player looks around.
         snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved } }
