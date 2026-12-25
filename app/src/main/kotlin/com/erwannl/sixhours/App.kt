@@ -1,7 +1,9 @@
 package com.erwannl.sixhours
 
 import android.app.Application
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.util.Log
@@ -245,11 +247,20 @@ fun sixHours(scope: SpatialAppScope) =
         }
     }
 
+/** The activity that shows this, or none. */
+private tailrec fun Context.activity(): Activity? =
+    when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.activity()
+        else -> null
+    }
+
 @Composable
 private fun Table() {
     val navigator = LocalSpatialNavigator.current
     val scope = rememberCoroutineScope()
     val app = LocalContext.current.applicationContext
+    val activity = LocalContext.current.activity()
     val me = remember { TableShown() }
     var opening by remember { mutableStateOf(false) }
     fun stepInside() {
@@ -308,7 +319,8 @@ private fun Table() {
         // The app was opened once more, and has another table now. One is enough.
         snapshotFlow { Visit.table }.first { it != null && it !== me }
         Log.i(TAG, "another table takes over")
-        navigator.closeWindowContainer()
+        // Both can be in one task, and the navigator closes whole tasks. So only this activity goes.
+        activity?.finish()
     }
     LaunchedEffect(Unit) {
         // The table goes only once the garden is there, and never leaves the player with neither.
