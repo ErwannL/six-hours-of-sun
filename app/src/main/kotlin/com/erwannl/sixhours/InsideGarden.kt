@@ -359,7 +359,7 @@ private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
     var last = withFrameNanos { it }
     while (part < 1) {
         val now = withFrameNanos { it }
-        part = (part + ((now - last) / 1e9).coerceAtMost(0.07) / seconds).coerceAtMost(1.0)
+        part = (part + ((now - last) / 1e9).coerceAtMost(0.1) / seconds).coerceAtMost(1.0)
         last = now
         show(part)
     }
