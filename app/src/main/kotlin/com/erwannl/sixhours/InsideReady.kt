@@ -16,10 +16,10 @@ import sixhours.standingSpot
 private const val TAG = "SixHours"
 
 /** What stands around the full-size garden and lives in it: all that may come a moment later. */
-private val GUESTS = listOf("robin", "bee", "cat", "hedgehog") + Prop.entries.map { it.model }
+val GUESTS = listOf("robin", "bee", "cat", "hedgehog") + Prop.entries.map { it.model }
 
-/** What the table does not need, in the order of how much it would be missed. */
-val EXTRAS = listOf("meadow") + GUESTS
+/** The country around the plot, which the table does not need. Without it there is no stepping in. */
+const val MEADOW = "meadow"
 
 /**
  * The full-size garden, complete before its stage opens, while the player still has the table before them.
@@ -44,6 +44,13 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
 /** Whether this is still the garden of [game]. */
 fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level.place && ready === game.sun
 
+/** The lawn blade by blade, in place of the quick picture that is there before. Too late if the garden has changed. */
+suspend fun InsideScene.refine(context: Context, game: Game) {
+    val painted = garden
+    val picture = Visit.lawn.paint(context, painted, game.sun)
+    showGround(picture) { garden == painted && !game.placing }
+}
+
 /** Fills the scene. Better a garden with something missing than a player left at the door. */
 suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     val steps = Steps("garden ${game.levelIndex + 1}")
@@ -52,13 +59,13 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     try {
         coroutineScope {
             // All that needs no render thread, side by side.
-            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + "meadow") }
+            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + MEADOW) }
             val lawn = async(Dispatchers.Default) { lawnModels(garden, spot) }
             val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
             val soil =
                 async {
                     painter = Visit.lawn.keeper(context)
-                    Visit.lawn.paint(context, garden, sun).also { steps.done("the lawn is painted") }
+                    withContext(Dispatchers.Default) { painter!!.quickly(Visit.light.of(garden, sun)) }
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }

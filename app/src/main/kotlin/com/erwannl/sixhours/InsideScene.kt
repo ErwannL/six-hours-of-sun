@@ -591,11 +591,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private var ground: TextureResource? = null
 
-    /** The picture has four million dots. To copy them holds up whoever asks, so it is not the main thread that does. */
-    suspend fun showGround(bitmap: Bitmap) {
+    /**
+     * The fine picture has four million dots. To copy them takes seconds, so it is not the main thread that does it,
+     * and by then it may not be [wanted] any more.
+     */
+    suspend fun showGround(bitmap: Bitmap, wanted: () -> Boolean = { true }) {
         // Not to be cancelled, or nobody would close what was made.
         val next = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(bitmap) }
-        if (closed) return next.close()
+        if (closed || !wanted()) return next.close()
         turf.setBaseColorTexture(next)
         ground?.close()
         ground = next

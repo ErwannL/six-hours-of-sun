@@ -47,6 +47,7 @@ import com.pico.spatial.ui.platform.metersToDp
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -204,6 +205,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) { thieves.follow() }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
+        var refining: Job? = null
         snapshotFlow { game.garden to game.placing }
             .drop(1)
             .conflate()
@@ -211,7 +213,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 val lawn = scene.painter ?: return@collect
                 val sun = game.sun
                 // While a thing is in hand, the lawn shows where the light is.
-                scene.showGround(withContext(Dispatchers.Default) { lawn.paint(garden, Visit.light.of(garden, sun), plainly = placing) })
+                scene.showGround(
+                    withContext(Dispatchers.Default) {
+                        val map = Visit.light.of(garden, sun)
+                        if (placing) lawn.paint(garden, map, plainly = true) else lawn.quickly(map)
+                    }
+                )
+                refining?.cancel()
+                refining = if (placing) null else launch { scene.refine(context, game) }
             }
     }
     LaunchedEffect(Unit) {

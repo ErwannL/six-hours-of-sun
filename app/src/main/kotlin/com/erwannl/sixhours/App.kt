@@ -31,6 +31,7 @@ import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -129,8 +130,17 @@ object Visit {
 
     private suspend fun make(context: Context) {
         drop()
-        ready = prepareInside(context, game, models) { !tour.calledOff }
+        val scene = prepareInside(context, game, models) { !tour.calledOff }
+        ready = scene
+        // It can be entered from now on, and the blades of its lawn may come while the player is on the way.
+        if (scene != null) finish.launch { scene.refine(context, game) }
     }
+
+    private val finish = MainScope()
+
+    /** Whether the full-size garden is being made. What can wait, waits for it. */
+    val busy
+        get() = oneAtATime.isLocked
 
     /** The garden that is ready, for whoever closes it again. None if it is no longer the one of the game. */
     fun take(): InsideScene? {
@@ -175,6 +185,12 @@ class LaunchActivity : SpatialLaunchActivity() {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
         // and to watch the tour: --ez tour true
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
+        // The garden asks for its table through this activity too: then the visit and a tour go on.
+        if (!Visit.shrinking) startAfresh()
+        super.onCreate(savedInstanceState)
+    }
+
+    private fun startAfresh() {
         // A tour that was left half way is over.
         Visit.tour.tidyUp()
         val level = intent.getIntExtra("level", 0)
@@ -185,8 +201,6 @@ class LaunchActivity : SpatialLaunchActivity() {
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
         Visit.arrived = false
-        Visit.shrinking = false
-        super.onCreate(savedInstanceState)
     }
 }
 
@@ -194,7 +208,10 @@ private const val TABLE = "garden"
 private const val GARDEN = "inside"
 
 /** How long the table has the headset for itself, in milliseconds. */
-private const val IDLE = 5000L
+private const val IDLE = 3000L
+
+/** How long after that its animals and tools wait, so that the garden itself is made first, in milliseconds. */
+private const val GUESTS_LATER = 2500L
 
 /** After so long without a change, the full-size garden is made ready, in milliseconds. */
 private const val RESTS = 1500L
@@ -271,10 +288,15 @@ private fun Table() {
     LaunchedEffect(Unit) {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
         delay(IDLE)
-        Visit.models.fetchQuietly(EXTRAS) { Visit.game.placing || opening }
-        SkyDome.fetchPictures(app)
-        Log.i(TAG, "everything for the full-size garden is loaded")
         val game = Visit.game
+        Visit.models.fetchQuietly(listOf(MEADOW)) { game.placing || opening }
+        SkyDome.fetchPictures(app)
+        launch {
+            // Who comes late finds the garden anyway: see [InsideScene.decorate].
+            delay(GUESTS_LATER)
+            Visit.models.fetchQuietly(GUESTS) { game.placing || opening || Visit.busy }
+            Log.i(TAG, "everything for the full-size garden is loaded")
+        }
         snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing) }
             .collectLatest {
                 // Only a garden that the player leaves as it is for a while is worth the work.

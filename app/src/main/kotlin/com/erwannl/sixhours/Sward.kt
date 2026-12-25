@@ -100,6 +100,9 @@ class Greenkeeper(context: Context) {
     suspend fun paint(garden: Garden, map: SunMap, plainly: Boolean) =
         if (plainly) coarse.paint(map, plainly = true) else finely(garden, map)
 
+    /** Every blade and lane is missing, but from high above nobody sees that. */
+    fun quickly(map: SunMap) = coarse.paint(map, plainly = false)
+
     private suspend fun finely(garden: Garden, map: SunMap): Bitmap {
         val picture = Bitmap.createBitmap(DOTS, DOTS, Bitmap.Config.ARGB_8888)
         coroutineScope {
@@ -124,7 +127,7 @@ class LightKept {
             ?: SunMap(garden, sun).also { last = Triple(garden, sun, it) }
 }
 
-/** The lawn of the full-size garden, painted while the player is still busy at the table. Then the way in is short. */
+/** The fine lawn of the full-size garden. It takes seconds, so the last one is kept. */
 class LawnAhead {
     private class Painted(val garden: Garden, val sun: Sun, val picture: Bitmap)
 
