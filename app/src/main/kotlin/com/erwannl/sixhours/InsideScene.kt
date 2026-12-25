@@ -32,6 +32,7 @@ import sixhours.Spot
 import sixhours.Stand
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.distance
 import sixhours.facing
 
 /** The walls that catch a pinch are this far from the player, on every side. They cannot be seen. */
@@ -77,7 +78,7 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
     private var lamps = -1f
     private var veiled = 1f
 
-    /** Told when the robin takes off from the bed before the player, and where. */
+    /** Told when the robin takes off from the grass before the player, and where. */
     var onTakeOff: (Vector3) -> Unit = {}
     private var crown: Entity? = null
     private var time = 0f
@@ -162,15 +163,22 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
             ?: Vec(spot.lookX * (PLOT / 2), 0.05, spot.lookZ * (PLOT / 2)).metres()
     }
 
-    /** It sits on the bed when the player opens their eyes, and flies off. Later it comes back for worms. */
+    /** Where the robin waits: on the grass before the player, a little to the left, where no leaves hide it. */
+    private val greeting: Vector3? by lazy {
+        listOf(-32.0, -44.0, -20.0, 30.0, 44.0)
+            .map { Stand(0.0, -it).toRoom(Vec(spot.lookX, 0.0, spot.lookZ)) * 1.25 + Vec(spot.x, 0.02, spot.z) }
+            .firstOrNull { at -> garden.things.all { it.distance(at.x, at.z) > 0.2 } }
+            ?.metres()
+    }
+
+    /** It sits in the grass when the player opens their eyes, and flies off. Later it comes back for worms. */
     private fun leadRobin(seconds: Float) {
         val robin = animals.robin ?: return
-        val first = garden.beds.firstOrNull()
+        val at = greeting
         when (robinIs) {
             Now.NOT_HERE -> {
                 robin.home = perch()
-                if (veiled > 0.6f && first != null) {
-                    val at = first.corner(Vec(spot.x, 0.0, spot.z))
+                if (veiled > 0.6f && at != null) {
                     robin.sitAt(at, facing(spot.x - at.x, spot.z - at.z).toFloat())
                     robinIs = Now.WAITING
                 } else {
@@ -182,7 +190,7 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
             Now.WAITING -> {
                 if (veiled == 0f) wait += seconds
                 if (wait > 1.3f) {
-                    first?.let { onTakeOff(it.corner(Vec(spot.x, 0.0, spot.z))) }
+                    at?.let(onTakeOff)
                     robin.goHome()
                     robinIs = Now.AT_HOME
                     wait = 0f

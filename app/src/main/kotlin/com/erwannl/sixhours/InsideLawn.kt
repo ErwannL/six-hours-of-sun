@@ -28,9 +28,9 @@ private const val MOST_POINTS = 30_000
  * whole: bent, and there from behind too. Further away the player only ever sees the side that faces them.
  */
 private enum class Grass(val until: Double, val blades: Int, val half: Double, val whole: Boolean) {
-    AT_ONES_FEET(1.25, 64, 0.0036, true),
+    AT_ONES_FEET(1.25, 52, 0.004, true),
     NEAR(3.3, 36, 0.0052, false),
-    FAR(Double.MAX_VALUE, 12, 0.0088, false),
+    FAR(Double.MAX_VALUE, 10, 0.0096, false),
 }
 
 /**

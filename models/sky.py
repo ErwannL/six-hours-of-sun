@@ -291,15 +291,15 @@ def hedge_clump(p, lumps, c, r, middle, size):
         for s in range(sides):
             b = start + i * (sides + 1) + s
             p.f.append((b, b + sides + 1, b + sides + 2, b + 1))
-    for _ in range(11):
+    for _ in range(17):
         d = plants.rand_dir()
         if d.z < -0.6:
             continue
         at = c + d * bump(d) * 0.96
         flat = d.cross(plants.rand_dir()).normalized()
-        side = d.cross(flat) * r * 0.2
+        side = d.cross(flat) * r * 0.27
         s = len(p.v)
-        p.v += [at - flat * r * 0.2 - side, at - flat * r * 0.2 + side, at + flat * r * 0.3 + d * r * 0.2]
+        p.v += [at - flat * r * 0.26 - side, at - flat * r * 0.26 + side, at + flat * r * 0.38 + d * r * 0.2]
         p.n += [((at - middle).normalized() + d).normalized()] * 3
         light = tone(at, d) + 0.05
         p.uv += [p.cell("tree", light, 0.25, 0.2), p.cell("tree", light, 0.75, 0.2), p.cell("tree", light, 0.5, 0.9)]

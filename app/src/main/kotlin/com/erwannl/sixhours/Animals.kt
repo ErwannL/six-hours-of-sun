@@ -22,7 +22,7 @@ class Sizes(val robin: Float, val bee: Float, val cat: Float, val hedgehog: Floa
 val ON_TABLE = Sizes(robin = 2.5f, bee = 3f, cat = 1.7f, hedgehog = 1.9f)
 val TRUE_SIZE = Sizes(robin = 1f, bee = 1f, cat = 1f, hedgehog = 1f)
 
-private const val BEES = 4
+private const val BEES = 3
 
 /**
  * Those who live in the garden: a robin, bees, a cat and a hedgehog, the same on the table and at full size.
