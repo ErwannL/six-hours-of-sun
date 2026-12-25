@@ -70,6 +70,10 @@ class Game {
     val canUndo
         get() = history.canUndo
 
+    /** What [undo] would give, if there is something to take back. */
+    val previous
+        get() = history.previous
+
     /** The changes made since the garden was opened or put back, less those taken back. */
     val moves
         get() = history.moves
@@ -194,6 +198,7 @@ class Game {
         val season: Season,
         val history: History,
         val hint: Hint?,
+        val reading: Boolean,
         val hour: Double,
         val tableTurn: Float,
         val saved: String,
@@ -215,7 +220,7 @@ class Game {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, hint, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, hint, reading, hour, tableTurn, saved(), progress())
     }
 
     fun endTour() {
@@ -229,6 +234,7 @@ class Game {
         season = before.season
         history = before.history
         hint = before.hint
+        reading = before.reading
         hour = before.hour
         tableTurn = before.tableTurn
     }

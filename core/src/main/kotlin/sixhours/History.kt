@@ -23,6 +23,10 @@ private constructor(
     val canUndo
         get() = past.isNotEmpty()
 
+    /** The garden that [undo] brings back. */
+    val previous
+        get() = past.lastOrNull()?.garden
+
     fun grab() = copy(grabbed = garden)
 
     fun release() = copy(grabbed = null).remember(grabbed ?: garden)

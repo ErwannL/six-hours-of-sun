@@ -2,7 +2,6 @@ package com.erwannl.sixhours
 
 import android.graphics.Bitmap
 import com.pico.spatial.core.container.SpatialViewContent
-import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
@@ -11,7 +10,6 @@ import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.OpacityControllerComponent
 import com.pico.spatial.core.ecs.TransformComponent
-import com.pico.spatial.core.ecs.anchor.AnchorTarget
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -19,7 +17,6 @@ import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.Resource
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.TextureResource
-import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector2
@@ -140,10 +137,6 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     var atRest = true
         private set
 
-    /** Black before the player's eyes, for the way in and the way out. It follows the head, once there is a stage. */
-    private var veil: Entity? = null
-    private val dark = UnlitMaterial.create(BlendingMode.TRANSPARENT)
-
     private val turf = matt(BlendingMode.OPAQUE)
     private val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     private val body = matt(BlendingMode.OPAQUE, 0x1D1A17)
@@ -160,8 +153,6 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private var robinIs = Now.NOT_HERE
     private var wait = 0f
     private var lamps = -1f
-    var veiled = 1f
-        private set
 
     /** Told when the robin takes off from the grass before the player, and where. */
     var onTakeOff: (Vector3) -> Unit = {}
@@ -199,10 +190,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         land.addChild(flight)
         outside.addChild(animals.entity)
         root.addChild(pinchRoom())
-        dark.setBaseColor(Color4(0f, 0f, 0f, 1f))
-        dark.toGlobal()
         // The table must not drop this house while it is wanted here.
-        models.inUse = place.house
+        models.keep(place.house)
         stand(Pose(spot.around(Vec(0.0, 0.0, 0.0)), 1.0, spot.turn, 0.0))
         block.enabled = false
     }
@@ -265,16 +254,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
     }
 
-    /** What only makes sense on a stage: the light all around, and the veil before the eyes. */
+    /** What only makes sense on a stage: the light all around. */
     fun enter(content: SpatialViewContent) {
         content.addEntity(root)
         sky.fillShadows()
-        veil =
-            AnchorEntity(AnchorTarget.createCameraTarget()).also {
-                it.addChild(ModelEntity(domeMesh(0.3f, "veil", lowest = -90), dark))
-                content.addEntity(it)
-            }
-        showVeil(veiled)
     }
 
     fun carryHour(panel: Entity) {
@@ -292,13 +275,6 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         hourSign.position = (Vec(sin(side) * cos(up), sin(up), -cos(side) * cos(up)) * HOUR_AWAY + Vec(0.0, EYE_HEIGHT, 0.0)).metres()
         // Its face to the player.
         hourSign.quaternion = aboutY(-Math.toDegrees(side).toFloat()) * aboutX(Math.toDegrees(up).toFloat())
-    }
-
-    /** [part] goes from 0, nothing before the eyes, to 1, black. */
-    fun showVeil(part: Float) {
-        veiled = part
-        dark.setOpacity(part)
-        veil?.enabled = part > 0f
     }
 
     /**
@@ -360,6 +336,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             outside.addChild(model.shadows())
             this.props += at to model
         }
+        // Things may have been moved while these were loading.
+        clearProps()
     }
 
     private val props = mutableListOf<Pair<PropAt, Entity>>()
@@ -409,7 +387,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         when (robinIs) {
             Now.NOT_HERE -> {
                 robin.home = perch()
-                if ((veiled > 0.6f || !atRest) && at != null) {
+                if (!atRest && at != null) {
                     robin.sitAt(at, facing(spot.x - at.x, spot.z - at.z).toFloat())
                     robinIs = Now.WAITING
                 } else {
@@ -419,7 +397,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
                 }
             }
             Now.WAITING -> {
-                if (veiled == 0f && atRest) wait += seconds
+                if (atRest) wait += seconds
                 if (wait > 1.3f) {
                     at?.let(onTakeOff)
                     robin.goHome()
@@ -641,12 +619,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun <T : Resource> T.mine() = also { made += it }
 
+    private var closed = false
+
     /** Leaves nothing of this visit behind: the next one makes its own. */
     fun close() {
-        listOfNotNull(root, veil).forEach { if (it.valid) it.destroy(true) }
+        if (closed) return
+        closed = true
+        if (root.valid) root.destroy(true)
         sky.close()
-        (made + turf + earth + window + body + dark + wings + petalColours + brass + red + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
-        if (models.inUse == place.house) models.inUse = null
+        (made + turf + earth + window + body + wings + petalColours + brass + red + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
+        models.release(place.house)
     }
 }
 

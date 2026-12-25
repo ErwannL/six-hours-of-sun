@@ -41,8 +41,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -57,19 +59,11 @@ import sixhours.turning
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = null) {
+fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scene = remember { Scene(Visit.models) }
     val thieves = remember { SunThieves(game, scene) }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
-    DisposableEffect(Unit) {
-        onDispose {
-            // Whatever is still in hand is put down, or the next table opens with it in the air.
-            game.release()
-            scene.close()
-            thieves.close()
-        }
-    }
     val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
@@ -82,9 +76,21 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
             }
         }
     }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Whatever is still in hand here is put down, or the next table opens with it in the air. Only here: this
+            // table may go late, when the player has something in hand in the full-size garden.
+            hand.release()
+            scene.close()
+            thieves.close()
+        }
+    }
+    // The full-size garden shows what was here when its stage opened. From then on nothing may change on this side.
+    LaunchedEffect(Unit) { snapshotFlow { Visit.inside }.collect { if (it) hand.release() } }
     val tour = Visit.tour
     val touch = remember { TourTouch(tour) }
     var standing by remember { mutableIntStateOf(-1) }
+    var painted by remember { mutableStateOf(false) }
     TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside) { moment.skip(takesSun = true) }
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp }
 
@@ -99,9 +105,14 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                 built = wanted
                 // The garden can have changed while its models were loading. Then it comes by again.
                 if (garden == game.garden) scene.place(garden)
-                Visit.tableStands = true
                 standing = wanted.first
             }
+    }
+    LaunchedEffect(Unit) {
+        // Once the light lies on the lawn too, and two frames have shown it. A hidden volume may have no frames.
+        snapshotFlow { standing >= 0 && painted }.first { it }
+        withTimeoutOrNull(1000) { repeat(2) { withFrameNanos {} } }
+        onStands()
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }
     // Once for each garden: whoever sleeps is not woken because the table turns.
@@ -162,6 +173,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                         lawn.paint(map, plainly = placing)
                     }
                 scene.showGround(picture)
+                painted = true
             }
     }
     LaunchedEffect(Unit) {
@@ -186,7 +198,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { at, value ->
                             Log.i(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
-                            if (!touch.drags()) hand.grab(value.targetEntity, at)
+                            if (!touch.drags() && !Visit.inside) hand.grab(value.targetEntity, at)
                         },
                         onDragEnd = {
                             touch.dragEnds()
@@ -208,7 +220,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value ->
                             Log.i(TAG, "tap ${value.targetEntity?.id}")
-                            if (!touch.taps()) value.targetEntity?.let { hand.tap(it, value.position) }
+                            if (!touch.taps() && !Visit.inside) value.targetEntity?.let { hand.tap(it, value.position) }
                         },
                     )
                 },
@@ -230,7 +242,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
         },
         attachments = {
             AttachmentPanel(PANEL) {
-                Box(Modifier.onAnyTouch { if (tour.on) tour.stop() else moment.skip() }) {
+                Box(Modifier.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
                     if (game.touring) TourPage(tour, game, opening)
                     else Panel(game, opening, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
                 }
@@ -260,12 +272,15 @@ private fun hinted(game: Game): Thing? {
     return game.garden.things.firstOrNull { it.id == hint.thingId }?.copy(x = hint.x, z = hint.z, turned = hint.turned)
 }
 
-/** Tells of every press, and leaves it to whatever was pressed. */
-internal fun Modifier.onAnyTouch(action: () -> Unit) =
+/** Tells of every press, and leaves it to whatever was pressed, unless that is [blocked]. */
+internal fun Modifier.onAnyTouch(blocked: () -> Boolean = { false }, action: () -> Unit) =
     pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
-                if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) action()
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type != PointerEventType.Press) continue
+                action()
+                if (blocked()) event.changes.forEach { it.consume() }
             }
         }
     }

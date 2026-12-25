@@ -80,4 +80,18 @@ class PlayInsideTest {
         val near = Garden(listOf(Thing("bed", Kind.BED, 0.0, 4.5, crop = Crop.TOMATO)))
         assertEquals(listOf(pergola), near.spoiledBy(listOf(pergola), Sun(43.1, 355)))
     }
+
+    @Test
+    fun `undo never brings a wall down on the player, nor builds anything`() {
+        // The shed stood where the player is now, and was moved away on the table.
+        val crowded = garden.move("shed", spot.x, spot.z)
+        assertFalse(garden.canGoBackTo(crowded, spot))
+        assertTrue(garden.canGoBackTo(garden.move("shed", 3.0, 0.0), spot))
+        assertFalse(garden.canGoBackTo(garden.remove("bed"), spot))
+        assertFalse(garden.remove("bed").canGoBackTo(garden, spot))
+        val history = History(crowded).change(garden).change(garden.move("bed", -3.0, -1.0))
+        assertEquals(garden, history.previous)
+        assertEquals(crowded, history.undo().previous)
+        assertEquals(null, history.undo().undo().previous)
+    }
 }

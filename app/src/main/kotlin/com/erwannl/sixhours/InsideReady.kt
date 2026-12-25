@@ -24,10 +24,10 @@ val EXTRAS = listOf("meadow") + GUESTS
 
 /**
  * The full-size garden, complete before its stage opens, while the player still has the table before them.
- * Starts again if the garden changes in the meantime.
+ * Starts again if the garden changes in the meantime, and gives up once it is no longer [wanted].
  */
-suspend fun prepareInside(context: Context, game: Game, models: Models): InsideScene {
-    while (true) {
+suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
+    while (wanted()) {
         val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
@@ -39,6 +39,7 @@ suspend fun prepareInside(context: Context, game: Game, models: Models): InsideS
         if (scene.shows(game)) return scene
         scene.close()
     }
+    return null
 }
 
 /** Whether this is still the garden of [game]. */

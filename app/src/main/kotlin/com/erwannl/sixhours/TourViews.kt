@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -165,9 +166,9 @@ fun TourOnTable(
     }
 }
 
-/** Plays the tour in the full-size garden, if it is the tour that led here. */
+/** Plays the tour in the full-size garden, if it is the tour that led here, once that stands [still]. */
 @Composable
-fun TourInside(tour: TourGuide, playing: Boolean, onPlay: () -> Unit, onLeave: () -> Unit) {
+fun TourInside(tour: TourGuide, playing: Boolean, still: () -> Boolean, onPlay: () -> Unit, onLeave: () -> Unit) {
     val playingNow by rememberUpdatedState(playing)
     val play by rememberUpdatedState(onPlay)
     val leave by rememberUpdatedState(onLeave)
@@ -175,6 +176,8 @@ fun TourInside(tour: TourGuide, playing: Boolean, onPlay: () -> Unit, onLeave: (
         if (!tour.entering) return@LaunchedEffect
         // Until then the table is still there, and this place cannot be left yet.
         snapshotFlow { Visit.arrived }.first { it }
+        // Its words hang in the garden, and are not there while it grows.
+        while (!still()) withFrameNanos {}
         snapshotFlow { tour.on }
             .collectLatest { on ->
                 if (!on) return@collectLatest leave()
