@@ -37,7 +37,9 @@ import sixhours.LEVELS
 class SixHoursApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        Visit.game.resume(savedGarden(this))
+        val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
+        Visit.game.resume(saved.getString(LAST_GARDEN, null))
+        Visit.game.resumeProgress(saved.getString(PROGRESS, null))
         launch(::sixHours)
     }
 }
@@ -56,13 +58,17 @@ object Visit {
 
 private const val GAME = "game"
 private const val LAST_GARDEN = "last garden"
+private const val PROGRESS = "progress"
 private const val TAG = "SixHours"
 
-private fun savedGarden(context: Context) =
-    context.getSharedPreferences(GAME, Context.MODE_PRIVATE).getString(LAST_GARDEN, null)
-
-fun saveGarden(context: Context, garden: String) =
-    context.getSharedPreferences(GAME, Context.MODE_PRIVATE).edit().putString(LAST_GARDEN, garden).apply()
+/** Writes down where the player is and what they have done so far. */
+fun saveGame(context: Context, game: Game) =
+    context
+        .getSharedPreferences(GAME, Context.MODE_PRIVATE)
+        .edit()
+        .putString(LAST_GARDEN, game.saved())
+        .putString(PROGRESS, game.progress())
+        .apply()
 
 class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

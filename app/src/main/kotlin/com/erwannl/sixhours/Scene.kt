@@ -9,6 +9,7 @@ import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.light.ShadowProjectionType
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MeshModel
@@ -104,9 +105,12 @@ class Scene {
     private val ground = ModelEntity(plotMesh(), turf)
 
     private val sunBall = ball(0.024f, paint.sun)
-    private val halo = List(4) { ball(0.03f + 0.008f * it, paint.halo[it]) }
+    private val halo = List(4) { ball(0.027f + 0.0033f * it, paint.halo[it]) }
     private val sunLight = Entity()
-    private val sunLamp = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true)
+    private val sunLamp = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true).apply {
+        // The whole shadow map on the garden: by default it is spread over metres of empty room.
+        shadowProjectionType = ShadowProjectionType.Fixed(0.05f, 1.4f, 1.05f, 1.05f)
+    }
     private var path: Entity? = null
     private val hours = List(HOURS) { ball(if (it == 12) 0.0055f else 0.0032f, paint.brass) }
     private var label: Entity? = null
@@ -180,9 +184,10 @@ class Scene {
 
     /** The parts that every garden shares. */
     suspend fun load() {
+        models.fetch(listOf("plot", "lawn"))
         table.addChild(model("plot").shadows())
         val lawn = model("lawn").shadows(casts = false)
-        (lawn.findEntity("lawn") ?: lawn).paint(turf)
+        lawn.part("lawn")?.paint(turf)
         table.addChild(lawn)
     }
 
@@ -259,6 +264,7 @@ class Scene {
 
     /** Puts the models of a new garden on the table. */
     suspend fun build(all: List<Thing>, place: Place) {
+        models.fetch(all.flatMap { modelsOf(it, place) })
         val next = mutableMapOf<String, Standing>()
         val used = mutableSetOf<String>()
         for (thing in all) {
@@ -276,7 +282,27 @@ class Scene {
             plants?.feel(thing.id in happy)
             table.addChild(entity)
         }
+        // One house is as heavy as all the rest: only this one and the next stay.
+        models.names.filter { it.startsWith("house_") && it != place.house && it != nextHouse }.forEach { house ->
+            built.keys.filter { it.startsWith(house) }.forEach { built.remove(it)?.entity?.destroy(true) }
+            models.forget(house)
+        }
     }
+
+    private var nextHouse: String? = null
+
+    /** Fetches the models of the garden that comes next, while the player is busy with this one. */
+    suspend fun prepare(all: List<Thing>, place: Place) {
+        nextHouse = place.house
+        models.fetch(all.flatMap { modelsOf(it, place) })
+    }
+
+    private fun modelsOf(thing: Thing, place: Place) =
+        when (thing.kind) {
+            Kind.HOUSE -> listOf(place.house)
+            Kind.BED -> thing.crop!!.model.let { listOf("bed", it, "${it}_sad") }
+            else -> listOf(thing.kind.name.lowercase())
+        }
 
     fun place(garden: Garden) {
         this.garden = garden
@@ -374,7 +400,7 @@ class Scene {
                 it.shadows(casts = false, receives = false)
             }
         hours.forEachIndexed { hour, bead ->
-            val up = hour > sun.sunrise && hour < sun.sunset
+            val up = sun.isUp(hour.toDouble())
             bead.enabled = up
             if (up) bead.position = sun.direction(hour.toDouble()).onArc()
         }
@@ -383,6 +409,8 @@ class Scene {
     fun moveSun(direction: Vec) {
         sunBall.position = direction.onArc()
         sunLight.quaternion = lightTowards(direction)
+        // The shadow map is drawn from where the light stands, so it has to stand outside the garden.
+        sunLight.position = Vector3(direction.x.toFloat(), direction.y.toFloat(), direction.z.toFloat()) * SHADOW_FROM
         sunNow = direction
         shine()
         placeLabel()
@@ -440,11 +468,9 @@ class Scene {
 
     /** Frees every model: the full-size garden is about to load its own. */
     fun close() {
-        (listOf(root) + built.values).forEach { if (it.valid) it.destroy(true) }
+        (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
         models.close()
     }
-
-    private var crown: Entity? = null
 
     private suspend fun model(name: String) =
         models.make(name).also { it.scale = Vector3(SCALE, SCALE, SCALE) }
@@ -462,7 +488,7 @@ class Scene {
         var crown: Entity? = null
         when (thing.kind) {
             Kind.HOUSE ->
-                holder.addChild(model(place.house).also { it.findEntity("glass")?.paint(paint.window) })
+                holder.addChild(model(place.house).also { it.part("glass")?.paint(paint.window) })
             Kind.BED -> {
                 holder.addChild(model("bed"))
                 val name = thing.crop!!.model
@@ -498,10 +524,13 @@ class Scene {
 
 private const val SUNLIGHT = 2200f
 
+/** How far from the middle of the garden its light stands, in metres. */
+private const val SHADOW_FROM = 0.7f
+
 private class Paint {
     val sun = glow(0xFFE9B0)
     val halo = List(4) { glow(0xFFC45A, BlendingMode.ADD).apply { setOpacity(0.22f - 0.05f * it) } }
-    val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.32f, metal = 1f)
+    val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.42f, metal = 0.6f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
 
     /** Brass that can still be made out in the shade of a house. */

@@ -74,7 +74,7 @@ private val Moss = Color(0xF016302F)
 private val Cream = Color(0xFFF6EFE0)
 private val Mist = Color(0xFFD3DCD2)
 private val Gold = Color(0xFFF0B541)
-private val Leaf = Color(0xFF9CCB5A)
+private val Fresh = Color(0xFF9CCB5A)
 
 /** The garden from inside, exactly as it was left on the table. Only the sun can be moved here. */
 @Composable
@@ -270,17 +270,12 @@ private fun BedSign(game: Game, bed: Thing) {
         Text("${crop.label}: ${crop.wish}", color = Cream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         Text(
             String.format(Locale.ROOT, "%.1f h of sun today", day.hours),
-            color = if (happy) Leaf else Gold,
+            color = if (happy) Fresh else Gold,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(if (lit) "In the sun now" else "In the shade now", color = if (lit) Gold else Mist, fontSize = 20.sp)
     }
-}
-
-private fun clock(hour: Double): String {
-    val minutes = (hour * 60).toInt()
-    return String.format(Locale.ROOT, "%d:%02d", minutes / 60, minutes % 60)
 }
 
 /**

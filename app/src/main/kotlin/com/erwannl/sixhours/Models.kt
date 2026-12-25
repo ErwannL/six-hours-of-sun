@@ -1,9 +1,14 @@
 package com.erwannl.sixhours
 
+import android.util.Log
 import com.pico.spatial.core.ecs.DynamicShadowComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.resource.Material
+import com.pico.spatial.core.ecs.resource.ResourceLoadingException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import sixhours.Crop
 import sixhours.Place
 
@@ -11,10 +16,39 @@ import sixhours.Place
 class Models {
     private val originals = mutableMapOf<String, Entity>()
 
+    val names
+        get() = originals.keys.toList()
+
+    /** Loads side by side what is not here yet. A model that cannot be loaded is left out: the rules go on. */
+    suspend fun fetch(wanted: Collection<String>) = coroutineScope {
+        (wanted.toSet() - originals.keys)
+            .map { name ->
+                async {
+                    val loaded = load(name) ?: return@async
+                    // Two may have asked for the same one at the same time.
+                    if (name in originals) loaded.destroy(true) else originals[name] = loaded
+                }
+            }
+            .awaitAll()
+    }
+
+    private suspend fun load(name: String) =
+        try {
+            Entity.loadSuspend("asset://models/$name.glb")
+        } catch (e: ResourceLoadingException) {
+            Log.e("SixHours", "no model $name", e)
+            null
+        }
+
+    /** Gives the memory of [name] back. Its copies must be gone, because they share its pictures. */
+    fun forget(name: String) {
+        originals.remove(name)?.destroy(true)
+    }
+
     /** A copy of [name], one garden metre still being one metre. */
     suspend fun make(name: String): Entity {
-        val original =
-            originals.getOrPut(name) { Entity.loadSuspend("asset://models/$name.glb") }
+        fetch(listOf(name))
+        val original = originals[name] ?: return Entity()
         return checkNotNull(original.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))) {
             "cannot copy $name"
         }
@@ -41,6 +75,10 @@ fun Entity.shadows(casts: Boolean = true, receives: Boolean = true) = apply {
         .filter { it.components[ModelComponent::class.java] != null }
         .forEach { it.components.set(DynamicShadowComponent(casts, receives, false)) }
 }
+
+/** The part of a model called [name] that has a mesh: the file itself may carry the same name. */
+fun Entity.part(name: String) =
+    family().firstOrNull { it.getName() == name && it.components[ModelComponent::class.java] != null }
 
 fun Entity.paint(material: Material) =
     family().forEach { part ->

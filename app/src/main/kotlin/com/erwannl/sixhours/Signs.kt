@@ -133,7 +133,7 @@ class BedSign(wire: Material, private val room: Entity, table: Entity) {
 
 private val Enamel = Color(0xFFFBF6E9)
 private val Rim = Color(0xFF1F4B3A)
-private val Ink = Color(0xFF1D2B26)
+private val Print = Color(0xFF1D2B26)
 private val Track = Color(0xFFDAD5C5)
 private val Coming = Color(0xFFF3D9A0)
 private val Sunny = Color(0xFFE79A16)
@@ -168,13 +168,13 @@ fun SignFace(game: Game, sign: BedSign, width: Dp) {
             // Read while drawing: a sun on the move then only redraws, and lays out nothing.
             arc(Sunny, 0f, day.until(game.hour, game.sun).toFloat(), 0.36f, 0.085f)
             // Where the day ends up, to hold against the green band.
-            arc(Ink, day.hours.toFloat() - 0.07f, day.hours.toFloat() + 0.07f, 0.385f, 0.15f)
+            arc(Print, day.hours.toFloat() - 0.07f, day.hours.toFloat() + 0.07f, 0.385f, 0.15f)
             if (happy) tick() else droop()
         }
         Text(
             "%.1f h".format(Locale.ROOT, day.hours),
             modifier = Modifier.offset(y = width * 0.10f),
-            color = Ink,
+            color = Print,
             fontSize = (width.value * 0.19f).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

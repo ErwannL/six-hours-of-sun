@@ -1,5 +1,6 @@
 package com.erwannl.sixhours
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
@@ -45,6 +46,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
 import sixhours.Celebrations
+import sixhours.LEVELS
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
@@ -57,6 +59,7 @@ import sixhours.turning
 fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scene = remember { Scene() }
+    val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
     DisposableEffect(Unit) { onDispose { scene.close() } }
     val sounds = remember { Sounds(scene) }
     val moment = remember { SolvedMoment(game, scene) }
@@ -74,13 +77,21 @@ fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
 
     LaunchedEffect(Unit) {
         scene.load()
-        var built = -1
-        snapshotFlow { game.levelIndex to game.garden }
-            .collect { (level, garden) ->
-                if (level != built) scene.build(garden.things, game.level.place)
-                built = level
-                scene.place(garden)
+        var built: Any? = null
+        snapshotFlow { game.garden to game.level.place }
+            .collect { (garden, place) ->
+                // In the player's own garden, things come and go while it is open.
+                val wanted = Triple(game.levelIndex, garden.things.map { it.id }, place.house)
+                if (wanted != built) scene.build(garden.things, place)
+                built = wanted
+                // The garden can have changed while its models were loading. Then it comes by again.
+                if (garden == game.garden) scene.place(garden)
             }
+    }
+    LaunchedEffect(Unit) {
+        // A solved garden: the next one can be on its way while the player looks around.
+        snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved } }
+            .collect { next -> next?.let { scene.prepare(it.garden.things, it.place) } }
     }
     LaunchedEffect(Unit) {
         scene.turnTable(game.tableTurn)
@@ -104,10 +115,10 @@ fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
     }
     LaunchedEffect(Unit) {
         // A drag goes through many gardens: only one where the hand rests is worth writing down.
-        snapshotFlow { game.saved() }
+        snapshotFlow { game.saved() to game.progress() }
             .collectLatest {
                 delay(300)
-                saveGarden(context, it)
+                saveGame(context, game)
             }
     }
     PlaySounds(game, scene, sounds)
@@ -202,7 +213,6 @@ private const val TAG = "SixHours"
 private const val PANEL = "panel"
 private const val HOUR = "hour"
 private const val BED_SIGN = "sign"
-private const val LAST_GARDEN = "last garden"
 private const val KNOWS_SUN = "knows the sun"
 
 /** The thing of the hint, where the hint wants it. */
@@ -279,6 +289,15 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
             .collect {}
     }
     LaunchedEffect(Unit) {
+        // Solving happens when the hand lets go, not on the way past a good spot.
+        snapshotFlow { game.levelIndex to game.solved }
+            .runningReduce { before, now ->
+                if (now.second && !before.second && now.first == before.first) sounds.play(Sound.SOLVED)
+                now
+            }
+            .collect {}
+    }
+    LaunchedEffect(Unit) {
         snapshotFlow { game.garden to game.happy }
             .runningReduce { before, now ->
                 val (garden, happy) = now
@@ -286,8 +305,7 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
                 if (garden !== game.level.garden) {
                     val better = happy - before.second
                     val worse = before.second - happy
-                    if (better.isNotEmpty() && game.solved) sounds.play(Sound.SOLVED)
-                    else if (better.isNotEmpty()) sounds.play(Sound.HAPPY, garden[better.first().second].spot())
+                    if (better.isNotEmpty()) sounds.play(Sound.HAPPY, garden[better.first().second].spot())
                     else if (worse.isNotEmpty()) sounds.play(Sound.UNHAPPY, garden[worse.first().second].spot())
                 }
                 now

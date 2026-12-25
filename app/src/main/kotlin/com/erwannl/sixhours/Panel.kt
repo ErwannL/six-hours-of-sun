@@ -1,168 +1,251 @@
 package com.erwannl.sixhours
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.pico.spatial.ui.design.Button
-import com.pico.spatial.ui.design.Text
-import sixhours.BedDay
-import sixhours.LEVELS
-import sixhours.Thing
+import java.util.Locale
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+import sixhours.Garden
+import sixhours.Kind
+import sixhours.Season
 
-private val Night = Color(0xFF16302F)
-private val Paper = Color(0xFFF6EFE0)
-private val Dim = Color(0xFFD3DCD2)
-private val Straw = Color(0xFFF0B541)
-private val Good = Color(0xFF9CCB5A)
 private const val DAY_IN_SECONDS = 9.0
 
+// Any larger and the edge of the volume cuts it.
+private val WIDTH = 620.dp
+private val HEIGHT = 640.dp
+private val PAD = 22.dp
+private val GAP = 10.dp
+val PAGE_WIDTH: Dp = WIDTH - PAD * 2
+
+/** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
 fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
+    var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
+    val steps = rememberFirstSteps(game) { playing }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
-        val sun = game.sun
-        val start = withFrameNanos { it }
-        do {
-            val part = (withFrameNanos { it } - start) / 1e9 / DAY_IN_SECONDS
-            game.showHour(sun.sunrise + sun.dayLength * part)
-        } while (part < 1 && game.sun === sun)
+        if (playTheDay(game)) steps.sawTheDay()
         playing = false
     }
 
-    Column(
-        modifier =
-            Modifier.width(620.dp).clip(RoundedCornerShape(28.dp)).background(Night).padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${game.levelIndex + 1} of ${LEVELS.size}  ${game.level.place.label}", color = Dim, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-            Text("${clock(game.hour)} by the sun", color = Straw, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-        }
-        Text(game.level.title, color = Paper, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Text(
-            if (game.solved) solvedLine(game) else game.level.brief,
-            color = if (game.solved) Good else Paper,
-            fontSize = 23.sp,
-            lineHeight = 30.sp,
-        )
-
-        game.days.getValue(game.season).forEach { (bed, day) -> BedRow(bed, day) }
-
-        if (game.level.seasons.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                game.level.seasons.forEach { season ->
-                    val happy = game.level.happyOn(game.garden, season)
-                    Button(onClick = { game.show(season) }) {
-                        Text(
-                            season.label + if (happy) ": happy" else ": not yet",
-                            color = if (season == game.season) Straw else Paper,
-                        )
-                    }
-                }
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { playing = !playing }) { Text(if (playing) "Stop" else "Play the day") }
-            Button(onClick = { game.undo() }, enabled = game.canUndo) { Text("Undo") }
-            // A solved garden needs the room for the way on, and can still be undone.
-            if (!game.solved) Button(onClick = { game.restart() }) { Text("Put it back") }
-            Button(onClick = { game.turnTable() }) { Text("Turn the table") }
-            if (game.solved) {
-                Button(onClick = { game.open(if (game.isLast) 0 else game.levelIndex + 1) }) {
-                    Text(if (game.isLast) "Start again" else "Next garden")
-                }
-            }
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    // The page cannot grow with the headset's text size: its smallest words are large already.
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+        Column(
+            Modifier.width(WIDTH).height(HEIGHT).page().padding(PAD),
+            verticalArrangement = Arrangement.spacedBy(GAP),
         ) {
-            Text(
-                "Drag the sun, or slide on the lawn. Drag what you can move: the ground shows the day's light. Tap to turn it. N is north.",
-                modifier = Modifier.weight(1f),
-                color = Dim,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 27.sp,
-            )
-            Button(onClick = { game.soundOn = !game.soundOn }) {
-                Text(if (game.soundOn) "Sound: on" else "Sound: off")
+            if (picking) Picker(game) { picking = false }
+            else {
+                Header(game, bare = steps.inGarden, onStepInside) { picking = true }
+                if (steps.inGarden) {
+                    FirstLesson(steps, Modifier.weight(1f))
+                    return@Column
+                }
+                SeasonTabs(game)
+                // The first garden waits for its last step, and nobody is hurried while something is in hand.
+                if (game.solved && !game.placing && !steps.showing) {
+                    Solved(game) { if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
+                    HappyRow(game.days.getValue(game.season))
+                } else {
+                    Message(game, steps)
+                    Beds(game)
+                }
+                DayRuler(game.sun, game.hour) {
+                    playing = false
+                    game.showHour(it)
+                }
+                Tools(game, playing, wanted = steps.reading && !playing) { playing = !playing }
             }
-            onStepInside?.let { Button(onClick = it) { Text("Step inside") } }
         }
+    }
+}
+
+/** Runs the sun through its day. False if the player took it back, or opened another garden or date. */
+private suspend fun playTheDay(game: Game): Boolean {
+    val sun = game.sun
+    val start = withFrameNanos { it }
+    game.showHour(sun.sunrise)
+    var shown = game.hour
+    while (true) {
+        val part = (withFrameNanos { it } - start) / 1e9 / DAY_IN_SECONDS
+        if (game.sun !== sun || abs(game.hour - shown) > 1e-6) return false
+        game.showHour(sun.sunrise + sun.dayLength * part)
+        shown = game.hour
+        if (part >= 1) return true
+    }
+}
+
+@Composable
+private fun Header(game: Game, bare: Boolean, onStepInside: (() -> Unit)?, onPick: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth().height(76.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val level = game.level
+        Column(Modifier.weight(1f)) {
+            // Two dates have their own tabs.
+            val date = level.seasons.singleOrNull()?.let { ", ${it.label}" }.orEmpty()
+            Words("${game.levelIndex + 1}. ${level.place.label}$date", 20, color = BrassInk, weight = FontWeight.SemiBold)
+            // A long title is written smaller rather than cut.
+            val size = if (level.title.length <= 18) 32 else if (onStepInside == null) 29 else 26
+            Words(level.title, size, weight = FontWeight.Bold, book = true)
+        }
+        if (bare) return@Row
+        Tool(GARDENS, "Gardens", Modifier.width(100.dp), onClick = onPick)
+        onStepInside?.let { StepInside(it) }
+    }
+
+@Composable
+private fun StepInside(onClick: () -> Unit) =
+    Row(
+        Modifier.width(124.dp).height(76.dp).press("Step into the garden", paper = Leaf, edge = Leaf, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Words("Step into\nthe garden", 20, Modifier.weight(1f), color = PaperLight, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+    }
+
+/** One thing to read at a time: a hint, a first step or the brief. */
+@Composable
+private fun Message(game: Game, steps: FirstSteps) {
+    val hint = game.hint
+    when {
+        hint != null ->
+            Row(
+                Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Sketch(HINT, Modifier.size(36.dp), Leaf)
+                Words(hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned), 22, weight = FontWeight.SemiBold, lines = 2)
+            }
+        steps.showing -> FirstStepsCard(steps, game.solved)
+        else -> Words(game.level.brief, 22, lines = 3)
+    }
+}
+
+/** "Move the shed 2 m north and 1.5 m east, then turn it." */
+fun hintInWords(garden: Garden, thingId: String, x: Double, z: Double, turned: Boolean): String {
+    val thing = garden.things.find { it.id == thingId } ?: return "Try to move something else."
+    val name = if (thing.kind == Kind.BED) "bed of ${thing.crop?.label?.lowercase()}" else thing.kind.label.lowercase()
+    fun way(by: Double, more: String, less: String) =
+        if (abs(by) < 0.01) null else "${"%.2f".format(Locale.ROOT, abs(by)).trimEnd('0').trimEnd('.')} m ${if (by > 0) more else less}"
+    val ways = listOfNotNull(way(z - thing.z, "south", "north"), way(x - thing.x, "east", "west"))
+    val turn = turned != thing.turned
+    return when {
+        ways.isEmpty() && turn -> "Turn the $name."
+        ways.isEmpty() -> "The $name is in a good place."
+        else -> "Move the $name ${ways.joinToString(" and ")}" + if (turn) ", and turn it." else "."
+    }
+}
+
+/** The dates of the garden, when it has to work on more than one. */
+@Composable
+private fun SeasonTabs(game: Game) {
+    if (game.level.seasons.size < 2) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        game.level.seasons.forEach { SeasonTab(game, it, Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
+    val shown = season == game.season
+    val beds = game.level.garden.beds.size
+    val happy = game.happy.count { it.first == season } == beds
+    val ink = if (shown) PaperLight else Ink
+    Row(
+        modifier.height(60.dp).press(season.label, paper = if (shown) Ink else PaperLight) { game.show(season) },
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sketch(if (happy) CHECK else NOT_YET, Modifier.size(22.dp), ink)
+        Words(season.label, 22, color = ink, weight = FontWeight.Bold)
+        Words(if (happy) "happy" else "not yet", 20, color = ink)
+    }
+}
+
+/** The beds share the room between the message and the ruler, and say as much as fits in it. */
+@Composable
+private fun ColumnScope.Beds(game: Game) =
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val beds = game.days.getValue(game.season)
+        val gap = 8.dp
+        val each = (maxHeight - gap * (beds.size - 1)) / beds.size
+        val detail = Detail.fitting(each)
+        val height = minOf(each, if (detail == Detail.LARGE) 270.dp else 136.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            beds.forEach { (bed, day) -> BedCard(bed, day, game.sun, game.hour, detail, Modifier.height(height)) }
+        }
+    }
+
+@Composable
+private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var thinking by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val even = Modifier.weight(1f)
+        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, wanted = wanted, onClick = onPlay)
+        Tool(UNDO, "Undo", even, enabled = game.canUndo) { game.undo() }
+        Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden) { game.restart() }
+        val hinted = game.hint != null
+        Tool(if (hinted) CLOSE else HINT, if (hinted) "Hide" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved) {
+            if (hinted) game.clearHint()
+            else scope.launch {
+                thinking = true
+                try {
+                    game.hint()
+                } finally {
+                    thinking = false
+                }
+            }
+        }
+        Tool(TURN, "Turn", even) { game.turnTable() }
+        Tool(if (game.soundOn) SOUND_ON else SOUND_OFF, if (game.soundOn) "Sound" else "Muted", even) { game.soundOn = !game.soundOn }
     }
 }
 
 /** The hour, carried by the sun itself. */
 @Composable
-fun HourSign(game: Game) =
-    Text(
-        clock(game.hour),
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Night).padding(horizontal = 16.dp, vertical = 6.dp),
-        color = Straw,
-        fontSize = 26.sp,
-        fontWeight = FontWeight.Bold,
-    )
-
-@Composable
-private fun BedRow(bed: Thing, day: BedDay) {
-    val crop = bed.crop ?: return
-    val happy = day.hours in crop.hours
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${crop.label}: ${crop.wish}", color = Paper, fontSize = 23.sp)
-            Text(
-                "%.1f h".format(day.hours) + if (happy) ", happy" else ", not happy",
-                color = if (happy) Good else Straw,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        // One bar for each hour of the day: its height is the share of the bed in the sun.
-        Row(
-            Modifier.fillMaxWidth().height(22.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            day.byHour.forEach { share ->
-                Box(
-                    Modifier.weight(1f)
-                        .height((3 + 19 * share).dp)
-                        .background(if (share > 0) Straw else Color(0xFF2C4A48))
-                )
-            }
-        }
+fun HourSign(game: Game) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.clip(shape).background(PaperLight).border(2.dp, Brass, shape).padding(start = 10.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sketch(SUN, Modifier.size(26.dp), Brass)
+        Words(clock(game.hour), 28, weight = FontWeight.Bold)
     }
-}
-
-private fun solvedLine(game: Game) =
-    if (game.isLast) "Everybody is happy, in every garden. Now go and look at yours."
-    else "Everybody is happy. On to the next garden."
-
-private fun clock(hour: Double): String {
-    val minutes = (hour * 60).toInt()
-    return "%d:%02d".format(minutes / 60, minutes % 60)
 }

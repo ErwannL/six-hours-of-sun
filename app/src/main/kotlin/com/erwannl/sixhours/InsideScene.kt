@@ -108,7 +108,7 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
         val holder = Entity()
         when (thing.kind) {
             Kind.HOUSE ->
-                holder.addChild(models.make(place.house).also { it.findEntity("glass")?.paint(window) })
+                holder.addChild(models.make(place.house).also { it.part("glass")?.paint(window) })
             Kind.BED -> {
                 holder.addChild(models.make("bed"))
                 val name = thing.crop!!.model
@@ -153,7 +153,7 @@ class InsideScene(private val garden: Garden, private val place: Place, private 
     fun tick(seconds: Float) {
         time += seconds
         plants.values.forEach { it.tick(seconds, time) }
-        butterflies.forEach { it.tick(seconds, time, happy) }
+        butterflies.forEach { it.tick(seconds, time, happy, dance = 0f) }
         crown?.quaternion = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         sky.tick(time)
     }
