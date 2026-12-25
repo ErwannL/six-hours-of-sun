@@ -52,14 +52,50 @@ class StandTest {
             assertTrue(open > 0.3, "${level.title}: the sun's path is a line")
         }
 
+    /** Every angle the table can have on its way round, for a hand on its edge stops anywhere. */
+    private fun everyTurn(check: (Double, Stand) -> Unit) = (0 until 360 step 3).forEach { check(it.toDouble(), Stand(TIPPED, it.toDouble())) }
+
+    private fun inVolume(garden: Vec, stand: Stand) = roomAround(EASEL_AT + stand.toRoom(garden * METRE_ON_TABLE))
+
     @Test
-    fun `everything stays inside the volume, however the table is turned`() =
-        LEVELS.forEach { level ->
-            // The volume is 0.9 m high and deep. The plot's middle is 14 cm low and 6 cm back in it.
-            for (thing in level.garden.things) for (turn in 0 until 360 step 15) for (sx in listOf(-1, 1)) for (sz in listOf(-1, 1)) {
-                val top = Vec(thing.x + sx * thing.halfX, thing.kind.height, thing.z + sz * thing.halfZ)
-                val seen = Stand(32.0, turn.toDouble()).toRoom(top) * METRE_ON_TABLE + Vec(0.0, -0.14, -0.06)
-                assertTrue(abs(seen.y) < 0.44 && abs(seen.z) < 0.44, "${level.title}: ${thing.id} is cut at $turn")
+    fun `everything stays inside the volume, however the table is turned`() = everyTurn { turn, stand ->
+        for (sx in listOf(-1, 1)) for (sz in listOf(-1, 1)) {
+            for (y in listOf(-TRAY_DEEP, 0.0)) assertTrue(inVolume(Vec(sx * TRAY, y, sz * TRAY), stand) > 0, "the tray is cut at $turn")
+            for (level in LEVELS) for (thing in level.garden.things) {
+                // Whatever can be moved may end up in any corner of the plot. The models are a little taller than the rules.
+                val places = listOf(thing.x to thing.z) + if (thing.movable) listOf(5 - thing.halfX, thing.halfX - 5).flatMap { x -> listOf(5 - thing.halfZ, thing.halfZ - 5).map { x to it } } else emptyList()
+                for ((x, z) in places) {
+                    // A tree is round: its top is over its middle.
+                    val wide = if (thing.kind == Kind.TREE) 0.5 else 1.0
+                    val top = Vec(x + sx * thing.halfX * wide, thing.kind.height + 0.56, z + sz * thing.halfZ * wide)
+                    assertTrue(inVolume(top, stand) > 0, "${level.title}: ${thing.id} is cut at $turn")
+                }
             }
+        }
+    }
+
+    @Test
+    fun `the sun and its light are never cut, and always wider than the sun itself`() = everyTurn { turn, stand ->
+        for (latitude in listOf(-80.0, -37.8, 0.0, 43.1, 69.6, 80.0)) for (day in listOf(91, 172, 264, 355)) {
+            val sun = Sun(latitude, day)
+            if (sun.dayLength == 0.0) continue
+            for (i in 0..48) {
+                val at = sun.direction(sun.sunrise + sun.dayLength * i / 48)
+                val glow = glowRadius(at, stand)
+                assertTrue(glow > SUN_RADIUS * 1.9, "$latitude on day $day, turned $turn: only $glow of light")
+                assertTrue(roomAround(EASEL_AT + stand.toRoom(at * SUN_PATH)) > glow)
+            }
+        }
+    }
+
+    @Test
+    fun `a garden with a house opens with the front of the house to the player`() =
+        LEVELS.filter { level -> level.garden.things.any { it.kind == Kind.HOUSE } }.forEach { level ->
+            val stand = Stand(TIPPED, level.garden.bestTurn(TIPPED, level.place.latitude))
+            println("${level.title}: turned ${stand.turn}, front ${frontSeen(stand)}, lawn ${level.garden.lawnSeen(stand)}")
+            fun plays(at: Stand) = level.garden.beds.all { level.garden.seen(it, at) >= 0.75 } && openness(level.place.latitude, at) > 0.33
+            val possible = (0 until 360 step 15).map { Stand(TIPPED, it.toDouble()) }.filter(::plays).maxOf(::frontSeen)
+            // In "One tree, two beds" the house stands behind its beds, and only its end can be seen with both.
+            assertTrue(frontSeen(stand) > minOf(0.45, possible - 0.05), "${level.title}: a bare wall at ${stand.turn}, $possible is possible")
         }
 }

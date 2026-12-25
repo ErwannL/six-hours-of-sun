@@ -112,4 +112,4 @@ class SunTest {
 }
 
 /** The length of the sun's path on the table, in metres. */
-private const val ARC = 0.38
+private const val ARC = SUN_PATH

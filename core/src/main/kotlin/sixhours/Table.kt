@@ -1,6 +1,7 @@
 package sixhours
 
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.round
 import kotlin.math.sin
@@ -45,16 +46,46 @@ data class Stand(val tip: Double, val turn: Double) {
     }
 }
 
+/** The size of the volume on the player's table, in metres. Whatever sticks out of it is cut off. */
+val VOLUME = Vec(1.5, 0.9, 0.9)
+
+/** How far the garden is tipped towards the player, in degrees. */
+const val TIPPED = 32.0
+
+/**
+ * Where the middle of the plot stands in the volume. The tray is 91 cm from corner to corner and the
+ * panel takes most of the rest of the width, so a larger garden would be cut when it is turned.
+ */
+val EASEL_AT = Vec(-0.292, -0.14, -0.04)
+
+/** The size on the table of one metre of the garden, in metres. */
+const val METRE_ON_TABLE = 0.056
+
+/** From the middle of the plot to the outside of the wooden tray, and how far down it goes, in garden metres. */
+const val TRAY = 5.72
+const val TRAY_DEEP = 0.86
+
+/** How far from the middle of the plot the little sun travels, in metres. */
+const val SUN_PATH = 0.38
+
+/** The size of the little sun, and of the light around it where nothing is in the way. */
+const val SUN_RADIUS = 0.032
+const val GLOW_RADIUS = 0.115
+
 /**
  * Where the player's eye is when the garden opens, in metres from the middle of the plot: in front, a
  * little above and to the right. Players sit nearer or further; these two were measured on
  * screenshots from the emulator, and [EYE] is halfway.
  */
-val EYES = listOf(Vec(0.30, 0.15, 1.32), Vec(0.34, 0.16, 1.88))
+val EYES = listOf(Vec(0.26, 0.15, 1.30), Vec(0.30, 0.16, 1.86))
 val EYE = (EYES[0] + EYES[1]) * 0.5
 
-/** The size on the table of one metre of the garden, in metres. */
-const val METRE_ON_TABLE = 0.056
+/** How far [at], a place in the volume, is from its nearest side. */
+fun roomAround(at: Vec) = minOf(VOLUME.x / 2 - abs(at.x), VOLUME.y / 2 - abs(at.y), VOLUME.z / 2 - abs(at.z))
+
+/** How wide the light around the sun may be when it stands at [direction]: it fades out before the volume ends. */
+fun glowRadius(direction: Vec, stand: Stand) =
+    minOf(GLOW_RADIUS, roomAround(EASEL_AT + stand.toRoom(direction * SUN_PATH)) - 0.002)
 
 /** The share of [bed] that the player sees past everything else, from the worse of [EYES]. */
 fun Garden.seen(bed: Thing, stand: Stand): Double {
@@ -77,12 +108,30 @@ fun openness(latitude: Double, stand: Stand): Double {
     return abs(Vec(0.0, sin(lat), -cos(lat)) dot stand.sight)
 }
 
+/** The share of the lawn that the player sees, and the shadows on it with it. */
+fun Garden.lawnSeen(stand: Stand): Double {
+    val eye = stand.toGarden(EYE) * (1 / METRE_ON_TABLE)
+    val spots = (0 until 100).map { pointAt(it % 10, it / 10, 10) }
+    return spots.count { isLit(it, (eye - it).unit()) } / spots.size.toDouble()
+}
+
 /**
- * The turn that hides the beds least and keeps the sun's path open enough to drag along. Corners
- * first: a garden seen square on looks flat.
+ * How well the front of a house shows: 1 up to 35 degrees from square on, 0 from its bare end. Houses have
+ * a door, shutters and flowers on both long walls.
  */
-fun Garden.bestTurn(tip: Double, latitude: Double): Double =
-    listOf(150, 210, 30, 330, 120, 240, 60, 300, 135, 225, 45, 315, 165, 195, 15, 345, 105, 255, 75, 285)
+fun frontSeen(stand: Stand): Double {
+    val aside = Math.toDegrees(atan2(abs(stand.sight.x), abs(stand.sight.z)))
+    return ((90 - aside) / 55).coerceIn(0.0, 1.0)
+}
+
+/**
+ * The turn for the first look: every bed in view, the front of the house rather than its end, much of the
+ * lawn where the shadows fall, and the sun's path open enough to drag along. Corners first: a garden seen
+ * square on looks flat.
+ */
+fun Garden.bestTurn(tip: Double, latitude: Double): Double {
+    val house = things.any { it.kind == Kind.HOUSE }
+    return listOf(165, 195, 15, 345, 150, 210, 30, 330, 135, 225, 45, 315, 120, 240, 60, 300, 105, 255, 75, 285, 180, 0, 90, 270)
         .map { it.toDouble() }
         .maxBy { turn ->
             val stand = Stand(tip, turn)
@@ -90,5 +139,10 @@ fun Garden.bestTurn(tip: Double, latitude: Double): Double =
             // To the nearest tenth: less than that makes no difference to the hand.
             val open = round(minOf(openness(latitude, stand), 0.5) * 10)
             // A garden of one's own may have no beds at all.
-            (shares.minOrNull() ?: 0.0) * 100 + shares.sum() + open * 10
+            val worst = shares.minOrNull() ?: 1.0
+            // A path that is a line, or a bed out of sight, cannot be played, however pretty the rest.
+            val playable = openness(latitude, stand) > 0.33 && worst >= 0.75
+            (if (playable) 200 else 0) + worst * 100 + shares.sum() + open * 6 +
+                (if (house) 65 * frontSeen(stand) else 0.0) + 40 * lawnSeen(stand)
         }
+}
