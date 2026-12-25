@@ -17,9 +17,11 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | File | What it makes |
 | --- | --- |
 | `kit.py` | paints made of nodes, simple shapes, baking, and writing small GLB files |
+| `surfaces.py` | render, ashlar, brick and boards that repeat without a seam, for whatever is seen from a step away |
 | `buildings.py` | the three houses, shed, fence, bed, and the tray under the garden (`plot`) |
 | `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` |
 | `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
+| `sky.py` | clouds, the light of the sky, and the meadow with its wall, hedge, trees and hills (`python3 sky.py`) |
 | `animals.py` | robin, cat, hedgehog, bee |
 
 ## The rule that comes first: a true shadow
@@ -28,14 +30,19 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 3.5 m up. The models fill those shapes, so that the shadow the player sees is the shadow the game counts. `check.py`
 draws both shadows for 24 suns and prints how much of the area differs.
 
+It also looks at each house from eye level, and fails if the sky shows through a crack or if anything there is painted with
+fewer than 350 dots to the metre.
+
 ## How a model stays small
 
 - `bury` throws away every triangle that no ray from outside can reach. Boxes may be piled up freely.
 - Round edges are baked into the normal map instead of being modelled.
 - A leaf is two triangles, folded along the middle, with a second pair for its underside. Nothing is transparent.
+- A wall repeats a picture of one or two metres (node `wall`, and `foot` for its shaded foot). The rest of a house has a
+  picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow 60,000, a house 8,500, all else 8,000. Textures 1024, houses 2048.
 
 ## Nodes the game looks for
 
