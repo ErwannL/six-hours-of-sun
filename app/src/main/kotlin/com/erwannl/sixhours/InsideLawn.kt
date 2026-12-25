@@ -28,10 +28,13 @@ private const val MOST_POINTS = 30_000
  * whole: bent, and there from behind too. Further away the player only ever sees the side that faces them.
  */
 private enum class Grass(val until: Double, val blades: Int, val half: Double, val whole: Boolean) {
-    AT_ONES_FEET(1.25, 52, 0.004, true),
-    NEAR(3.3, 36, 0.0052, false),
-    FAR(Double.MAX_VALUE, 10, 0.0096, false),
+    AT_ONES_FEET(1.25, 48, 0.0034, true),
+    NEAR(3.3, 32, 0.0046, false),
+    FAR(Double.MAX_VALUE, 8, 0.0085, false),
 }
+
+/** Grass comes up in tufts of so many blades, which lean away from each other. */
+private const val TUFT = 4
 
 /**
  * The lawn for someone who stands in it. The one on the table has a blade every 5 cm: fine from above,
@@ -53,10 +56,14 @@ fun lawnModels(garden: Garden, spot: Spot): List<Pair<MeshModel, BoundingBox>> {
             // Not to the centimetre, or the eye sees a ring where the grass changes.
             val about = far + random.nextDouble(-0.45, 0.45)
             val grass = Grass.entries.first { about < it.until }
-            repeat(grass.blades) {
+            repeat(grass.blades / TUFT) {
                 val x = west + random.nextDouble() * CELL
                 val z = north + random.nextDouble() * CELL
-                if (solid.none { it.distance(x, z) == 0.0 }) turf.blade(x, z, grass, spot, random)
+                // Where everybody treads, not much of it is left.
+                val grows = solid.none { it.distance(x, z) < 0.02 } && random.nextDouble() > garden.wear(x, z) * 1.3
+                val tall = random.nextDouble(0.035, 0.08)
+                val way = random.nextDouble(2 * PI)
+                if (grows) repeat(TUFT) { turf.blade(x, z, tall, way + it * 2 * PI / TUFT, grass, spot, random) }
             }
             if (turf.positions.size > MOST_POINTS) {
                 done += turf.model()
@@ -76,14 +83,17 @@ private class Turf {
     private val uv = ArrayList<Vector2>(MOST_POINTS + 600)
     private val triangles = ArrayList<Int>(MOST_POINTS * 4)
 
-    fun blade(x: Double, z: Double, grass: Grass, spot: Spot, random: Random) {
-        val tall = random.nextDouble(0.035, 0.075)
-        val lean = tall * random.nextDouble(0.15, 0.7)
+    /** One blade of the tuft at ([tuftX], [tuftZ]), which leans towards [way]. */
+    fun blade(tuftX: Double, tuftZ: Double, about: Double, way: Double, grass: Grass, spot: Spot, random: Random) {
+        val b = way + random.nextDouble(-0.6, 0.6)
+        val out = random.nextDouble(0.004, 0.02)
+        val (x, z) = tuftX + cos(b) * out to tuftZ + sin(b) * out
+        val tall = about * random.nextDouble(0.7, 1.2)
+        val lean = tall * random.nextDouble(0.2, 0.9)
         val half = grass.half * random.nextDouble(0.8, 1.3)
         // The front of a single leaf lies to the left of its foot, so this turns it to the player, more or less.
         // Even after a step to the side, most of them can still be seen.
         val a = if (grass.whole) random.nextDouble(2 * PI) else atan2(x - spot.x, spot.z - z) + random.nextDouble(-0.9, 0.9)
-        val b = random.nextDouble(2 * PI)
         val (sideX, sideZ) = cos(a) * half to sin(a) * half
         val (tipX, tipZ) = cos(b) * lean to sin(b) * lean
         val first = positions.size
@@ -104,13 +114,15 @@ private class Turf {
         } else {
             triangles.addAll(listOf(first, first + 1, first + 2))
         }
-        // Blades share the light of the ground, or the lawn sparkles like broken glass.
-        val normal = Vector3((tipX * 4).toFloat(), 1f, (tipZ * 4).toFloat()).normalize()
+        // Blades share the light of the ground, or the lawn sparkles like broken glass. Only their feet, deep in the
+        // grass, look aside and stay darker: that is what makes a single blade stand out.
+        val tip = Vector3((tipX * 5).toFloat(), 1f, (tipZ * 5).toFloat()).normalize()
+        val foot = Vector3(cos(b).toFloat(), 0.45f, sin(b).toFloat()).normalize()
         val u = ((x + (random.nextDouble() - 0.5) * 0.1) / PLOT + 0.5).coerceIn(0.002, 0.998)
         val v = (0.5 - (z + (random.nextDouble() - 0.5) * 0.1) / PLOT).coerceIn(0.002, 0.998)
         val colour = Vector2(u.toFloat(), v.toFloat())
         repeat(count) {
-            normals += normal
+            normals += if (it < 2) foot else tip
             uv += colour
         }
     }

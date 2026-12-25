@@ -1,0 +1,103 @@
+package com.erwannl.sixhours
+
+import android.graphics.Bitmap
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import sixhours.Garden
+import sixhours.Kind
+import sixhours.PLOT
+import sixhours.SunMap
+
+/** Half a centimetre to a dot: a blade of grass is one of them wide. */
+private const val DOTS = 2048
+
+/** The light changes slowly, so it is worked out for squares of so many dots. */
+private const val SQUARE = 4
+
+/** The mower leaves a lane this wide, light one way and dark the other. */
+private const val LANE = 0.53
+
+/** What a day in the shade and a day in the sun do to grass: cold and dark, or a little dry. One is the meadow. */
+private val SHADE = floatArrayOf(0.60f, 0.78f, 0.80f)
+private val BRIGHT = floatArrayOf(1.14f, 1.08f, 0.96f)
+
+/** Trodden earth and dead grass before the door. */
+private val TRODDEN = intArrayOf(0x86, 0x74, 0x50)
+private const val WORN = 0.72
+
+/**
+ * The lawn of the full-size garden from above, half a centimetre to the dot: the same grass as in the meadow ([grass],
+ * a square of [side] dots that repeats), mown, tinted by the light each spot gets in a day, and worn before the door.
+ */
+class Sward(private val grass: IntArray, private val side: Int, private val map: SunMap, private val garden: Garden) {
+    private val squares = DOTS / SQUARE
+    private val tint = IntArray(squares * 3)
+    private val worn = IntArray(squares)
+    private var known = -1
+
+    /** Row [y] from the north, into [out]. */
+    fun row(y: Int, out: IntArray) {
+        if (y / SQUARE != known) light(y / SQUARE)
+        val from = (y % side) * side
+        for (x in 0 until DOTS) {
+            val blade = grass[from + x % side]
+            val s = x / SQUARE
+            val earth = worn[s]
+            var colour = 0xFF
+            for (c in 0..2) {
+                val green = ((blade shr (16 - 8 * c) and 0xFF) * tint[s * 3 + c]) shr 8
+                colour = (colour shl 8) or (green + (((TRODDEN[c] - green) * earth) shr 8)).coerceIn(0, 255)
+            }
+            out[x] = colour
+        }
+    }
+
+    private fun light(row: Int) {
+        known = row
+        val v = (row + 0.5) / squares
+        for (s in 0 until squares) {
+            val u = (s + 0.5) / squares
+            val part = (map.between(u, v) / FULL_SUN).coerceIn(0.0, 1.0).toFloat()
+            val x = (u - 0.5) * PLOT
+            val lane = 1 + 0.035f * (sin(x / LANE * PI) * 3).coerceIn(-1.0, 1.0).toFloat()
+            for (c in 0..2) tint[s * 3 + c] = ((SHADE[c] + (BRIGHT[c] - SHADE[c]) * part) * lane * 256).toInt()
+            worn[s] = (garden.wear(x, (v - 0.5) * PLOT) * 256).toInt()
+        }
+    }
+
+    fun paint(): Bitmap {
+        val picture = Bitmap.createBitmap(DOTS, DOTS, Bitmap.Config.ARGB_8888)
+        val row = IntArray(DOTS)
+        for (y in 0 until DOTS) {
+            row(y, row)
+            picture.setPixels(row, 0, DOTS, 0, y, DOTS, 1)
+        }
+        return picture
+    }
+}
+
+fun Sward(grass: Bitmap, map: SunMap, garden: Garden): Sward {
+    val dots = IntArray(grass.width * grass.width)
+    grass.getPixels(dots, 0, grass.width, 0, 0, grass.width, grass.width)
+    return Sward(dots, grass.width, map, garden)
+}
+
+/** From 0, whole grass, to [WORN], where everybody treads: before the two doors of a house. */
+fun Garden.wear(x: Double, z: Double): Double {
+    val house = things.firstOrNull { it.kind == Kind.HOUSE } ?: return 0.0
+    val (along, across) = if (house.turned) z - house.z to x - house.x else x - house.x to z - house.z
+    val out = abs(across) - house.kind.depth / 2
+    if (out < -0.1 || out > 2.0) return 0.0
+    // Nobody walks in a straight line, and grass does not die in one.
+    val ragged = 0.13 * sin(x * 7.3 + cos(z * 5.1) * 2) + 0.09 * sin(z * 13.7 + x * 11.9)
+    val far = abs(along) / (0.75 + 0.2 * out) + ragged
+    val aside = 1 - smooth(far, 0.35, 1.1)
+    return WORN * aside * (1 - smooth(out + ragged, 0.4, 1.7))
+}
+
+private fun smooth(x: Double, from: Double, to: Double): Double {
+    val t = ((x - from) / (to - from)).coerceIn(0.0, 1.0)
+    return t * t * (3 - 2 * t)
+}

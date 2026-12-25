@@ -7,6 +7,7 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 from kit import *
+from surfaces import Cloth
 
 # One shared picture: a column for each kind of leaf, and in each column four rows, from deep shade to light.
 TONES = {
@@ -647,3 +648,77 @@ def turf_picture(size=512):
     base = base + (dry - base) * spots(7, 0.6, 3) * 0.45
     base = base + (clover * (0.7 + 0.6 * mix) - base) * spots(10, 0.58, 6) * 0.7
     return base + (deep - base) * spots(40, 0.66, 6) * 0.5
+
+
+# How many metres the picture of the grass spans before it starts again.
+SWARD = 5.0
+
+
+def grass_picture(size=1024, seed=17):
+    """Mown grass from above, blade by blade, [SWARD] metres wide and without a seam: each blade is laid over the
+    ones below it, from the dark at the roots to the tips in the sun. The meadow wears it, and so does the lawn."""
+    big = size * 2
+    rng = np.random.default_rng(seed)
+    dot = SWARD / big
+    c = Cloth(big // 4, seed)
+
+    def spread(px):
+        return px.repeat(4, 0).repeat(4, 1)
+
+    lush, dry, lean, clover = (spread(c.grain(*q)) for q in ((3, 30, 0.8), (3, 40, 0.7), (4, 24, 0.8), (4, 16, 0.6)))
+    root, shade, green, tip, straw, leaf, vein = (np.array(linear(h)[:3]) for h in ("#2B3A1C", "#46642B", "#6B8D3F", "#97AF5A", "#B0A56F", "#477A40", "#88A673"))
+    px = np.broadcast_to(root, (big, big, 3)).copy()
+    count = int(SWARD * SWARD * 6500)
+    x, y = rng.integers(0, big, count), rng.integers(0, big, count)
+    # Grass is combed by feet and wind: blades nearby lean the same way, more or less.
+    way = lean[y, x] * 1.5 + rng.normal(0, 0.8, count)
+    long = rng.uniform(0.025, 0.06, count) / dot
+    high = np.linspace(0, 1, count) ** 0.8
+    tone = np.clip(high * 0.75 + 0.13 * lush[y, x] + rng.normal(0, 0.14, count), 0, 1)[:, None]
+    ink = np.where(tone < 0.5, shade + (green - shade) * tone * 2, green + (tip - green) * (tone * 2 - 1))
+    gone = (rng.random(count) < 0.05 + 0.10 * np.clip(dry[y, x], 0, 2))[:, None]
+    ink = np.where(gone, straw * (0.55 + 0.45 * tone), ink)
+    steps = int(long.max()) + 1
+    order = np.argsort(high, kind="stable")
+    for part in np.array_split(order, 60):
+        for s in range(steps):
+            on = part[long[part] > s]
+            t = s / long[on]
+            bend = way[on] + 0.5 * t
+            i, j = (x[on] + np.cos(bend) * s).astype(int), (y[on] + np.sin(bend) * s).astype(int)
+            colour = ink[on] * (0.72 + 0.4 * t)[:, None]
+            px[j % big, i % big] = colour
+            # A blade is a little over 3 mm wide, down to its tip.
+            wide = t < 0.7
+            px[(j[wide] + 1) % big, i[wide] % big] = colour[wide] * 0.93
+
+    def stamp(cx, cy, r, paint):
+        k = int(r + 2)
+        v, u = np.mgrid[-k : k + 1, -k : k + 1]
+        colour, on = paint(np.hypot(u, v) / r, np.arctan2(v, u))
+        rows, columns = (cy + v) % big, (cx + u) % big
+        px[rows, columns] = np.where(on[..., None], colour, px[rows, columns])
+
+    # Clover in patches: three round leaves, each with its pale ring.
+    for _ in range(26000):
+        cx, cy = rng.integers(0, big, 2)
+        if clover[cy, cx] < 0.95 + 0.35 * rng.random():
+            continue
+        turn, r, light = rng.uniform(0, 6.3), rng.uniform(0.008, 0.013) / dot, rng.uniform(0.6, 1.15)
+
+        def trefoil(far, a):
+            lobe = np.abs(np.cos(1.5 * (a + turn))) ** 0.6
+            ring = (np.abs(far - 0.55 * lobe) < 0.1)[..., None]
+            return np.where(ring, vein, leaf) * light * (0.75 + 0.3 * far)[..., None], far < lobe
+
+        stamp(cx, cy, r, trefoil)
+    # And daisies, a few in every group.
+    for _ in range(11):
+        gx, gy = rng.integers(0, big, 2)
+        for _ in range(rng.integers(3, 9)):
+            cx, cy = (int(q + rng.normal(0, 0.16) / dot) for q in (gx, gy))
+            r, turn = rng.uniform(0.010, 0.014) / dot, rng.uniform(0, 6)
+            stamp(cx, cy, r, lambda far, a: (np.where((far < 0.36)[..., None], linear("#D9A520")[:3], np.array(linear("#E9E6DA")[:3])), far < 0.78 + 0.22 * np.cos(9 * (a + turn))))
+    px = px.reshape(size, 2, size, 2, 3).mean((1, 3))
+    # Seen from two steps away, every shade of it still belongs to one lawn.
+    return px * (1 + 0.10 * spread(c.grain(2, 9, 0.8))[: size * 2 : 2, : size * 2 : 2])[..., None]

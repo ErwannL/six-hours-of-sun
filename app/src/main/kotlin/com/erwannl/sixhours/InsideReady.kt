@@ -58,8 +58,8 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
             val soil =
                 async(Dispatchers.Default) {
-                    val turf = context.assets.open("models/turf.png").use { BitmapFactory.decodeStream(it) }
-                    Lawn(turf).paint(SunMap(garden, sun), plainly = false)
+                    val grass = context.assets.open("models/grass.jpg").use { BitmapFactory.decodeStream(it) }
+                    Sward(grass, SunMap(garden, sun), garden).paint()
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }

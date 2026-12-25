@@ -137,7 +137,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
     LaunchedEffect(Unit) {
         val lawn =
             withContext(Dispatchers.IO) {
-                context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it), onTable = true) }
+                context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) }
             }
         // The day's light changes only with the garden and the date. The shadows are the real sun's work.
         var known: Triple<Any, Any, SunMap>? = null

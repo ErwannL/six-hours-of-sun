@@ -19,7 +19,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `kit.py` | paints made of nodes, simple shapes, baking, and writing small GLB files |
 | `surfaces.py` | render, ashlar, brick and boards that repeat without a seam, for whatever is seen from a step away |
 | `buildings.py` | the three houses, shed, fence, bed, and the tray under the garden (`plot`) |
-| `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` |
+| `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` for the table, `grass.jpg` for the full-size garden |
 | `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, and the meadow with its wall, hedge, trees and hills (`python3 sky.py`) |
 | `animals.py` | robin, cat, hedgehog, bee |

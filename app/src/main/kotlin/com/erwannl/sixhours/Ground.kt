@@ -15,16 +15,14 @@ const val FULL_SUN = 10.0
 /** While something is placed, a line runs over the lawn at every so many hours of sun. */
 const val LINE_EVERY = 3
 
-/** What a day without sun and a day full of it do to grass, and how much of the blotches of the turf is left. */
-private class Look(val moss: FloatArray, val straw: FloatArray, val blotches: Float)
-
-private val AT_FULL_SIZE = Look(floatArrayOf(0.52f, 0.68f, 0.66f), floatArrayOf(1.16f, 1.04f, 0.78f), 1f)
-
 /**
+ * What a day without sun and a day full of it do to grass, and how much of the blotches of the turf is left.
  * On the table the real shadows are the puzzle. So the lawn there is even, or a dark patch would be taken
  * for one, and darker as a whole: the lamp above it is strong, and what it does not reach falls back clearly.
  */
-private val ON_THE_TABLE = Look(floatArrayOf(0.60f, 0.70f, 0.68f), floatArrayOf(0.92f, 0.86f, 0.66f), 0.6f)
+private val MOSS = floatArrayOf(0.60f, 0.70f, 0.68f)
+private val STRAW = floatArrayOf(0.92f, 0.86f, 0.66f)
+private const val BLOTCHES = 0.6f
 
 /** The lamp over the table is strong: what is painted for the page has to be darker here. */
 private const val PAINT = 0.72f
@@ -32,9 +30,8 @@ private const val PAINT = 0.72f
 private fun parts(colour: Int) =
     floatArrayOf((colour shr 16 and 0xFF) / 1f, (colour shr 8 and 0xFF) / 1f, (colour and 0xFF) / 1f)
 
-/** The lawn from above, tinted by the light each spot gets in a day. */
-class Lawn(turf: Bitmap, onTable: Boolean = false) {
-    private val look = if (onTable) ON_THE_TABLE else AT_FULL_SIZE
+/** The lawn on the table from above, tinted by the light each spot gets in a day. The full-size garden has a [Sward]. */
+class Lawn(turf: Bitmap) {
     private val grass =
         IntArray(PIXELS * PIXELS).also {
             Bitmap.createScaledBitmap(turf, PIXELS, PIXELS, true).getPixels(it, 0, PIXELS, 0, 0, PIXELS, PIXELS)
@@ -54,8 +51,8 @@ class Lawn(turf: Bitmap, onTable: Boolean = false) {
                 val line = plainly && onLine(sun, i)
                 var colour = 0xFF
                 for (c in 0..2) {
-                    val blade = middle[c] + ((grass[i] shr (16 - 8 * c) and 0xFF) - middle[c]) * look.blotches
-                    var level = blade * (look.moss[c] + (look.straw[c] - look.moss[c]) * part)
+                    val blade = middle[c] + ((grass[i] shr (16 - 8 * c) and 0xFF) - middle[c]) * BLOTCHES
+                    var level = blade * (MOSS[c] + (STRAW[c] - MOSS[c]) * part)
                     if (plainly) {
                         val light = SOIL[low][c] + (SOIL[low + 1][c] - SOIL[low][c]) * (at - low)
                         level = (level * 0.2f + light * PAINT * 0.8f) * if (line) 0.45f else 1f

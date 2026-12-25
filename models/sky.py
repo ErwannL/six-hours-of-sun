@@ -114,8 +114,8 @@ def skylight(width=256):
     Image.fromarray((srgb(px) * 255).astype("uint8")).save(os.path.join(OUT, "skylight.png"))
 
 
-def mean_turf():
-    return plants.turf_picture().mean((0, 1))
+def mean_grass():
+    return plants.grass_picture(256).mean((0, 1))
 
 
 HAZE = np.array(linear("#9DB8CB")[:3])
@@ -135,7 +135,7 @@ def country(size=1024):
     r = np.minimum(out, 1.05) ** (1 / 0.7) * FAR
     x, y = x / np.maximum(out, 1e-6) * r, y / np.maximum(out, 1e-6) * r
     wx, wy = x + 5 * n.rough(x / 18, y / 18, 3), y + 5 * n.rough(x / 18 + 40, y / 18, 3)
-    grass = mean_turf()
+    grass = mean_grass()
     tones = np.array([grass, *[linear(h)[:3] for h in ("#83A048", "#6F913F", "#B8A65C", "#7C9C47", "#97A355")]])
     a, b = wx / 27 + 0.3, wy / 21 + 0.4
     which = (np.floor(a).astype(int) * 7 + np.floor(b).astype(int) * 11) % len(tones)
@@ -227,8 +227,8 @@ def rubble_picture(width=1024, height=256):
     return picture("rubble", srgb(px), (width, height), False)
 
 
-def turf():
-    return picture("turf", srgb(plants.turf_picture()), (512, 512), False)
+def grass():
+    return picture("grass", srgb(plants.grass_picture()), (1024, 1024), False)
 
 
 # ---------------------------------------------------------------- shapes
@@ -261,7 +261,7 @@ def rings(radii, sides):
 def meadow(image):
     # The middle is left open under the plot, which has a lawn of its own.
     v, f = rings([4.6, 8, 12, 16, NEAR + 1], 60)
-    near = patch("meadow", v, f, [(x / 4.2, y / 4.2) for x, y, _ in v], turf(), 0.95)
+    near = patch("meadow", v, f, [(x / plants.SWARD, y / plants.SWARD) for x, y, _ in v], grass(), 0.95)
     v, f = rings([NEAR, 23, 25, 28, 31, 35, 39, 44, 49, 54, FAR, FAR + 4], 80)
     spread = [reach(min(math.hypot(x, y), FAR * 1.04)) / math.hypot(x, y) / 2 for x, y, _ in v]
     land = patch("country", [(x, y, z - (0.03 if math.hypot(x, y) < NEAR + 0.5 else 0)) for x, y, z in v], f, [(x * k + 0.5, y * k + 0.5) for (x, y, _), k in zip(v, spread)], country(), 1.0)
