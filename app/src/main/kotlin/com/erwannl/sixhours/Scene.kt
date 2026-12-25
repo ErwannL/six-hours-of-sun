@@ -373,6 +373,9 @@ class Scene(private val models: Models) {
 
     fun positionOf(entity: Entity) = if (isSun(entity)) sunPosition else entity.position
 
+    /** Where the thing [id] stands on the table. */
+    fun placeOf(id: String) = things[id]?.entity?.position ?: Vector3.ZERO
+
     val sunPosition
         get() = sunBall.position
 

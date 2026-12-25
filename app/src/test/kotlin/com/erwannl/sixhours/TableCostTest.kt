@@ -29,7 +29,9 @@ class TableCostTest {
             val plot = file("plot").parts
             val small = file("cat").parts + file("hedgehog").parts
             val shadows = things + plot + small
-            val drawn = things + animals + lawn + plot
+            // The hand of light is only there in the first garden, in one shape at a time.
+            val hand = if (level == LEVELS[0]) file("hand").parts.take(1) else emptyList()
+            val drawn = things + animals + lawn + plot + hand
             val triangles = drawn.sumOf { it.triangles }
             println(
                 "${level.title}: ${drawn.size} meshes and ${shadows.size} again for shadows, $triangles triangles " +
@@ -51,6 +53,14 @@ class TableCostTest {
                 assertEquals(file(name).parts.map { Triple(it.name, it.triangles, it.points) }, file("table/$name").parts.map { Triple(it.name, it.triangles, it.points) }, name)
             }
         }
+    }
+
+    @Test
+    fun `the hand of light can open and close, and needs no picture`() {
+        val hand = file("hand")
+        assertEquals(setOf("open", "pinch"), hand.parts.map { it.name }.toSet())
+        assertEquals(0, hand.pictureBytes)
+        assertTrue(hand.triangles < 8_000)
     }
 
     @Test

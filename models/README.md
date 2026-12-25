@@ -24,6 +24,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, and the meadow with its wall, hedge, trees and hills (`python3 sky.py`) |
 | `animals.py` | robin, cat, hedgehog, bee |
+| `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
 | `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
 
 ## The rule that comes first: a true shadow
@@ -58,6 +59,7 @@ Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the me
 | `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |
 | `robin` | `body`, `head`, `wing_left`, `wing_right`: origins sit in the joints; turn a wing about the game's z to flap |
 | `bee` | `body`, `wing_left`, `wing_right` |
+| `hand` | `open`, and `pinch` while it holds something: its finger tips are at the origin |
 
 Sizes in metres: robin 0.19 from beak to tail, cat 0.45, hedgehog 0.3, bee 0.06. On the table a robin is 1 cm long: scale it by two.
 `strawberry`, `sunflower` and `mint` stand in `bed` like the first three crops, from 0.215 m up.

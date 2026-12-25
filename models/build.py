@@ -9,6 +9,7 @@ from PIL import Image
 
 import animals
 import buildings
+import hand
 import plants
 import table
 import things
@@ -54,6 +55,7 @@ MODELS = {
     "cat": animals.cat,
     "hedgehog": animals.hedgehog,
     "bee": animals.bee,
+    "hand": hand.hand,
     "lawn": lambda: plants.lawn(plants.foliage_picture()),
 }
 

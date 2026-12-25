@@ -183,6 +183,12 @@ object Visit {
         ready = null
     }
 
+    /**
+     * Whether the first garden may be shown by a hand of light before there is a page: only to whoever opened the app by
+     * its icon, and only until that is over. The table knows whether the player still needs it.
+     */
+    var teaching by mutableStateOf(false)
+
     /** Asked for on the command line, to look at the full-size garden without a hand on the button. */
     var stepInAtOnce = false
 
@@ -230,6 +236,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         Visit.tour.wanted = intent.getBooleanExtra("tour", false)
         Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
         if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
+        Visit.teaching = level == 0 && !Visit.tour.wanted && !Visit.stepInAtOnce
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
         Visit.arrived = false
@@ -352,14 +359,14 @@ private fun Table() {
             Visit.models.fetchQuietly(GUESTS) { notNow() || Visit.busy }
             Log.i(TAG, "everything for the full-size garden is loaded")
         }
-        snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing) }
+        snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing, Visit.teaching) }
             .collectLatest {
                 // Only a garden that the player leaves as it is for a while is worth the work.
                 delay(RESTS)
                 // They come one by one: all at once would hold up the table. What never comes is left out.
                 Visit.models.fetchQuietly(game.fullSize + MEADOW) { notNow() || game.touring }
                 while (Memory.short) delay(1000)
-                if (!game.placing && !game.touring && !opening && !Visit.inside) Visit.prepareAhead(app)
+                if (!game.placing && !game.touring && !opening && !Visit.inside && !Visit.teaching) Visit.prepareAhead(app)
             }
     }
     LaunchedEffect(Unit) {
