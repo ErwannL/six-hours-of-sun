@@ -618,7 +618,7 @@ private const val SUNLIGHT = 2900f
 private const val SHADOW_FROM = 0.7f
 
 private class Paint {
-    val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.42f, metal = 0.6f)
+    val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.5f, metal = 0.6f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
 
     /** Brass that can still be made out in the shade of a house. */

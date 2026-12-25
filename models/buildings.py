@@ -534,8 +534,9 @@ def shed():
     # Tools against the side wall and a lamp by the door, so that somebody lives here.
     right = w / 2
     handle = wood("#D9B27C", "#94683C", "Z", 0)
-    for y, blade in ((-0.3, "spade"), (0.05, "fork"), (0.38, "rake")):
-        parts.append(tube([(right + 0.14, y, 0.05), (right + 0.03, y, 1.35)], [0.016, 0.016], handle, 6))
+    # Each handle ends where the iron begins.
+    for y, blade, foot in ((-0.3, "spade", 0.28), (0.05, "fork", 0.27), (0.38, "rake", 0.08)):
+        parts.append(tube([(right + 0.14 - (foot - 0.05) * 0.085, y, foot), (right + 0.03, y, 1.35)], [0.016, 0.016], handle, 6))
         if blade == "spade":
             parts.append(box((0.02, 0.2, 0.28), (right + 0.13, y, 0.16), iron))
         else:
@@ -656,9 +657,9 @@ def plot():
         scale = (0.35, 7, 7) if along == "X" else (7, 0.35, 7)
         grain = p.noise(2.2, 10, 0.7, p.stretch(scale), 1.2)
         base = p.ramp(grain, (0.28, "#3A2114"), (0.5, "#7B4B2B"), (0.72, "#A9713F"))
-        return p.done(base, p.ramp(grain, (0.3, "#6A6A6A"), (0.7, "#4C4C4C")), grain, 0.004, edge=0.012)
+        return p.done(base, p.ramp(grain, (0.3, "#D0D0D0"), (0.7, "#BABABA")), grain, 0.004, edge=0.012)
 
-    brass = plain("#D2A04A", 0.28, name="brass", edge=0.006)
+    brass = plain("#D2A04A", 0.45, name="brass", edge=0.006)
     paints = {"X": walnut("X"), "Y": walnut("Y")}
     outline = [
         (4.84, -0.645, 0), (5.07, -0.47, 0), (5.1, -0.435, 0), (5.17, -0.43, 0), (5.2, -0.43, 1), (5.52, -0.43, 0), (5.55, -0.43, 1),
