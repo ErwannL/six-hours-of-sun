@@ -155,16 +155,19 @@ private val Shade = ShadeInk
 @Composable
 fun ThiefFace(name: ThiefName, perMetre: Dp) {
     val shape = RoundedCornerShape(14.dp)
+    // The words grow with the plate, or they are cut where a metre has fewer dots.
+    val size = perMetre.value / 1360
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Box(Modifier.size(perMetre * WIDE.toFloat(), perMetre * HIGH.toFloat()), contentAlignment = Alignment.BottomCenter) {
             if (!name.shows) return@Box
             Column(
-                Modifier.clip(shape).background(PaperLight).border(2.5.dp, Shade, shape).padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.clip(shape).background(PaperLight).border(2.5.dp, Shade, shape).padding(horizontal = 12.dp * size, vertical = 3.dp * size),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Words(name.who, 20, color = Shade, weight = FontWeight.SemiBold, align = TextAlign.Center)
+                Words(name.who, (20 * size).toInt(), color = Shade, weight = FontWeight.SemiBold, align = TextAlign.Center)
                 // Two visits in one day are longer than one, and still have to fit.
-                Words(name.hours, if (name.hours.length <= 17) 22 else if (name.hours.length <= 24) 17 else 14, weight = FontWeight.Bold, align = TextAlign.Center)
+                val long = name.hours.length > 17
+                Words(name.hours, ((if (long) 17 else 21) * size).toInt(), weight = FontWeight.Bold, lines = if (long) 2 else 1, align = TextAlign.Center)
             }
         }
     }

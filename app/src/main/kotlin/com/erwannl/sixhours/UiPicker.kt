@@ -39,10 +39,9 @@ fun Picker(game: Game, onTour: (() -> Unit)? = null, onLetters: () -> Unit, onCl
         }
         onTour?.let { Tool(PLAY, "Tour", Modifier.width(84.dp), onClick = it) }
         Tool(MAIL, "Letters", Modifier.width(84.dp), enabled = game.found.isNotEmpty(), onClick = onLetters)
-        if (pages > 1) {
-            Tool(BACK, "Back", Modifier.width(84.dp), enabled = page > 0) { page-- }
-            Tool(NEXT, "More", Modifier.width(84.dp), enabled = page < pages - 1) { page++ }
-        }
+        // One button for both ways: with two of them the title and the stars are cut short.
+        val last = page == pages - 1
+        if (pages > 1) Tool(if (last) BACK else NEXT, if (last) "Back" else "More", Modifier.width(84.dp)) { page = if (last) 0 else page + 1 }
         Tool(CLOSE, "Close", Modifier.width(84.dp), onClick = onClose)
     }
     LEVELS.indices.drop(page * ON_A_PAGE).take(ON_A_PAGE).chunked(ACROSS).forEach { row ->
