@@ -21,13 +21,13 @@ import androidx.compose.ui.unit.dp
 import sixhours.LEVELS
 
 private const val ACROSS = 3
-private const val ON_A_PAGE = 9
+private const val ON_A_PAGE = 6
 
-/** The contents page: every garden with its place and its stars. */
+/** The contents page: every garden with its place and its stars, and below them always the player's own. */
 @Composable
 fun Picker(game: Game, onClose: () -> Unit) {
     val pages = (LEVELS.size + ON_A_PAGE - 1) / ON_A_PAGE
-    var page by remember { mutableIntStateOf(game.levelIndex / ON_A_PAGE) }
+    var page by remember { mutableIntStateOf((game.levelIndex / ON_A_PAGE).coerceAtMost(pages - 1)) }
     Row(
         Modifier.fillMaxWidth().height(76.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -55,6 +55,10 @@ fun Picker(game: Game, onClose: () -> Unit) {
             // A short last row keeps its cards as wide as the others.
             repeat(ACROSS - row.size) { Spacer(Modifier.weight(1f)) }
         }
+    }
+    OwnCard(here = game.own) {
+        if (!game.own) game.openOwn()
+        onClose()
     }
 }
 

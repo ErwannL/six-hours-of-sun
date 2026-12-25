@@ -198,7 +198,7 @@ val LEVELS =
                     listOf(
                         house(-1.25, 3.0),
                         bed(Crop.TOMATO, -1.5, 1.0, true),
-                        bed(Crop.LETTUCE, 0.0, -0.5, true, turned = true),
+                        bed(Crop.MINT, 0.0, -0.5, true, turned = true),
                         shed(4.0, 3.0, movable = false),
                         tree(1.0, -3.0, movable = false),
                     )
@@ -288,7 +288,7 @@ val LEVELS =
                     listOf(
                         house(-0.75, 3.5),
                         bed(Crop.STRAWBERRY, 3.0, -2.5, true),
-                        bed(Crop.MINT, -3.0, -0.5, true),
+                        bed(Crop.LETTUCE, -3.0, -0.5, true),
                         bed(Crop.FERN, 3.0, -4.0, true, turned = true),
                         tree(-1.5, -1.0),
                         shed(-3.0, -3.0),

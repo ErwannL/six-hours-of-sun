@@ -240,16 +240,26 @@ fun DayRuler(sun: Sun, hour: Double, onHour: (Double) -> Unit) {
                     drawCircle(SunGold, knob * 0.17f, Offset(knob / 2, knob / 2))
                 }
             }
-            Edge("Sunrise ${clock(sun.sunrise)}", sun.sunrise)
-            Edge("Sunset ${clock(sun.sunset)}", sun.sunset)
+            when {
+                sun.neverSets -> Edge("The sun never sets", 12.0)
+                sun.dayLength == 0.0 -> Edge("The sun never rises", 12.0)
+                else -> {
+                    // In a short winter's day the two names step aside for each other. Noon stays halfway.
+                    val apart = maxOf(sun.dayLength / 2, 24.0 * (EDGE / 2 / DAY))
+                    Edge("Sunrise ${clock(sun.sunrise)}", 12 - apart)
+                    Edge("Sunset ${clock(sun.sunset)}", 12 + apart)
+                }
+            }
         }
     }
 }
 
+private val EDGE = 140.dp
+
 /** The name of a moment, under it, but never off the ruler. */
 @Composable
 private fun Edge(words: String, hour: Double) {
-    val width = 136.dp
+    val width = if (hour == 12.0) 200.dp else EDGE
     val left = (DAY * (hour / 24).toFloat() - width / 2).coerceIn(0.dp, DAY - width)
     Box(Modifier.offset(left, 32.dp).width(width), contentAlignment = Alignment.Center) {
         Words(words, 20, color = InkSoft)

@@ -18,11 +18,32 @@ class OwnGardenTest {
 
     @Test
     fun `a latitude has a name and a house`() {
-        assertEquals(Place("43° N", 43.1, Style.TOULON), placeAt(43.1))
-        assertEquals(Place("38° S", -37.8, Style.MELBOURNE), placeAt(-37.8))
-        assertEquals("The equator, 0°", placeAt(-0.2).label)
+        assertEquals(Place("Toulon, 43° N", 43.1, Style.TOULON), placeAt(43.1))
+        assertEquals(Place("34° S", -34.0, Style.MELBOURNE), placeAt(-34.0))
+        assertEquals("The equator, 0°", placeAt(0.0).label)
         assertEquals(Style.EDINBURGH, placeAt(65.0).style)
         assertEquals(80.0, placeAt(90.0).latitude)
+    }
+
+    @Test
+    fun `places with a name are easy to find, and every degree can be reached`() {
+        assertEquals(43.1, tidyLatitude(44.4, reach = 1.5))
+        assertEquals(45.0, tidyLatitude(44.7, reach = 1.5))
+        assertEquals(LANDMARKS, LANDMARKS.sortedBy { it.latitude })
+        var at = -80.0
+        val seen = mutableListOf(at)
+        while (at < 80) at = stepLatitude(at, 1).also { assertTrue(it > at); seen += it }
+        assertEquals(161, seen.size)
+        assertTrue(seen.containsAll(LANDMARKS.map { it.latitude }))
+        for (stop in seen.reversed()) assertEquals(stop, at).also { at = stepLatitude(at, -1) }
+        assertEquals(-80.0, at)
+        assertEquals(listOf(1, 365, 173), listOf(stepDay(365, 1), stepDay(1, -1), stepDay(172, 1)))
+    }
+
+    @Test
+    fun `a thing knows its corner`() {
+        val corners = listOf(0.0 to 0.0, -4.0 to -4.0, 3.0 to 0.5, 0.0 to 3.0).map { (x, z) -> Thing("fern", Kind.BED, x, z).corner }
+        assertEquals(listOf("middle", "north-west", "east", "south"), corners)
     }
 
     @Test

@@ -52,6 +52,7 @@ val PAGE_WIDTH: Dp = WIDTH - PAD * 2
 fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
+    var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
     val steps = rememberFirstSteps(game) { playing }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
@@ -72,14 +73,17 @@ fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
                     FirstLesson(steps, Modifier.weight(1f))
                     return@Column
                 }
-                SeasonTabs(game)
-                // The first garden waits for its last step, and nobody is hurried while something is in hand.
-                if (game.solved && !game.placing && !steps.showing) {
-                    Solved(game) { if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
-                    HappyRow(game.days.getValue(game.season))
-                } else {
-                    Message(game, steps)
-                    Beds(game)
+                if (game.own) OwnGardenPages(game, ownPage) { ownPage = it }
+                else {
+                    SeasonTabs(game)
+                    // The first garden waits for its last step, and nobody is hurried while something is in hand.
+                    if (game.solved && !game.placing && !steps.showing) {
+                        Solved(game) { if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
+                        HappyRow(game.days.getValue(game.season))
+                    } else {
+                        Message(game, steps)
+                        Beds(game)
+                    }
                 }
                 DayRuler(game.sun, game.hour) {
                     playing = false
@@ -117,7 +121,9 @@ private fun Header(game: Game, bare: Boolean, onStepInside: (() -> Unit)?, onPic
         Column(Modifier.weight(1f)) {
             // Two dates have their own tabs.
             val date = level.seasons.singleOrNull()?.let { ", ${it.label}" }.orEmpty()
-            Words("${game.levelIndex + 1}. ${level.place.label}$date", 20, color = BrassInk, weight = FontWeight.SemiBold)
+            // The player's own garden has no number: it does not come after another.
+            val number = if (game.own) "" else "${game.levelIndex + 1}. "
+            Words("$number${level.place.label}$date", 20, color = BrassInk, weight = FontWeight.SemiBold)
             // A long title is written smaller rather than cut.
             val size = if (level.title.length <= 18) 32 else if (onStepInside == null) 29 else 26
             Words(level.title, size, weight = FontWeight.Bold, book = true)
@@ -198,9 +204,10 @@ private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
 
 /** The beds share the room between the message and the ruler, and say as much as fits in it. */
 @Composable
-private fun ColumnScope.Beds(game: Game) =
+fun ColumnScope.Beds(game: Game) =
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val beds = game.days.getValue(game.season)
+        if (beds.isEmpty()) return@BoxWithConstraints
         val gap = 8.dp
         val each = (maxHeight - gap * (beds.size - 1)) / beds.size
         val detail = Detail.fitting(each)
@@ -216,11 +223,12 @@ private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> U
     var thinking by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val even = Modifier.weight(1f)
-        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, wanted = wanted, onClick = onPlay)
+        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, enabled = game.sun.dayLength > 0, wanted = wanted, onClick = onPlay)
         Tool(UNDO, "Undo", even, enabled = game.canUndo) { game.undo() }
         Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden) { game.restart() }
         val hinted = game.hint != null
-        Tool(if (hinted) CLOSE else HINT, if (hinted) "Hide" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved) {
+        // Without a goal there is nothing to give a hint about.
+        if (!game.own) Tool(if (hinted) CLOSE else HINT, if (hinted) "Hide" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved) {
             if (hinted) game.clearHint()
             else scope.launch {
                 thinking = true

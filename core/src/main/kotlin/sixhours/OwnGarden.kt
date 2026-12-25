@@ -25,12 +25,26 @@ fun seasonOf(dayOfYear: Int): Season {
     error("a year has 365 days")
 }
 
-/** Any place, by how far it is from the equator. */
+/** Any place, by how far it is from the equator. The ones the player knows from the gardens have names. */
 fun placeAt(latitude: Double): Place {
     val at = latitude.coerceIn(LATITUDES)
+    LANDMARKS.find { it.latitude == at }?.let { return it }
     val degrees = abs(at).roundToInt()
     return Place(if (degrees == 0) "The equator, 0°" else "$degrees° ${if (at > 0) "N" else "S"}", at)
 }
+
+/** A whole degree, or the place with a name that is no more than [reach] degrees away. */
+fun tidyLatitude(degrees: Double, reach: Double = 0.5): Double {
+    val at = degrees.coerceIn(LATITUDES)
+    val near = LANDMARKS.minBy { abs(it.latitude - at) }.latitude
+    return if (abs(near - at) <= reach) near else at.roundToInt().toDouble()
+}
+
+/** One degree further north ([by] is 1) or south (-1), and never past a place with a name. */
+fun stepLatitude(from: Double, by: Int) = tidyLatitude(from.roundToInt() + by.toDouble())
+
+/** The day before or after, round the year. */
+fun stepDay(from: Int, by: Int) = (from - 1 + by).mod(DAYS.last) + 1
 
 /** A garden without a goal: the player says where on earth it is, what day it is and what stands in it. */
 data class OwnGarden(val latitude: Double = 43.1, val dayOfYear: Int = JUNE.dayOfYear, val garden: Garden = OWN_START) {
@@ -109,5 +123,13 @@ fun Garden.add(kind: Kind, crop: Crop? = null): Garden? {
             ?.let { Garden(things + it) }
     }
 }
+
+/** Where on the plot it stands, in words, to tell two of a kind apart. */
+val Thing.corner: String
+    get() {
+        val northSouth = if (z < -PLOT / 6) "north" else if (z > PLOT / 6) "south" else null
+        val eastWest = if (x < -PLOT / 6) "west" else if (x > PLOT / 6) "east" else null
+        return listOfNotNull(northSouth, eastWest).joinToString("-").ifEmpty { "middle" }
+    }
 
 fun Garden.remove(id: String) = Garden(things.filter { it.id != id })

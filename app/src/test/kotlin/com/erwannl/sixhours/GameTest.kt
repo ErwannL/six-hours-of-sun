@@ -6,6 +6,7 @@ import sixhours.Kind
 import sixhours.LEVELS
 import sixhours.OWN_START
 import sixhours.Progress
+import sixhours.Sun
 import sixhours.save
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -210,4 +211,15 @@ class GameTest {
     @Test
     fun `a fresh game has nothing to tell`() =
         assertEquals(Progress(reached = LEVELS[0].title, playing = LEVELS[0].title to 0), Progress.restore(Game().apply { resume(null) }.progress()))
+
+    @Test
+    fun `the pages of the own garden find words for any day and any shelf`() {
+        assertEquals("the noon sun is 89° high" to "13.4 h from sunrise to sunset", Sun(-22.9, 355).let { noonInWords(it) to dayInWords(it) })
+        assertEquals("the noon sun stays down" to "the sun never rises", Sun(80.0, 355).let { noonInWords(it) to dayInWords(it) })
+        assertEquals("the sun never sets", dayInWords(Sun(80.0, 172)))
+        val all = Kind.entries.toSet()
+        assertTrue("3 of 12" in shelfNote(3, all))
+        assertTrue("pale" in shelfNote(7, all - Kind.HOUSE))
+        assertTrue("first" in shelfNote(12, emptySet()))
+    }
 }
