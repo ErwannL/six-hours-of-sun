@@ -11,7 +11,7 @@ behind both. **So far it has only been tested in the official PICO emulator, nev
 ## Two minutes with it
 
 ```sh
-adb install -r app-debug.apk
+adb install -r app-release.apk
 adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ez tour true
 ```
 
@@ -89,14 +89,14 @@ Needs the Android SDK, platform 35.
 
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest   # 179 tests, no headset needed
-./gradlew :app:assembleRelease                  # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 
 The tests hold the sun against known heights and day lengths, and check what the gardens say about it. For every garden they
 try all solutions of one or two moves and 100,000 random layouts. They fail if a garden cannot be solved, promises
 the wrong number of moves, or is clearly easier than the one before. They also play whole games and the tour.
 
-A debug build can be started in one place, after `adb shell am force-stop com.erwannl.sixhours`:
+It can be started in one place, after `adb shell am force-stop com.erwannl.sixhours`:
 
 | Extra | What it opens |
 | --- | --- |
