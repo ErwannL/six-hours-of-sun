@@ -185,7 +185,7 @@ class House:
 
 def clay_roof(house, eaves, rise):
     """A low roof with four slopes under round tiles, laid one by one."""
-    out = 0.15
+    out = 0.09
     long, deep = HOUSE[0] / 2 + out, WALL + out
     ridge = long - deep
     under = wood("#A88560", "#6B4C30", "X", 0.2)

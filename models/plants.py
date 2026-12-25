@@ -461,6 +461,8 @@ def climb(p, bloom, wall=1.25, height=3.95, leaves=300, inwards=1.5, kind="tree"
                 flowers = bloom and random.random() < 0.4
                 long = random.uniform(0.12, 0.18) * (0.8 if flowers else 1)
                 p.leaf(at, out, (0, side, 0.5), long, long * 0.85, bloom if flowers else kind, 0.4 + 4.5 * proud + random.uniform(-0.1, 0.1), 0.1, 0.15, 1)
+    for v in p.v:
+        v.y = min(max(v.y, -wall - 0.19), wall + 0.19)
     return p
 
 
@@ -522,7 +524,7 @@ def lawn(image):
         uv.extend([spot] * 6)
         n.extend([Vector((ox * 2.5, oy * 2.5, 1)).normalized()] * 6)
 
-    side = 124
+    side = 123
     for i in range(side):
         for j in range(side):
             x = (i + random.random()) / side * 9.94 - 4.97
