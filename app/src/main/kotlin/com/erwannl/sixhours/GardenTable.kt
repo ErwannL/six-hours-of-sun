@@ -1,6 +1,5 @@
 package com.erwannl.sixhours
 
-import android.content.Context
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
@@ -55,15 +54,10 @@ import sixhours.turning
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable() {
+fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val save = remember { context.getSharedPreferences("game", Context.MODE_PRIVATE) }
-    val game = remember {
-        Game().apply {
-            LaunchActivity.levelToTest?.let { open(it) } ?: resume(save.getString(LAST_GARDEN, null))
-        }
-    }
     val scene = remember { Scene() }
+    DisposableEffect(Unit) { onDispose { scene.close() } }
     val sounds = remember { Sounds(scene) }
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
@@ -113,7 +107,7 @@ fun GardenTable() {
         snapshotFlow { game.saved() }
             .collectLatest {
                 delay(300)
-                save.edit().putString(LAST_GARDEN, it).apply()
+                saveGarden(context, it)
             }
     }
     PlaySounds(game, scene, sounds)
@@ -195,7 +189,7 @@ fun GardenTable() {
             scene.signs.forEachIndexed { i, sign -> attachments.entity("$BED_SIGN $i")?.let(sign::carry) }
         },
         attachments = {
-            AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game) } }
+            AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game, onStepInside) } }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) }

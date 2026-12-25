@@ -1,0 +1,244 @@
+package com.erwannl.sixhours
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.pico.spatial.core.ecs.BoundingBox
+import com.pico.spatial.core.ecs.DirectionalLightComponent
+import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.ImageBasedLightSource
+import com.pico.spatial.core.ecs.LoadType
+import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.StageEnvironmentLightingComponent
+import com.pico.spatial.core.ecs.light.ShadowProjectionType
+import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.ImageBasedLightingGenerationOption
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.TextureResource
+import com.pico.spatial.core.ecs.resource.UnlitMaterial
+import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector2
+import com.pico.spatial.core.math.Vector3
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import sixhours.Vec
+import sixhours.daylight
+import sixhours.skyColour
+
+/** Far enough to look endless, and beyond the hills of models/sky.py, which end 78 m from the plot. */
+private const val SKY = 100f
+private const val CLOUDS = 98f
+private const val SUN_AWAY = 94.0
+
+/** Three times as wide as the real sun. At its true half degree it looks like a dot in a headset. */
+private const val SUN_SIZE = 1.3f
+private const val GLOW_SIZE = 38f
+
+/** The picture of the sky is small: it holds only soft colours, and is painted again as the sun moves. */
+private const val ACROSS = 96
+private const val UP = 64
+
+private const val SUNLIGHT = 2200f
+
+/** From where the light shines, and the square it covers: the whole plot with the house and the tree. */
+private const val LAMP_AWAY = 30.0
+private const val LAMP_WIDTH = 19f
+private const val LAMP_REACH = 110f
+
+private const val TAG = "SixHours"
+
+/** The sky over the full-size garden, and all the light that comes from it. North is -z, as in the garden. */
+class SkyDome {
+    val entity = Entity()
+
+    private val air = unlit(BlendingMode.OPAQUE)
+    private val clouds = unlit(BlendingMode.ADD)
+    private val disc = unlit(BlendingMode.OPAQUE)
+    private val glow = unlit(BlendingMode.ADD)
+    private val cloudDome = ModelEntity(domeMesh(CLOUDS, "clouds"), clouds)
+    private val sun = Entity()
+    private val lamp = Entity()
+    private val sunlight = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true)
+    private var picture: TextureResource? = null
+    private var everywhere: StageEnvironmentLightingComponent? = null
+
+    init {
+        entity.addChild(ModelEntity(domeMesh(SKY, "sky"), air))
+        entity.addChild(cloudDome)
+        sun.addChild(ModelEntity(MeshResource.createSphere(SUN_SIZE), disc))
+        sun.addChild(ModelEntity(squareMesh(GLOW_SIZE), glow))
+        glow.setBaseColorTexture(TextureResource.create(glowPicture()))
+        entity.addChild(sun)
+        entity.shadows(casts = false, receives = false)
+        // The usual shadow stretches over everything in view, up to the hills, and turns to blocks at one's
+        // feet. This one covers the plot only. Whatever lies in its shadow outside is in the same beam.
+        sunlight.shadowProjectionType = ShadowProjectionType.Fixed(1f, LAMP_REACH, LAMP_WIDTH, LAMP_WIDTH)
+        lamp.components.set(sunlight)
+    }
+
+    /** The lamp belongs to the garden, not to the sky around the player: its beam is centred on the plot. */
+    fun lightUp(garden: Entity) = garden.addChild(lamp)
+
+    fun showClouds(bitmap: Bitmap) = clouds.setBaseColorTexture(TextureResource.create(bitmap))
+
+    /** The soft light of the sky itself, which fills the shadows. Without it the system's own stays on. */
+    suspend fun loadSkylight() {
+        for (path in listOf("models/skylight.png", "asset://models/skylight.png")) {
+            try {
+                val texture =
+                    withContext(Dispatchers.IO) {
+                        TextureResource.load(path, LoadType.FROM_ASSETS, ImageBasedLightingGenerationOption())
+                    }
+                everywhere =
+                    StageEnvironmentLightingComponent(ImageBasedLightSource.Single(texture), SOFT_LIGHT)
+                        .also { entity.components.set(it) }
+                return
+            } catch (e: com.pico.spatial.core.ecs.resource.ResourceLoadingException) {
+                Log.w(TAG, "no light from the sky at $path", e)
+            }
+        }
+    }
+
+    /** Everything about the sun that costs next to nothing: done on every step. */
+    fun moveSun(direction: Vec) {
+        sun.position = (direction * SUN_AWAY).metres()
+        // Its glow is a flat picture that faces the player.
+        sun.quaternion = lightTowards(direction * -1.0)
+        lamp.position = (direction * LAMP_AWAY).metres()
+        lamp.quaternion = lightTowards(direction)
+
+        // The same colours as on the table: low sun shines through more air, turns orange and weakens.
+        val clear = clearness(direction)
+        sunlight.color = Color4(1f, 0.52f + 0.41f * clear, 0.22f + 0.60f * clear, 1f)
+        sunlight.intensity = SUNLIGHT * (0.3f + 0.7f * clear)
+        disc.setBaseColor(Color4(1f, 0.80f + 0.18f * clear, 0.5f + 0.42f * clear, 1f))
+        glow.setBaseColor(Color4(1f, 0.55f + 0.37f * clear, 0.22f + 0.56f * clear, 1f))
+        val day = daylight(direction).toFloat()
+        val bright = 0.72f + 0.1f * day
+        clouds.setBaseColor(Color4(bright, bright * (0.6f + 0.4f * day), bright * (0.46f + 0.54f * day), 1f))
+        everywhere?.intensityExponent = SOFT_LIGHT - 1.6f * (1 - day)
+    }
+
+    fun showAir(bitmap: Bitmap) {
+        val next = TextureResource.create(bitmap)
+        air.setBaseColorTexture(next)
+        picture?.close()
+        picture = next
+    }
+
+    /** Clouds drift too slowly to be felt, only noticed after a while. */
+    fun tick(time: Float) {
+        cloudDome.quaternion = aboutY(time * 0.02f)
+    }
+
+    companion object {
+        /** A power of two. Eight is what PICO's own sample room uses. */
+        private const val SOFT_LIGHT = 8f
+
+        /** Slow enough for a frame to be missed: call it away from the main thread. */
+        fun paintAir(sun: Vec): Bitmap {
+            val pixels =
+                IntArray(ACROSS * UP) { i ->
+                    // The first and the last column are the same direction, so that no seam shows.
+                    val around = 2 * PI * (i % ACROSS) / (ACROSS - 1)
+                    val height = PI / 2 * (1 - (i / ACROSS) / (UP - 1.0))
+                    val c = skyColour(towards(around, height), sun)
+                    (0xFF shl 24) or (c.r.level() shl 16) or (c.g.level() shl 8) or c.b.level()
+                }
+            return Bitmap.createBitmap(pixels, ACROSS, UP, Bitmap.Config.ARGB_8888)
+        }
+    }
+}
+
+/** 0 at sunrise and sunset, 1 when the sun is high: how clear the air is that its light comes through. */
+fun clearness(sun: Vec) = (sun.y.toFloat() / 0.5f).coerceIn(0f, 1f).let { it * (2 - it) }
+
+fun Vec.metres() = Vector3(x.toFloat(), y.toFloat(), z.toFloat())
+
+private fun Double.level() = (this * 255 + 0.5).toInt().coerceIn(0, 255)
+
+/** [around] goes from north by east, in radians. */
+private fun towards(around: Double, height: Double) =
+    Vec(sin(around) * cos(height), sin(height), -cos(around) * cos(height))
+
+private fun unlit(mode: BlendingMode) =
+    UnlitMaterial.create(mode).apply {
+        // Painted colours, to be shown as they are.
+        setApplyToneMapping(false)
+    }
+
+/**
+ * A ball seen from inside. Its picture goes around from north by east, and from the horizon at the bottom
+ * to straight up at the top. Below the horizon the lowest line goes on, down to [lowest] degrees.
+ */
+fun domeMesh(radius: Float, name: String, lowest: Int = -12): MeshResource {
+    val sides = 48
+    val rows = 24
+    val points =
+        (0..rows).flatMap { row ->
+            val height = Math.toRadians(lowest + (90.0 - lowest) * row / rows)
+            (0..sides).map { side -> height to 2 * PI * side / sides }
+        }
+    return MeshResource.createWithMeshModel(
+        MeshModel(
+            positions = points.map { (height, around) -> towards(around, height).metres() * radius },
+            triangleIndices =
+                (0 until rows).flatMap { row ->
+                    (0 until sides).flatMap { side ->
+                        val a = row * (sides + 1) + side
+                        val above = a + sides + 1
+                        listOf(a, a + 1, above + 1, a, above + 1, above)
+                    }
+                },
+            normals = points.map { (height, around) -> towards(around, height).metres() * -1f },
+            tangents = emptyList(),
+            uv0 =
+                points.map { (height, around) ->
+                    // To the middle of the outer pixels, never past them.
+                    Vector2(
+                        ((0.5 + around / (2 * PI) * (ACROSS - 1)) / ACROSS).toFloat(),
+                        ((0.5 + (height / (PI / 2)).coerceAtLeast(0.0) * (UP - 1)) / UP).toFloat(),
+                    )
+                },
+        ),
+        BoundingBox(Vector3(-radius, -radius, -radius), Vector3(radius, radius, radius)),
+        name,
+    )
+}
+
+/** Stands upright and faces +z. */
+private fun squareMesh(size: Float): MeshResource {
+    val half = size / 2
+    val corners = listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)
+    return MeshResource.createWithMeshModel(
+        MeshModel(
+            positions = corners.map { (x, y) -> Vector3(x * half, y * half, 0f) },
+            triangleIndices = listOf(0, 1, 2, 0, 2, 3),
+            normals = corners.map { Vector3(0f, 0f, 1f) },
+            tangents = emptyList(),
+            uv0 = corners.map { (x, y) -> Vector2((x + 1) / 2, (y + 1) / 2) },
+        ),
+        BoundingBox(Vector3(-half, -half, -0.01f), Vector3(half, half, 0.01f)),
+        "glow",
+    )
+}
+
+/** Light on black, to be added to the sky: bright around the sun and nothing at the edge. */
+private fun glowPicture(): Bitmap {
+    val size = 128
+    val pixels =
+        IntArray(size * size) { i ->
+            val x = (i % size + 0.5) / size * 2 - 1
+            val y = (i / size + 0.5) / size * 2 - 1
+            val far = sqrt(x * x + y * y)
+            val light = (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far).coerceAtLeast(0.0)
+            val level = light.level()
+            (0xFF shl 24) or (level shl 16) or (level shl 8) or level
+        }
+    return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+}

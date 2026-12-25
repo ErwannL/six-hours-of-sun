@@ -438,6 +438,14 @@ class Scene {
         petals.tick(goldenTime, golden)
     }
 
+    /** Frees every model: the full-size garden is about to load its own. */
+    fun close() {
+        (listOf(root) + built.values).forEach { if (it.valid) it.destroy(true) }
+        models.close()
+    }
+
+    private var crown: Entity? = null
+
     private suspend fun model(name: String) =
         models.make(name).also { it.scale = Vector3(SCALE, SCALE, SCALE) }
 
@@ -642,7 +650,7 @@ fun aboutY(degrees: Float) = Quat(0f, sine(degrees), 0f, cosine(degrees))
 fun aboutZ(degrees: Float) = Quat(0f, 0f, sine(degrees), cosine(degrees))
 
 /** A light shines along its own -z axis: this turns -z to point away from the sun. */
-private fun lightTowards(sun: Vec): Quat {
+fun lightTowards(sun: Vec): Quat {
     // Shortest turn from (0, 0, -1) to -sun: axis = from × to, w = 1 + from · to.
     val w = 1 + sun.z
     if (w < 1e-6) return aboutY(180f)

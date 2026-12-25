@@ -1,53 +1,158 @@
 package com.erwannl.sixhours
 
 import android.app.Application
+import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.Form
+import com.pico.spatial.ui.foundation.dsl.Immersion
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
+import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
 import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.foundation.dsl.WorldScale
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.pico.spatial.ui.platform.LengthUnit
+import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import com.pico.spatial.ui.platform.containers.OpenStageResult
+import com.pico.spatial.ui.platform.containers.StageStyle
+import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import sixhours.LEVELS
 
 class SixHoursApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Visit.game.resume(savedGarden(this))
         launch(::sixHours)
     }
 }
 
+/** What the table and the full-size garden share. Each has an activity of its own, so it lives with the app. */
+object Visit {
+    /** The one game. The table writes it down, and the garden shows the same one. */
+    val game = Game()
+
+    /** Whether the player stands in the garden. The table closes when this turns true, the garden when false. */
+    var inside by mutableStateOf(false)
+
+    /** Asked for on the command line, to look at the full-size garden without a hand on the button. */
+    var stepInAtOnce = false
+}
+
+private const val GAME = "game"
+private const val LAST_GARDEN = "last garden"
+private const val TAG = "SixHours"
+
+private fun savedGarden(context: Context) =
+    context.getSharedPreferences(GAME, Context.MODE_PRIVATE).getString(LAST_GARDEN, null)
+
+fun saveGarden(context: Context, garden: String) =
+    context.getSharedPreferences(GAME, Context.MODE_PRIVATE).edit().putString(LAST_GARDEN, garden).apply()
+
 class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
+        // and to stand in it: --ez inside true
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             val level = intent.getIntExtra("level", 0)
-            if (level > 0) levelToTest = (level - 1).coerceIn(LEVELS.indices)
+            if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
+            Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
         }
+        // Whoever opens the app gets the table, whatever was left open.
+        Visit.inside = false
         super.onCreate(savedInstanceState)
-    }
-
-    companion object {
-        /** The garden asked for on the command line, which then opens instead of the last one played. */
-        var levelToTest: Int? = null
-            private set
     }
 }
 
-/** One volume, the size of a big model on a table. It can be left open next to other apps. */
+private const val TABLE = "garden"
+private const val GARDEN = "inside"
+
+/**
+ * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage
+ * that takes the whole space, for the same garden at its true size.
+ */
 fun sixHours(scope: SpatialAppScope) =
     with(scope) {
         WindowContainer(
-            id = "garden",
+            id = TABLE,
             form = Form.Volumetric,
             defaultSize = WindowContainerSize(1.5f, 0.9f, 0.9f, LengthUnit.Meters),
             enableMaterialBackground = false,
             worldScale = WorldScale.Fixed,
         ) {
-            PicoTheme { GardenTable() }
+            PicoTheme { Table() }
+        }
+        Stage(id = GARDEN, immersion = Immersion(default = 100, min = 0, max = 100)) {
+            PicoTheme { Inside() }
         }
     }
+
+@Composable
+private fun Table() {
+    val navigator = LocalSpatialNavigator.current
+    val scope = rememberCoroutineScope()
+    fun stepInside() {
+        scope.launch {
+            val answer = navigator.openStage(GARDEN, StageStyle.Full)
+            if (answer !is OpenStageResult.Allowed) Log.w(TAG, "the garden did not open: $answer")
+        }
+    }
+    LaunchedEffect(Unit) {
+        // The table goes only once the garden is there, and never leaves the player with neither.
+        snapshotFlow { Visit.inside }.first { it }
+        navigator.closeWindowContainer()
+    }
+    LaunchedEffect(Unit) {
+        if (!Visit.stepInAtOnce) return@LaunchedEffect
+        Visit.stepInAtOnce = false
+        delay(3000)
+        stepInside()
+    }
+    GardenTable(Visit.game, onStepInside = ::stepInside)
+}
+
+@Composable
+private fun Inside() {
+    val navigator = LocalSpatialNavigator.current
+    val app = LocalContext.current.applicationContext
+    DisposableEffect(Unit) {
+        Visit.inside = true
+        onDispose {
+            // Closed by the system, not by the button: the table is needed again.
+            if (Visit.inside) {
+                Visit.inside = false
+                try {
+                    app.openWindowContainer(TABLE)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "the table did not open again", e)
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { Visit.inside }.first { !it }
+        navigator.closeStage()
+    }
+    InsideGarden(
+        Visit.game,
+        onBack = {
+            navigator.openWindowContainer(TABLE)
+            Visit.inside = false
+        },
+    )
+}

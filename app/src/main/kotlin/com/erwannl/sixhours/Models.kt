@@ -19,6 +19,11 @@ class Models {
             "cannot copy $name"
         }
     }
+
+    fun close() {
+        originals.values.forEach { if (it.valid) it.destroy(true) }
+        originals.clear()
+    }
 }
 
 /** Houses are built from what each place has under its feet. */
