@@ -37,19 +37,21 @@ fewer than 350 dots to the metre.
 
 - `bury` throws away every triangle that no ray from outside can reach. Boxes may be piled up freely.
 - Round edges are baked into the normal map instead of being modelled.
-- A leaf is two triangles, folded along the middle, with a second pair for its underside. Nothing is transparent.
+- A leaf is a shape of two to eight triangles, with a second set for its underside. Nothing is transparent. A model takes
+  with it only the columns of the foliage picture that it wears.
+- Whatever stands far out in the meadow is only built on the side that can be seen from the garden.
 - A wall repeats a picture of one or two metres (node `wall`, and `foot` for its shaded foot). The rest of a house has a
   picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow 60,000, a house 9,200, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow 60,000, a house 9,200, the pergola 12,000, all else 8,000. Textures 1024, houses 2048.
 
 ## Nodes the game looks for
 
 | Model | Nodes |
 | --- | --- |
 | `house_*`, `cold_frame` | `glass`: painted by the game, so that lamps can be lit |
-| `tree` | `leaves`: sways |
+| `tree` | `leaves`: sways; `trunk` wears a bark that repeats; `nest_box` |
 | `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |
 | `robin` | `body`, `head`, `wing_left`, `wing_right`: origins sit in the joints; turn a wing about the game's z to flap |
 | `bee` | `body`, `wing_left`, `wing_right` |
