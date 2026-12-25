@@ -7,25 +7,52 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import sixhours.BedDay
+import sixhours.Crop
 import sixhours.Garden
+import sixhours.Hint
 import sixhours.History
-import sixhours.Level
+import sixhours.Kind
+import sixhours.LATITUDES
 import sixhours.LEVELS
+import sixhours.Level
+import sixhours.MOST_THINGS
+import sixhours.OwnGarden
+import sixhours.Progress
 import sixhours.Season
+import sixhours.Solver
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.add
 import sixhours.bestTurn
+import sixhours.leastMoves
+import sixhours.remove
 import sixhours.restore
 import sixhours.save
+
+/** Comes after the last level: the garden the player makes. */
+private val OWN = LEVELS.size
 
 /** What the player sees and can change. The garden's rules live in the core module. */
 class Game {
     var levelIndex by mutableIntStateOf(0)
         private set
 
-    val level by derivedStateOf { LEVELS[levelIndex] }
+    /** Whether the player's own garden is open, the one without a goal. */
+    val own
+        get() = levelIndex == OWN
+
+    /** Where and when the player's own garden is, and what stood in it when it was left. */
+    private var mine by mutableStateOf(OwnGarden())
+
+    private var done by mutableStateOf(Progress())
+
+    val level: Level by derivedStateOf { if (own) mine.level else LEVELS[levelIndex] }
 
     var season: Season by mutableStateOf(LEVELS[0].seasons[0])
 
@@ -37,12 +64,23 @@ class Game {
     val canUndo
         get() = history.canUndo
 
-    /** Solar time, always between sunrise and sunset. */
+    /** The changes made since the garden was opened or put back, less those taken back. */
+    val moves
+        get() = history.moves
+
+    /** Something worth doing, if the player asked and has not done it yet. */
+    var hint: Hint? by mutableStateOf(null)
+        private set
+
+    private var solver: Pair<Level, Solver>? = null
+    private val thinking = Mutex()
+
+    /** Solar time, always between sunrise and sunset. Where the sun never sets it goes round the clock. */
     var hour by mutableDoubleStateOf(10.0)
         private set
 
     /** How far the table is turned, in degrees. It always grows, so the table keeps its direction. */
-    var tableTurn by mutableFloatStateOf(bestTurn(LEVELS[0]))
+    var tableTurn by mutableFloatStateOf(LEVELS[0].garden.bestTurn(TIP, LEVELS[0].place.latitude).toFloat())
         private set
 
     val sun by derivedStateOf { Sun(level.place.latitude, season.dayOfYear) }
@@ -55,8 +93,9 @@ class Game {
         }
     }
 
+    /** Never while a thing is in hand: brushing past a good spot is not solving. One's own garden has no goal. */
     val solved by derivedStateOf {
-        days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
+        !own && !placing && days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
     }
 
     /** The beds that are happy, on each date. */
@@ -78,47 +117,177 @@ class Game {
 
     var soundOn by mutableStateOf(true)
 
-    val isLast by derivedStateOf { levelIndex == LEVELS.lastIndex }
+    val isLast by derivedStateOf { levelIndex >= LEVELS.lastIndex }
 
     /** Opens a level, with its things where [garden] has them. */
     fun open(index: Int, garden: Garden = LEVELS[index].garden) {
+        keepOwn()
+        show(index, garden)
+        done = done.opened(level)
+    }
+
+    /** Opens the player's own garden as it was left. */
+    fun openOwn() {
+        keepOwn()
+        show(OWN, mine.garden)
+    }
+
+    private fun show(index: Int, garden: Garden) {
         levelIndex = index
-        tableTurn = bestTurn(level)
+        placing = false
+        hint = null
+        solver = null
         season = level.seasons[0]
-        history = History(garden)
+        history = History(garden, if (own) 0 else level.leastMoves(garden))
+        tableTurn = garden.bestTurn(TIP, level.place.latitude).toFloat()
         showHour(10.0)
     }
 
-    fun saved() = save(level, garden)
+    private fun keepOwn() {
+        if (own) mine = mine.copy(garden = garden)
+    }
+
+    fun saved() = if (own) mine.copy(garden = garden).save() else save(level, garden)
 
     /** Goes back to the garden that was [saved], or to the first one. */
     fun resume(text: String?) {
+        val left = text?.let(OwnGarden::restore)
+        if (left != null) {
+            mine = left
+            show(OWN, left.garden)
+            return
+        }
         val (level, garden) = text?.let(::restore) ?: return open(0)
         open(LEVELS.indexOf(level), garden)
+        recount()
     }
 
-    fun restart() {
-        history = history.change(level.garden)
-        showHour(10.0)
+    /** What the player has done so far, as text to keep next to what [saved] gives. */
+    fun progress(): String =
+        done.copy(
+                playing = if (own) null else level.title to moves,
+                // One that was never opened is not worth writing down.
+                own = (if (own) mine.copy(garden = garden) else mine).takeIf { it != OwnGarden() },
+            )
+            .save()
+
+    /** Takes up what [progress] wrote. Works before [resume] and after it. */
+    fun resumeProgress(text: String?) {
+        val before = Progress.restore(text)
+        // What has been solved or opened since is kept.
+        val open = LEVELS.getOrNull(levelIndex)
+        done = if (open == null) before else before.opened(open)
+        if (!own) before.own?.let { mine = it }
+        recount()
     }
 
-    fun undo() {
-        history = history.undo()
+    /** A garden that was left half done goes on with the moves it had. */
+    private fun recount() {
+        val (title, moves) = done.playing ?: (level.title to 0)
+        if (title == level.title && garden != level.garden && !canUndo) history = History(garden, maxOf(moves, this.moves))
+        // Solved in an older version, which wrote nothing down.
+        if (best(levelIndex) == null) settle()
     }
+
+    /** From 0, not solved yet, to 3. */
+    fun stars(level: Int): Int = LEVELS.getOrNull(level)?.let(done::stars) ?: 0
+
+    /** The fewest moves the level was solved in. */
+    fun best(level: Int): Int? = LEVELS.getOrNull(level)?.let { done.best[it.title] }
+
+    fun unlocked(level: Int): Boolean = LEVELS.getOrNull(level)?.let { done.unlocked(it) } ?: false
+
+    /** Works out what to move next and shows it as [hint]. Takes a moment, but not on this thread. */
+    suspend fun hint() {
+        if (own || solved) return
+        val level = level
+        val garden = garden
+        val found =
+            thinking.withLock {
+                val known = solver?.takeIf { it.first == level } ?: (level to Solver(level))
+                withContext(Dispatchers.Default) { known.second.hint(garden) }.also { if (this.level == level) solver = known }
+            }
+        // The player may have gone on in the meantime.
+        if (this.level == level && this.garden == garden) hint = found
+    }
+
+    fun clearHint() {
+        hint = null
+    }
+
+    fun restart() = changed { it.restart(level.garden) }.also { showHour(10.0) }
+
+    fun undo() = changed { it.undo() }
+
+    /** A change by hand: a hint may have been followed, and the garden may be solved. */
+    private fun changed(change: (History) -> History) {
+        val before = garden
+        history = change(history)
+        forgetHint(before)
+        settle()
+    }
+
+    private fun forgetHint(before: Garden) {
+        if (garden != before && hint?.stillHelps(before, garden) == false) hint = null
+    }
+
+    /** Writes down a garden that is solved, which it can only be with empty hands. */
+    private fun settle() {
+        if (solved) done = done.solvedIn(level, moves)
+    }
+
+    /** Whether there is room on the list for one more thing in the player's own garden. */
+    val canAdd
+        get() = own && garden.things.size < MOST_THINGS
+
+    /** Moves the player's own garden north (up to 80) or south (down to -80). */
+    fun setLatitude(degrees: Double) {
+        if (!own) return
+        mine = mine.copy(latitude = degrees.coerceIn(LATITUDES))
+        showHour(hour)
+    }
+
+    /** Picks the day in the player's own garden, from 1 to 365. */
+    fun setDay(dayOfYear: Int) {
+        if (!own) return
+        mine = mine.copy(dayOfYear = dayOfYear.coerceIn(1, 365))
+        season = level.seasons[0]
+        showHour(hour)
+    }
+
+    /** Puts one more thing in the player's own garden, and says whether there was room. A bed is planted with [crop]. */
+    fun add(kind: Kind, crop: Crop? = null): Boolean {
+        val more = (if (own) garden.add(kind, crop) else null) ?: return false
+        changed { it.change(more) }
+        return true
+    }
+
+    /** Takes a thing out of the player's own garden. */
+    fun remove(id: String) {
+        if (own) changed { it.change(garden.remove(id)) }
+    }
+
+    /** The garden as it was when something was picked up. */
+    private var inHand: Garden? = null
 
     /** Everything that moves between [grab] and [release] is taken back in one go. */
     fun grab(placing: Boolean) {
         this.placing = placing
+        inHand = garden
         history = history.grab()
     }
 
     fun release() {
         placing = false
         history = history.release()
+        // A release without a grab happens when a drag is cancelled twice.
+        inHand?.let(::forgetHint)
+        inHand = null
+        settle()
     }
 
     fun showHour(value: Double) {
-        hour = value.coerceIn(sun.sunrise, sun.sunset)
+        hour = sun.within(value)
     }
 
     fun show(season: Season) {
@@ -138,8 +307,6 @@ class Game {
     }
 
     fun turn(id: String) {
-        history = history.change(garden.turn(id))
+        changed { it.change(garden.turn(id)) }
     }
 }
-
-private fun bestTurn(level: Level) = level.garden.bestTurn(TIP, level.place.latitude).toFloat()

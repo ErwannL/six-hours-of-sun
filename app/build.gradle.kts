@@ -23,6 +23,8 @@ android {
     }
     kotlinOptions { jvmTarget = "11" }
     buildFeatures { compose = true }
+    // The tests of Game run without a headset: what little it touches of Android may answer nothing.
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
@@ -36,6 +38,7 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.compose)
+    testImplementation(kotlin("test"))
 }
 
 // The PICO UI toolkit ships its own build of these Compose modules.
