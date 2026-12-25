@@ -30,10 +30,11 @@ class InsideCostTest {
                 }
             val props = level.garden.propsAround(spot, Sun(level.place.latitude, level.seasons[0].dayOfYear)).sumOf { triangles(it.prop.name.lowercase()) }
             val animals = triangles("robin") + 3 * triangles("bee") + triangles("cat") + triangles("hedgehog")
+            val around = triangles(MEADOW) + triangles(level.place.country)
             // Two domes of 48 by 24 squares, the sun, and its path.
             val sky = 2 * 48 * 24 * 2 + 1500 + 1100
-            val all = grass + things + props + animals + triangles("meadow") + sky
-            println("${level.title}: $all = grass $grass, things $things, props $props, animals $animals, meadow ${triangles("meadow")}, sky $sky")
+            val all = grass + things + props + animals + around + sky
+            println("${level.title}: $all = grass $grass, things $things, props $props, animals $animals, field and land $around, sky $sky")
             assertTrue(all < 220_000, "${level.title}: $all")
         }
     }

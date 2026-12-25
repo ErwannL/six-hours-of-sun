@@ -22,7 +22,8 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `buildings.py` | the three houses, shed, fence, bed, and the tray under the garden (`plot`) |
 | `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` for the table, `grass.jpg` for the full-size garden |
 | `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
-| `sky.py` | clouds, the light of the sky, and the meadow with its wall, hedge, trees and hills (`python3 sky.py`) |
+| `sky.py` | clouds, the light of the sky, the field around the garden (`meadow`), and the machinery for the country beyond it (`python3 sky.py`) |
+| `lands.py` | what is in that country in each of the six places: `land_toulon` and five more (`python3 sky.py toulon`) |
 | `animals.py` | robin, cat, hedgehog, bee |
 | `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
 | `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
@@ -47,7 +48,13 @@ fewer than 350 dots to the metre.
   picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow 60,000, a house 9,200, the pergola 12,000, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow and one land together 49,900, a house 9,200, the pergola 12,000, all else 8,000. Textures 1024, houses 2048.
+
+## The six lands
+
+The game loads one of them at a time, by latitude (`Land` in `core/Levels.kt`). High hills may only stand where the sun
+is never low there: `LandTest` measures for each garden how long the hills hide the sun that the rules count, and allows a
+quarter of an hour. Trees are not measured. On the other half of the earth the game turns the land about.
 
 ## Nodes the game looks for
 

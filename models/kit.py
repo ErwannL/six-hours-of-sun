@@ -740,7 +740,8 @@ def finish(ob, maps, double=False):
     return ob
 
 
-def export(obs, path):
+def export(obs, path, coarse=False):
+    """[coarse]: for what nobody comes close to. Its numbers are rounded, so that it packs into two thirds of the room."""
     bpy.ops.object.select_all(action="DESELECT")
     for ob in obs:
         ob.select_set(True)
@@ -754,7 +755,7 @@ def export(obs, path):
         export_animations=False,
         export_yup=True,
     )
-    squeeze(path)
+    squeeze(path, coarse)
     tris = sum(len(p.vertices) - 2 for ob in obs for p in ob.data.polygons)
     print(f"{os.path.basename(path)}: {tris} triangles, {os.path.getsize(path) // 1024} KB", flush=True)
 
@@ -763,7 +764,7 @@ WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 KIND = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 
 
-def squeeze(path):
+def squeeze(path, coarse=False):
     """Writes the file again with every corner once: the two sides of a leaf share theirs."""
     raw = open(path, "rb").read()
     length = struct.unpack_from("<I", raw, 12)[0]
@@ -789,6 +790,9 @@ def squeeze(path):
             names = list(part["attributes"])
             columns = [read(part["attributes"][k]) for k in names]
             index = read(part["indices"]).ravel()
+            if coarse:
+                steps = {"POSITION": 512, "NORMAL": 32, "TEXCOORD_0": 1024}
+                columns = [np.round(c * steps[k]) / np.float32(steps[k]) for k, c in zip(names, columns)]
             rows = np.concatenate([np.round(c.astype(np.float32), 5 if k == "POSITION" else 3) for k, c in zip(names, columns)], 1) + 0.0
             _, first, same = np.unique(rows, axis=0, return_index=True, return_inverse=True)
             index = same.ravel()[index]

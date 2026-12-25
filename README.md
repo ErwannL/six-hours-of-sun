@@ -39,7 +39,7 @@ bed, puts everything back and leaves the rest to you. Take something yourself an
 
 ## The gardens
 
-There are twelve, in six places from Melbourne to Tromsø. Some have to work on two dates at once. A garden solved in
+There are twelve, in six places from Melbourne to Tromsø. At full size each place has a country of its own around it. Some have to work on two dates at once. A garden solved in
 the fewest possible moves earns three stars, and there are always gardens open beyond the ones you have solved.
 
 Each comes with a letter from Odile, who plans gardens, and an answer when it is solved. Together the twelve letters
