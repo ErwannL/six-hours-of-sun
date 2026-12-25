@@ -146,4 +146,9 @@ class TourTest {
         assertEquals(inside.garden, scenes.first { "six hours" in it.step.caption }.garden)
         assertTrue(scenes.last().level.solvedBy(scenes.last().garden))
     }
+
+    @Test
+    fun `the garden that is made ready at full size is the one the tour steps into`() {
+        assertEquals(scenes.first { it.step.act == TourAct.StepIn }.level, TOUR_GARDEN)
+    }
 }

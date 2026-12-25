@@ -92,3 +92,7 @@ val TOUR: List<TourStep> =
 /** The steps that happen in the full-size garden. [TourAct.StepBack] is the last of them. */
 val TOUR_INSIDE: IntRange =
     TOUR.indexOfFirst { it.act == TourAct.StepIn } + 1..TOUR.indexOfFirst { it.act == TourAct.StepBack }
+
+/** The garden that the tour steps into: the last one it opens before that. */
+val TOUR_GARDEN: Level =
+    TOUR.take(TOUR_INSIDE.first).mapNotNull { it.act as? TourAct.Open }.last().level

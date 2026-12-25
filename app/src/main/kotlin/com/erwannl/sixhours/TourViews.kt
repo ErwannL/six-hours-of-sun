@@ -42,6 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
 import sixhours.LARGER
 import sixhours.Level
+import sixhours.TOUR_GARDEN
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.landing
@@ -80,8 +81,18 @@ private class TourHand(
 
     override suspend fun fetch(level: Level) {
         scene.prepare(level.garden.things, level.place)
-        // The tour steps into the garden that it opens last, so its large pictures come while the one before is on show.
-        Visit.models.fetchQuietly(level.garden.things.atFullSize(level.place)) { false }
+        // The large pictures are only for the garden that the tour steps into. The others stay on the table.
+        val large = TOUR_GARDEN.garden.things.atFullSize(TOUR_GARDEN.place)
+        val place = TOUR_GARDEN.place
+        if (level == TOUR_GARDEN) {
+            // It comes next. The player's own, made ready before the tour, only takes the room for its country.
+            Visit.drop()
+            Visit.models.leaveOthers(place)
+            Visit.models.fetchQuietly(large) { false }
+        } else {
+            // Its house would be given back as soon as the next garden is there.
+            Visit.models.fetchQuietly(large - place.house - place.country) { false }
+        }
     }
 
     override fun takeSun() {
