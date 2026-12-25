@@ -105,6 +105,15 @@ class InsideTest {
     }
 
     @Test
+    fun `the way back is in view on arrival`() {
+        for (hour in listOf(9.0, 10.0, 12.0, 16.0)) LEVELS.forEachIndexed { i, level ->
+            val spot = level.garden.standingSpot(level.sun(), hour)
+            val (side, up) = level.garden.controlLook(spot, level.sun().direction(hour))
+            assertTrue(abs(side) <= Math.toRadians(42.5) && up > Math.toRadians(-30.5), "garden ${i + 1} at $hour: $side $up")
+        }
+    }
+
+    @Test
     fun `a page and signs hide no bed`() {
         LEVELS.forEach { level ->
             val spot = level.garden.standingSpot(level.sun())

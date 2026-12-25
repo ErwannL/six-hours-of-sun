@@ -215,17 +215,20 @@ const val CONTROL_AWAY = 0.85
 const val CONTROL_HALF_WIDE = 0.18
 const val CONTROL_HALF_HIGH = 0.215
 
+/** The best height for the page: lower it would be out of view for whoever looks ahead, higher it hides the garden. */
+private val LOW = Math.toRadians(-20.0)
+
 /** Where the page with the hour goes: to the right, or wherever it hides neither a bed nor the sun of [light]. */
 fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
     val taken = beds.map(spot::patchOf)
     val toSun = spot.around(light + Vec(spot.x, 0.0, spot.z))
     val sun = atan2(toSun.x, -toSun.z) to asin(toSun.y.coerceIn(-1.0, 1.0))
-    return listOf(37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
-        .flatMap { side -> listOf(-32, -22).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
+    return listOf(32, -32, 37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
+        .flatMap { side -> listOf(-20, -30, -10, 0).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
         .minBy { (side, up) ->
             val page = Patch(side - CONTROL_HALF_WIDE, side + CONTROL_HALF_WIDE, up - CONTROL_HALF_HIGH, up + CONTROL_HALF_HIGH)
             val glare = abs(sun.first - side) < CONTROL_HALF_WIDE + 0.1 && abs(sun.second - up) < CONTROL_HALF_HIGH + 0.1
-            taken.count { it.overlaps(page) } * 10.0 + (if (glare) 5.0 else 0.0) + abs(side)
+            taken.count { it.overlaps(page) } * 10.0 + (if (glare) 5.0 else 0.0) + abs(side) + abs(up - LOW) * 0.6
         }
 }
 
