@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -29,6 +30,7 @@ import com.pico.spatial.ui.platform.containers.OpenStageResult
 import com.pico.spatial.ui.platform.containers.StageStyle
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -51,6 +53,37 @@ object Visit {
 
     /** Whether the player stands in the garden. The table closes when this turns true, the garden when false. */
     var inside by mutableStateOf(false)
+
+    /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
+    val models by lazy { Models() }
+
+    /** The full-size garden, made ready while the table is still on show. */
+    private var ready: InsideScene? = null
+
+    /** When the player asked for the garden, to write down how long it took. */
+    var steps = Steps("stepping in")
+        private set
+
+    suspend fun prepare(context: Context) {
+        steps = Steps("stepping in")
+        drop()
+        ready = prepareInside(context, game, models)
+        steps.done("everything is ready")
+    }
+
+    /** The garden that is ready, for whoever closes it again. None if it is no longer the one of the game. */
+    fun take(): InsideScene? {
+        val scene = ready ?: return null
+        ready = null
+        if (scene.shows(game)) return scene
+        scene.close()
+        return null
+    }
+
+    fun drop() {
+        ready?.close()
+        ready = null
+    }
 
     /** Asked for on the command line, to look at the full-size garden without a hand on the button. */
     var stepInAtOnce = false
@@ -88,6 +121,9 @@ class LaunchActivity : SpatialLaunchActivity() {
 private const val TABLE = "garden"
 private const val GARDEN = "inside"
 
+/** How long the table has the headset for itself, in milliseconds. */
+private const val IDLE = 5000L
+
 /**
  * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage
  * that takes the whole space, for the same garden at its true size.
@@ -112,11 +148,33 @@ fun sixHours(scope: SpatialAppScope) =
 private fun Table() {
     val navigator = LocalSpatialNavigator.current
     val scope = rememberCoroutineScope()
+    val app = LocalContext.current.applicationContext
+    var opening by remember { mutableStateOf(false) }
     fun stepInside() {
+        if (opening) return
+        opening = true
         scope.launch {
-            val answer = navigator.openStage(GARDEN, StageStyle.Full)
-            if (answer !is OpenStageResult.Allowed) Log.w(TAG, "the garden did not open: $answer")
+            try {
+                Visit.prepare(app)
+                val answer = navigator.openStage(GARDEN, StageStyle.Full)
+                if (answer is OpenStageResult.Allowed) return@launch
+                Log.w(TAG, "the garden did not open: $answer")
+                Visit.drop()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "the garden did not open", e)
+                Visit.drop()
+            }
+            opening = false
         }
+    }
+    LaunchedEffect(Unit) {
+        // Once the player has settled down, all that the full-size garden needs comes in quietly.
+        delay(IDLE)
+        Visit.models.fetchQuietly(EXTRAS) { Visit.game.placing || opening }
+        SkyDome.fetchPictures(app)
+        Log.i(TAG, "everything for the full-size garden is loaded")
     }
     LaunchedEffect(Unit) {
         // The table goes only once the garden is there, and never leaves the player with neither.
@@ -129,7 +187,7 @@ private fun Table() {
         delay(3000)
         stepInside()
     }
-    GardenTable(Visit.game, onStepInside = ::stepInside)
+    GardenTable(Visit.game, opening, onStepInside = ::stepInside)
 }
 
 @Composable

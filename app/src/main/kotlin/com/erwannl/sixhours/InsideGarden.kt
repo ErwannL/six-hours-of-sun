@@ -1,8 +1,8 @@
 package com.erwannl.sixhours
 
-import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,18 +49,16 @@ import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BedDay
 import sixhours.CONTROL_AWAY
 import sixhours.EYE_HEIGHT
 import sixhours.Spot
-import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.controlLook
-import sixhours.eveningWalk
-import sixhours.propsAround
 import sixhours.signPlaces
 import sixhours.standingSpot
 
@@ -73,15 +71,19 @@ private const val DAY_IN_SECONDS = 24.0
 /** How far a hand that points from afar moves, in metres, to swing the sun through 45 degrees. */
 private const val ARM = 0.9f
 
-/** The eyes open slowly on the garden. */
-private const val WAKING = 3000
+/** How long the eyes take to open, in milliseconds. */
+private const val WAKING = 900
 
 /** The garden from inside, exactly as it was left on the table. Only the sun can be moved here. */
 @Composable
 fun InsideGarden(game: Game, onBack: () -> Unit) {
     val context = LocalContext.current
-    val spot = remember { game.garden.standingSpot(game.sun, game.hour) }
-    val scene = remember { InsideScene(game.garden, game.level.place, spot) }
+    // Made ready while the table was on show. Without it, the player waits behind the veil.
+    val scene = remember {
+        Visit.take() ?: InsideScene(game.garden, game.level.place, game.garden.standingSpot(game.sun, game.hour), Visit.models)
+    }
+    val spot = scene.spot
+    var entered by remember { mutableStateOf(false) }
     val sounds = remember {
         // The music has no place of its own here, so it comes from above.
         val above = Vec(spot.x, 5.0, spot.z).metres()
@@ -100,45 +102,24 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) {
-        try {
-            val lawn = withContext(Dispatchers.Default) { lawnModels(game.garden, spot) }
-            val (clouds, turf) =
-                withContext(Dispatchers.IO) {
-                    listOf("clouds", "turf").map { name ->
-                        context.assets.open("models/$name.png").use { BitmapFactory.decodeStream(it) }
-                    }
-                }
-            scene.sky.showClouds(clouds)
-            scene.showGround(
-                withContext(Dispatchers.Default) { Lawn(turf).paint(SunMap(game.garden, game.sun), plainly = false) }
-            )
-            scene.build(lawn)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Better a garden with something missing than a player left in the dark.
-            Log.e(TAG, "the full-size garden is not complete", e)
-        }
-        // Everything is in memory now, but the first frame that shows it takes longer than the others.
-        repeat(3) { withFrameNanos {} }
-        scene.showHappy(game.happyNow)
-        // Beside the fade, not before it: the garden never waits for its bench. The robin comes first, and is
-        // there before the veil is thin enough to see it arrive.
+        if (scene.ready == null) scene.furnish(context, game, Visit.models)
+        snapshotFlow { entered }.first { it }
+        Visit.steps.done("the stage is open")
+        // The first frame that shows everything takes longer than the others.
+        repeat(2) { withFrameNanos {} }
+        Visit.steps.done("the first frames are drawn")
+        // Beside the fade, not before it: the garden never waits for its bench.
         launch {
             try {
-                val (props, walk) =
-                    withContext(Dispatchers.Default) {
-                        game.garden.propsAround(spot, game.sun).let { it to game.garden.eveningWalk(spot, it) }
-                    }
-                scene.decorate(props, walk)
+                scene.decorate()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
         }
-        veil.animateTo(0f, tween(WAKING)) { scene.showVeil(value) }
-        Log.i(TAG, "inside the garden, at $spot")
+        veil.animateTo(0f, tween(WAKING, easing = LinearOutSlowInEasing)) { scene.showVeil(value) }
+        Visit.steps.done("inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
         snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
@@ -194,15 +175,14 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     onDragEnd = {},
                     onDragCancel = {},
                     onDrag = {
-                        Log.i(TAG, "inside: drag ${it.interactionKind} ${it.dragAmount}")
                         hand.drag(it.dragAmount, it.interactionKind)
                     },
                 )
             },
         initial = { content, attachments ->
             hand.content = content
-            content.addEntity(scene.root)
-            content.addEntity(scene.veil)
+            scene.enter(content)
+            entered = true
             val control = game.garden.controlLook(spot, game.sun.direction(game.hour))
             attachments.entity(CONTROL)?.let { scene.root.show(it, reach(control), 0.95f) }
             val signs = game.garden.signPlaces(spot, control)

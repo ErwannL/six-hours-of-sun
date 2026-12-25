@@ -76,7 +76,7 @@ private class Standing(val entity: Entity, val plants: Plants?, val crown: Entit
 }
 
 /** Every entity on the table. It only shows things: [Game] decides where they are. */
-class Scene {
+class Scene(private val models: Models) {
     /** Stands still in the volume, garden on the left, panel on the right. */
     val root = Entity()
 
@@ -89,7 +89,6 @@ class Scene {
     private var swinging = false
 
     private val paint = Paint()
-    private val models = Models()
 
     /** What stands in the garden now, by the id of the thing. */
     private val things = mutableMapOf<String, Standing>()
@@ -353,13 +352,6 @@ class Scene {
         models.fetch(all.flatMap { modelsOf(it, place) })
     }
 
-    private fun modelsOf(thing: Thing, place: Place) =
-        when (thing.kind) {
-            Kind.HOUSE -> listOf(place.house)
-            Kind.BED -> thing.crop!!.model.let { listOf("bed", it, "${it}_sad") }
-            else -> listOf(thing.kind.name.lowercase())
-        }
-
     fun place(garden: Garden) {
         this.garden = garden
         perch = garden.perch()
@@ -553,11 +545,10 @@ class Scene {
 
     private var closed = false
 
-    /** Frees every model: the full-size garden is about to load its own. */
+    /** Frees everything but the models, which the full-size garden shares. */
     fun close() {
         closed = true
         (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
-        models.close()
         // These were made to outlive the things they are on, and every new table makes its own.
         (paint.all + turf).forEach { if (it.valid) it.close() }
         turfTexture?.takeIf { it.valid }?.close()

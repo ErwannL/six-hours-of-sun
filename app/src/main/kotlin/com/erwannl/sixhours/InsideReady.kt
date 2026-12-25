@@ -1,0 +1,88 @@
+package com.erwannl.sixhours
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import sixhours.Kind
+import sixhours.Prop
+import sixhours.SunMap
+import sixhours.eveningWalk
+import sixhours.propsAround
+import sixhours.standingSpot
+
+private const val TAG = "SixHours"
+
+/** What stands around the full-size garden and lives in it: all that may come a moment later. */
+private val GUESTS = listOf("robin", "bee", "cat", "hedgehog") + Prop.entries.map { it.model }
+
+/** What the table does not need, in the order of how much it would be missed. */
+val EXTRAS = listOf("meadow") + GUESTS
+
+/**
+ * The full-size garden, complete before its stage opens, while the player still has the table before them.
+ * Starts again if the garden changes in the meantime.
+ */
+suspend fun prepareInside(context: Context, game: Game, models: Models): InsideScene {
+    while (true) {
+        val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
+        val scene = InsideScene(game.garden, game.level.place, spot, models)
+        try {
+            scene.furnish(context, game, models)
+        } catch (e: CancellationException) {
+            scene.close()
+            throw e
+        }
+        if (scene.shows(game)) return scene
+        scene.close()
+    }
+}
+
+/** Whether this is still the garden of [game]. */
+fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level.place && ready === game.sun
+
+/** Fills the scene. Better a garden with something missing than a player left at the door. */
+suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
+    val steps = Steps("garden ${game.levelIndex + 1}")
+    val sun = game.sun
+    val direction = sun.direction(game.hour)
+    try {
+        coroutineScope {
+            // All that needs no render thread, side by side.
+            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + "meadow") }
+            val lawn = async(Dispatchers.Default) { lawnModels(garden, spot) }
+            val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
+            val soil =
+                async(Dispatchers.Default) {
+                    val turf = context.assets.open("models/turf.png").use { BitmapFactory.decodeStream(it) }
+                    Lawn(turf).paint(SunMap(garden, sun), plainly = false)
+                }
+            val around =
+                async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
+            SkyDome.fetchPictures(context)
+            steps.done("pictures of the sky")
+            sky.showClouds()
+            sky.showAir(air.await())
+            moveSun(direction)
+            showGround(soil.await())
+            steps.done("sky and ground")
+            loaded.await()
+            steps.done("models")
+            build(lawn.await(), steps)
+            showHappy(game.happyNow)
+            guests = around.await()
+            // The robin sits in the grass from the start, if it is here already.
+            if (models.has(GUESTS)) decorate()
+            steps.done("guests")
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e(TAG, "the full-size garden is not complete", e)
+    }
+    ready = sun
+}
