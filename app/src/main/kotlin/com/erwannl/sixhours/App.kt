@@ -300,6 +300,8 @@ private fun Table() {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
         delay(IDLE)
         val game = Visit.game
+        // A trip leaves small things behind that the SDK only frees when Kotlin says that nobody has them any more.
+        launch(Dispatchers.Default) { Runtime.getRuntime().gc() }
         Visit.models.fetchQuietly(listOf(MEADOW)) { game.placing || opening }
         SkyDome.fetchPictures(app)
         launch {

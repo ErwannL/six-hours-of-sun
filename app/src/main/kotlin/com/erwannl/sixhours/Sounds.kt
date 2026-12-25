@@ -16,8 +16,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,7 +64,6 @@ class Sounds(
     }
 
     private val voices = mutableMapOf<String, Voice>()
-    private val resources = mutableListOf<AudioResource>()
     private var things = emptyList<Thing>()
 
     /** How loud each loop should be. [glide] takes it there. */
@@ -74,13 +76,12 @@ class Sounds(
     /**
      * A game without sound is still a game, so a sound that cannot be loaded is only left out.
      *
-     * Each one holds the main thread for a sixth of a second in the emulator, and so every picture too. So on the
-     * table only the score comes at once, and the rest with [glide], when the garden stands. In the garden all of it
-     * waits until the player sees something.
+     * Each one holds the main thread for a sixth of a second in the emulator, and so every picture too. So nothing
+     * is loaded before the player sees a garden: then the score, and the rest with [glide].
      */
     suspend fun load() {
         val steps = Steps("sounds")
-        waitUntil { !Visit.inside || Visit.arrived }
+        waitUntil { if (Visit.inside) Visit.arrived else Visit.tableStands }
         fetch(SCORE)
         ready = true
         if (on) startScore()
@@ -104,11 +105,7 @@ class Sounds(
             // A few frames between two sounds, or the garden stands still all the while.
             delay(BREATH)
             try {
-                val resource =
-                    withContext(Dispatchers.IO) {
-                        AudioResource.load(name, "asset://audio/$name.wav", LoadType.FROM_ASSETS)
-                    }
-                resources += resource
+                val resource = recording(name)
                 val source = Entity()
                 // The volumes are set by hand, for a table within reach and for a garden around the player:
                 // distance does not change them, only the direction is heard.
@@ -226,8 +223,6 @@ class Sounds(
             quietly { it.player.close() }
         }
         voices.clear()
-        resources.forEach { quietly { it.close() } }
-        resources.clear()
     }
 
     /** All stems start together, silent. They are 40 or 20 seconds long, so they stay together. */
@@ -281,6 +276,23 @@ class Sounds(
             Log.w(TAG, "a sound failed", e)
         }
     }
+}
+
+/**
+ * A recording stays for as long as the app runs, like the shapes that are [kept]: the table and the garden play the
+ * same ones, and one of the two comes with every trip. Whoever leaves in the middle of this leaves nothing behind.
+ */
+private suspend fun recording(name: String): AudioResource {
+    keptAlready<AudioResource>("sound $name")?.let { return it }
+    val fresh =
+        withContext(Dispatchers.IO + NonCancellable) {
+            AudioResource.load(name, "asset://audio/$name.wav", LoadType.FROM_ASSETS)
+        }
+    // The table and the garden may both have been at it.
+    val one = kept("sound $name") { fresh }
+    if (one !== fresh) fresh.close()
+    currentCoroutineContext().ensureActive()
+    return one
 }
 
 /** The score and the life of the garden go with the hour and the beds, for as long as this runs. */

@@ -43,6 +43,10 @@ internal fun <T : Resource> kept(name: String, make: () -> T): T =
         kept[name] = it
     }
 
+/** The same if it is there, and nothing otherwise. */
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Resource> keptAlready(name: String): T? = kept[name]?.takeIf { it.valid } as T?
+
 /**
  * The models made by the scripts in models/. Each is loaded once for as long as the app runs, then copied
  * wherever it is needed: on the table, and in the full-size garden. Main thread only.

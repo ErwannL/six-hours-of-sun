@@ -212,7 +212,7 @@ class Scene(private val models: Models) {
                 ShapeResource.createBox(size)
                     .offsetByTranslation(Vector3(if (x == 0f) 0f else sign(x) * far, -0.022f * DRAWN, if (z == 0f) 0f else sign(z) * far))
             }
-        rim.components.set(CollisionComponent(shapes, PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+        rim.components.set(CollisionComponent(shapes, touch()))
         rim.components.set(InteractableComponent())
         rim.components.set(HoverEffectComponent())
         table.addChild(rim)
@@ -712,9 +712,12 @@ internal fun ball(radius: Float, material: Material) =
 
 internal fun Entity.at(x: Float, y: Float, z: Float) = apply { position = Vector3(x, y, z) }
 
+/** How everything feels that a hand can take: the SDK wants to know, although nothing here ever falls. */
+internal fun touch() = kept("touch") { PhysicsMaterialResource(0.5f, 0.5f, 0f) }
+
 /** An entity can be dragged only with both of these. */
 internal fun Entity.canBeDragged(shape: ShapeResource) {
-    components.set(CollisionComponent(listOf(shape), PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+    components.set(CollisionComponent(listOf(shape), touch()))
     components.set(InteractableComponent())
 }
 
