@@ -17,7 +17,13 @@ enum class Kind(val label: String, val width: Double, val height: Double, val de
 enum class Crop(val label: String, val hours: ClosedFloatingPointRange<Double>) {
     TOMATO("Tomatoes", 6.0..24.0),
     LETTUCE("Lettuce", 3.0..7.0),
-    FERN("Ferns", 0.0..4.0);
+    FERN("Ferns", 0.0..4.0),
+
+    // Full sun, but in the longest days the berries cook.
+    STRAWBERRY("Strawberries", 6.0..10.0),
+    SUNFLOWER("Sunflowers", 8.0..24.0),
+    // What seed packets call part shade.
+    MINT("Mint", 3.0..6.0);
 
     val wish: String
         get() =

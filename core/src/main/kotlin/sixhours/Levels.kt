@@ -58,8 +58,11 @@ private val TOULON = Place("Toulon, 43° N", 43.1)
 private val EDINBURGH = Place("Edinburgh, 56° N", 55.9)
 private val MELBOURNE = Place("Melbourne, 38° S", -37.8)
 private val QUITO = Place("Quito, on the equator", -0.2)
-private val RIO = Place("Rio de Janeiro, 23° S", -22.9)
+private val RIO = Place("Rio, 23° S", -22.9)
 private val TROMSO = Place("Tromsø, 70° N", 69.6)
+
+/** The places of the gardens, from south to north. */
+val LANDMARKS = listOf(MELBOURNE, RIO, QUITO, TOULON, EDINBURGH, TROMSO)
 
 private fun house(x: Double, z: Double) = Thing("house", Kind.HOUSE, x, z)
 
@@ -230,7 +233,7 @@ val LEVELS =
                 Garden(
                     listOf(
                         bed(Crop.FERN, -1.5, -1.0, false, turned = true),
-                        bed(Crop.TOMATO, -1.0, -4.0, false),
+                        bed(Crop.SUNFLOWER, -1.0, -4.0, false),
                         tree(0.0, 0.5),
                         shed(2.0, 3.5),
                         fence(1.0, 1.0),
@@ -284,8 +287,8 @@ val LEVELS =
                 Garden(
                     listOf(
                         house(-0.75, 3.5),
-                        bed(Crop.TOMATO, 3.0, -2.5, true),
-                        bed(Crop.LETTUCE, -3.0, -0.5, true),
+                        bed(Crop.STRAWBERRY, 3.0, -2.5, true),
+                        bed(Crop.MINT, -3.0, -0.5, true),
                         bed(Crop.FERN, 3.0, -4.0, true, turned = true),
                         tree(-1.5, -1.0),
                         shed(-3.0, -3.0),

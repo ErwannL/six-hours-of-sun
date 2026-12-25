@@ -32,7 +32,12 @@ fun BedDay.until(hour: Double, sun: Sun): Double {
 }
 
 /** How far the plate of a bed's sign stands above the ground, clear of the plants, in garden metres. */
-fun signHeight(bed: Thing) = if (bed.crop == Crop.TOMATO) 1.5 else 0.8
+fun signHeight(bed: Thing) =
+    when (bed.crop) {
+        Crop.SUNFLOWER -> 1.9
+        Crop.TOMATO -> 1.5
+        else -> 0.8
+    }
 
 /** The width of the plate, in garden metres. */
 const val SIGN = 1.1
