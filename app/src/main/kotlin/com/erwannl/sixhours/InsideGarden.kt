@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -26,8 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pico.spatial.core.container.SpatialViewContent
@@ -304,8 +307,11 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         },
         attachments = {
             AttachmentPanel(CONTROL) {
-                Box(Modifier.onAnyTouch { tour.stop() }) {
-                    Control(game, spot, playing, onPlay = { playing = !playing && !leaving }, onBack = ::leave)
+                // Like the page on the table, it leaves the headset's text size out: its lines are counted, and would be cut.
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+                    Box(Modifier.onAnyTouch { tour.stop() }) {
+                        Control(game, spot, playing, onPlay = { playing = !playing && !leaving }, onBack = ::leave)
+                    }
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
