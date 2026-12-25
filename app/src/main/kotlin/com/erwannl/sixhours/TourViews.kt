@@ -249,7 +249,7 @@ fun TourPage(tour: TourGuide, game: Game, opening: Boolean) =
             }
             Beds(game)
             Words(
-                if (opening) "Opening the garden..." else "The tour plays by itself. Your own garden is kept as you left it.",
+                if (opening) "Opening the garden..." else "The tour plays by itself. Your game is kept as you left it.",
                 22,
                 Modifier.fillMaxWidth(),
                 color = InkSoft,

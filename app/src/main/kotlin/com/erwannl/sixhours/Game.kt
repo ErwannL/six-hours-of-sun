@@ -143,7 +143,8 @@ class Game {
 
     /** Going on with the garden puts its letter away too, so that it never has to be dismissed. */
     fun putLetterAway() {
-        if (!reading) return
+        // The page goes away when the tour begins, and the letter waits with the rest of the player's game.
+        if (!reading || touring) return
         reading = false
         letter?.let(::read)
     }
@@ -196,6 +197,7 @@ class Game {
         val hint: Hint?,
         val hour: Double,
         val tableTurn: Float,
+        val reading: Boolean,
         val saved: String,
         val progress: String,
     )
@@ -215,7 +217,7 @@ class Game {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, hint, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, hint, hour, tableTurn, reading, saved(), progress())
     }
 
     fun endTour() {
@@ -231,6 +233,7 @@ class Game {
         hint = before.hint
         hour = before.hour
         tableTurn = before.tableTurn
+        reading = before.reading
     }
 
     private fun keepOwn() {
