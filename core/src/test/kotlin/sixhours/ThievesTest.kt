@@ -174,6 +174,30 @@ class ThievesTest {
     }
 
     @Test
+    fun `a ray in the light leans to the little sun but never through a thing`() {
+        val path = SUN_PATH / METRE_ON_TABLE
+        fun far(a: Vec, b: Vec) = (a - b).let { it dot it }
+        for ((garden, bed, sun) in days) {
+            val thieves = Thieves(garden, bed, sun)
+            for (hour in thieves.samples(12)) {
+                val beam = thieves.beam(hour)!!
+                val ball = beam.way * path
+                val end = garden.skyEnd(beam.lit, beam.way)
+                if (end.y > 0) assertTrue(garden.isLit(beam.lit + beam.way * 0.02, (end - beam.lit - beam.way * 0.02).unit()))
+                // It never leans away from the sun, and stays in the volume with the sun's path.
+                assertTrue(far(end, ball) <= far(beam.lit + beam.way * insideBall(beam.lit, beam.way, path), ball) + 1e-9)
+                assertTrue(end dot end <= path * path + 1e-6)
+                // With nothing in the way it goes all the way there.
+                assertTrue(far(Garden(listOf(bed)).skyEnd(beam.from, beam.way), ball) < 1e-9)
+            }
+        }
+        // The light over the roof behind the first bed leans too, although it starts at the roof.
+        val first = LEVELS[0]
+        val noon = Thieves(first.garden, first.garden["tomato"], Sun(43.1, 91)).beam(12.0)!!
+        assertTrue(far(first.garden.skyEnd(noon.lit, noon.way), noon.way * path) < 1e-9)
+    }
+
+    @Test
     fun `plates give way to each other but stay in the volume`() {
         val eye = Vec(0.0, 0.0, 1.5)
         val sign = Plate(Vec(0.0, 0.0, 0.1), 0.04, 0.04)

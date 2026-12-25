@@ -1,10 +1,12 @@
 package com.erwannl.sixhours
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -13,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -141,7 +144,7 @@ class BedSign(wire: Material, private val room: Entity, table: Entity) {
 private const val SMALLEST = 0.4f
 
 /** Turns a face that looks along +z, at [from] the middle of the plot, to the eye of the player. It stays upright. */
-private fun facingEye(from: Vec): Quat {
+internal fun facingEye(from: Vec): Quat {
     val (yaw, pitch) = from.lookingAt(EYE)
     return aboutY(yaw.toFloat()) * aboutX(-pitch.toFloat())
 }
@@ -163,7 +166,7 @@ private const val ROUND = 12f
  * they have had since the morning, and in pale what the rest of the day still brings.
  */
 @Composable
-fun SignFace(game: Game, sign: BedSign, width: Dp) {
+fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {}) {
     val id = sign.bed
     val today by remember(id) {
         derivedStateOf { game.days.getValue(game.season).firstOrNull { it.first.id == id } }
@@ -174,7 +177,7 @@ fun SignFace(game: Game, sign: BedSign, width: Dp) {
         val wish = bed.crop?.hours ?: return@Box
         if (!sign.shows) return@Box
         val happy = day.hours in wish
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().clip(CircleShape).clickable(onClickLabel = "Show its light") { onPress(bed.id) }) {
             val w = size.width
             drawCircle(Rim)
             drawCircle(Enamel, w * 0.475f)

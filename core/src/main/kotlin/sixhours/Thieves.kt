@@ -14,7 +14,11 @@ data class Span(val from: Double, val to: Double, val thief: String?) {
  * The light between a bed and the sun at one moment. It leaves the bed at [from] towards [way]. If [thief] is
  * in between, the shade begins [reach] metres from the bed, and [beyond] metres from it the sun shines again.
  */
-class Beam(val from: Vec, val way: Vec, val thief: String?, val reach: Double, val beyond: Double)
+class Beam(val from: Vec, val way: Vec, val thief: String?, val reach: Double, val beyond: Double) {
+    /** Where the light stops, and where it was still light. Both at the bed if nothing is in between. */
+    val stop = from + way * reach
+    val lit = from + way * beyond
+}
 
 /** A shorter visit of a shadow, in hours, is not worth words when there are longer ones. */
 private const val WORTH_TELLING = 0.4
@@ -98,6 +102,9 @@ class Thieves(private val garden: Garden, private val bed: Thing, private val su
         if (thief == null || crossed.isEmpty()) return Beam(from, ray, null, 0.0, 0.0)
         return Beam(from, ray, thief, crossed.minOf { it.start }, crossed.maxOf { it.endInclusive })
     }
+
+    /** What to call the thing with this [id] in a sentence: "shed". */
+    fun nameOf(id: String) = garden[id].kind.label.lowercase()
 
     /** Those who take enough to be named, the greediest first. */
     val named: List<String>
@@ -185,8 +192,33 @@ private fun Thing.throughBox(from: Vec, ray: Vec, hx: Double, hz: Double, height
     return if (near <= far) near..far else null
 }
 
+/** How far from the middle of the plot the little sun travels, in garden metres. */
+private const val PATH = SUN_PATH / METRE_ON_TABLE
+
+/**
+ * Where to draw the end of the light that comes to [from] along [way]. The real sun is so far away that its rays
+ * are parallel, but the one on the table hangs a hand's breadth above the garden, and a ray that misses it looks
+ * wrong. So a ray leans over to the little sun, as far as it can without touching anything on the way: what is
+ * drawn in the light never goes through a wall.
+ */
+fun Garden.skyEnd(from: Vec, way: Vec): Vec {
+    val sun = way * PATH
+    val straight = from + way * insideBall(from, way, PATH)
+    // Light that has just passed a thing still touches it.
+    val clear = from + way * 0.02
+    return (LEANS downTo 1).map { straight + (sun - straight) * (it / LEANS.toDouble()) }.firstOrNull { isOpen(clear, it) } ?: straight
+}
+
+private const val LEANS = 12
+
+private fun Garden.isOpen(from: Vec, to: Vec): Boolean {
+    val line = to - from
+    val length = sqrt(line dot line)
+    return length < 1e-6 || line.y >= 0 && things.none { it.shades(from, line * (1 / length)) }
+}
+
 /** How far a ray from [from] along [way] gets before it leaves the ball of [radius] around the middle of the plot. */
-fun insideBall(from: Vec, way: Vec, radius: Double): Double {
+internal fun insideBall(from: Vec, way: Vec, radius: Double): Double {
     val along = from dot way
     val room = along * along - (from dot from) + radius * radius
     return if (room <= 0) 0.0 else (sqrt(room) - along).coerceAtLeast(0.0)

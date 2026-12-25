@@ -88,7 +88,9 @@ class Scene(private val models: Models) {
     private val easel = Entity()
     private var turned = 0.0
     private var aimedTurn = 0.0
-    private var stand = Stand(TIP, 0.0)
+    var stand = Stand(TIP, 0.0)
+        private set
+
     private var swinging = false
 
     private val paint = Paint()
