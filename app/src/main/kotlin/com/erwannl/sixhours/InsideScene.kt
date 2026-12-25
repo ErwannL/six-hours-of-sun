@@ -28,7 +28,10 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import sixhours.CONTROL_AWAY
 import sixhours.EYE_HEIGHT
 import sixhours.Garden
@@ -571,8 +574,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private var ground: TextureResource? = null
 
-    fun showGround(bitmap: Bitmap) {
-        val next = TextureResource.create(bitmap)
+    /** The picture has four million dots. To copy them holds up whoever asks, so it is not the main thread that does. */
+    suspend fun showGround(bitmap: Bitmap) {
+        // Not to be cancelled, or nobody would close what was made.
+        val next = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(bitmap) }
+        if (closed) return next.close()
         turf.setBaseColorTexture(next)
         ground?.close()
         ground = next
