@@ -5,7 +5,6 @@ import random
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import numpy as np
 from PIL import Image
 
 import animals
@@ -13,6 +12,7 @@ import buildings
 import plants
 import things
 from kit import clear, export
+from surfaces import srgb
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../app/src/main/assets/models")
 
@@ -56,15 +56,18 @@ MODELS = {
     "lawn": lambda: plants.lawn(plants.foliage_picture()),
 }
 
+# The lawn as the table shows it, and the grass of the full-size garden.
+PICTURES = {"turf": plants.turf_picture, "grass": plants.grass_picture}
+FILES = {"turf": "turf.png", "grass": "grass.jpg"}
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    wanted = sys.argv[1:] or [*MODELS, "turf"]
+    wanted = sys.argv[1:] or [*MODELS, *PICTURES]
     for name in wanted:
         random.seed(name.removesuffix("_sad"))
-        if name == "turf":
-            px = np.clip(plants.turf_picture(), 0, 1)
-            srgb = np.where(px <= 0.0031308, px * 12.92, 1.055 * px ** (1 / 2.4) - 0.055)
-            Image.fromarray((srgb * 255).astype("uint8")).save(os.path.join(OUT, "turf.png"))
+        if name in PICTURES:
+            # North is at the top, as in the game.
+            Image.fromarray((srgb(PICTURES[name]()) * 255).astype("uint8")).save(os.path.join(OUT, FILES[name]), quality=88)
             continue
         clear()
         export(MODELS[name](), os.path.join(OUT, name + ".glb"))

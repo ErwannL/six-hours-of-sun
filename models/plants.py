@@ -7,22 +7,24 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 from kit import *
+from surfaces import Cloth, relief, soft, srgb
 
 # One shared picture: a column for each kind of leaf, and in each column four rows, from deep shade to light.
 TONES = {
-    "tree": ("#4C7C2A", "#A6CC55"), "tomato": ("#33702F", "#7DB24B"), "lettuce": ("#74B034", "#D6EE86"),
-    "fern": ("#2C7A3C", "#86C65C"), "sad": ("#8A7022", "#E0BC48"), "stem": ("#5C7A32", "#8CA64C"),
+    "tree": ("#447026", "#9ABF50"), "tomato": ("#2E632B", "#6F9E44"), "lettuce": ("#6A9C34", "#C4DB7C"),
+    "fern": ("#2C6430", "#74A64C"), "sad": ("#8A7434", "#DABA62"), "stem": ("#5C7A32", "#8CA64C"),
     "fruit": ("#C01A0E", "#F2452B"), "flower": ("#EDE7DA", "#FFFFFF"), "bloom": ("#B01663", "#F761A6"),
     "sun": ("#EE8E00", "#FFCB12"), "seed": ("#2E1A0E", "#6E4522"), "lilac": ("#8E6BC2", "#D0B4F2"),
     "straw": ("#B08D3E", "#F0D994"), "grape": ("#3A1D4E", "#7E4C96"), "red": ("#6E1F2C", "#B4473F"),
-    "hedge": ("#2F6130", "#6FA548"),
+    "hedge": ("#2F6130", "#6FA548"), "vine": ("#33601F", "#87A846"), "dead": ("#4B3622", "#9A784A"),
 }
 COLUMNS = list(TONES)
-GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge")
-ROWS, CELL = 4, 96
+GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge", "vine", "dead")
+ROWS, CELL = 4, 128
 
 
 def foliage_picture():
+    """All the columns, as plain numbers: each model takes with it only those that it wears."""
     rng = np.random.default_rng(4)
     px = np.zeros((ROWS * CELL, len(COLUMNS) * CELL, 3), np.float32)
     v, u = np.mgrid[0:CELL, 0:CELL] / (CELL - 1)
@@ -31,6 +33,12 @@ def foliage_picture():
     # Between two veins the leaf swells a little, and catches more light on one side.
     swell = np.sin(((v * 6 - side * 1.6) % 1) * 2 * math.pi) * (1 - side * 0.5)
     rib = np.clip(1 - side * 11, 0, 1)
+    # A vine leaf has five ribs that spread from its stalk like fingers, with veins between them.
+    away, turn = np.hypot(u - 0.5, v - 0.1), np.arctan2(u - 0.5, v - 0.1)
+    fingers = np.min([np.abs(turn - a) for a in (0, 0.85, -0.85, 1.75, -1.75)], 0)
+    palm_rib = np.clip(1 - fingers * away * 45, 0, 1) * np.clip(1.25 - away, 0, 1)
+    palm_veins = np.clip(1 - np.abs(((away * 7 - fingers * 2.2) % 1) - 0.5) * 7, 0, 1)
+    palm_swell = np.sin((away * 7 - fingers * 2.2) * 2 * math.pi) * np.clip(fingers * 4, 0, 1)
     for c, name in enumerate(COLUMNS):
         dark, light = (np.array(linear(t)[:3]) for t in TONES[name])
         for row in range(ROWS):
@@ -40,21 +48,28 @@ def foliage_picture():
                 speck = (speck + np.roll(speck, 1, 0) + np.roll(speck, 1, 1) + np.roll(speck, (1, 1), (0, 1))) / 4
             speck = speck + rng.normal(0, 0.012, (CELL, CELL))
             mix = 0.45 + 0.25 * v - 0.2 * side + speck
-            if name in GREEN:
+            if name == "vine":
+                mix = 0.42 + 0.25 * palm_rib + 0.12 * palm_veins + 0.10 * palm_swell + 0.2 * away + 1.4 * speck
+            elif name in GREEN:
                 mix = mix + 0.3 * rib + 0.15 * veins + 0.06 * swell
             if name in ("lettuce", "red"):
                 mix = mix + 0.35 * side - 0.1
-            if name == "sad":
-                mix = mix - 0.5 * np.clip(side + speck * 5 - 0.7, 0, 1)
             if name in ("sun", "bloom"):
                 mix = 0.1 + 0.8 * v + 0.2 * side + speck
             if name == "seed":
                 mix = mix + 0.35 * np.sin(u * 40) * np.sin(v * 40)
             shade = (0.36, 0.60, 0.82, 1.0)[row]
-            cell = (dark + (light - dark) * np.clip(mix, 0, 1)[..., None]) * shade
+            cell = dark + (light - dark) * np.clip(mix, 0, 1)[..., None]
+            if name in ("sad", "dead"):
+                # It dies from its edges inwards, in blotches, and stays green longest along its rib.
+                blotch = np.clip((side * 0.7 + v * 0.35 + speck * 9 - 0.62) * 2.6, 0, 1)[..., None]
+                cell = cell + (np.array(linear("#5A3D22")[:3]) * (0.8 + 0.5 * mix[..., None]) - cell) * blotch * 0.6
+                if name == "sad":
+                    alive = np.clip(1 - side * 2.2 - v * 0.5 + speck * 5, 0, 1)[..., None]
+                    cell = cell + (np.array(linear("#6F8240")[:3]) - cell) * alive * 0.75
+            cell = cell * shade
             px[row * CELL : (row + 1) * CELL, c * CELL : (c + 1) * CELL] = cell
-    px = np.where(px <= 0.0031308, px * 12.92, 1.055 * px ** (1 / 2.4) - 0.055)
-    return picture("foliage", px, (len(COLUMNS) * CELL, ROWS * CELL), False)
+    return srgb(px)
 
 
 class Plant:
@@ -153,6 +168,28 @@ class Plant:
         else:
             self.f += faces
 
+    # Half the outline of a vine leaf, from its stalk to its tip: (aside, along). Its corners all see the stalk.
+    PALM = ((0.40, -0.04), (0.39, 0.22), (0.56, 0.46), (0.27, 0.56))
+
+    def palm(self, at, way, face, long, light, bend=0.3, cup=0.12, whole=True):
+        """The leaf of a vine, with its five points. Without [whole], three of them, in fewer triangles."""
+        way = Vector(way).normalized()
+        across = way.cross(Vector(face)).normalized()
+        up = across.cross(way).normalized()
+        half = [q for i, q in enumerate(self.PALM) if whole or i != 1]
+        rim = half + [(0, 1.0)] + [(-u, v) for u, v in half[::-1]]
+        start = len(self.v)
+        wave = random.uniform(-1, 1)
+        for i, (u, v) in enumerate([(0, 0.1), *rim]):
+            # Every point hangs a little, and the bays between them stand up.
+            far = math.hypot(u, v)
+            lift = cup * (1 if (abs(u), v) in ((0.39, 0.22), (0.27, 0.56)) else -0.4) * far + 0.05 * wave * u
+            p = self.rest(Vector(at) + (across * u + way * (v - 0.1) + up * lift) * long - Vector((0, 0, bend * long * far * far * 0.6)))
+            self.v.append(p)
+            self.uv.append(self.cell("vine", light, 0.5 + u * 0.85, 0.04 + 0.92 * max(v, 0)))
+            self.n.append((up + across * u * 0.8 + way * (v - 0.4) * 0.4 + Vector((0, 0, 0.45))).normalized())
+        self.thin += [(start, start + k, start + k + 1) for k in range(1, len(rim))]
+
     def stem(self, points, radii, kind="stem", light=0.6, sides=5):
         start, a = len(self.v), None
         for i, (p, r) in enumerate(zip(points, radii)):
@@ -197,16 +234,22 @@ class Plant:
         self.v, self.uv, self.n = self.v * 2, self.uv * 2, self.n * 2
         mesh = bpy.data.meshes.new(name)
         mesh.from_pydata([tuple(p) for p in self.v], [], self.f)
+        worn = sorted({int(u * len(COLUMNS)) for u, _ in self.uv})
+        wide = 2 ** math.ceil(math.log2(len(worn)))
+        columns = np.concatenate([image[:, c * CELL : (c + 1) * CELL] for c in (worn * wide)[:wide]], 1)
+        place = {c: i for i, c in enumerate(worn)}
         layer = mesh.uv_layers.new(name="UVMap")
         for loop in mesh.loops:
-            layer.data[loop.index].uv = self.uv[loop.vertex_index]
+            u, v = self.uv[loop.vertex_index]
+            c = int(u * len(COLUMNS))
+            layer.data[loop.index].uv = ((place[c] + u * len(COLUMNS) - c) / wide, v)
         mesh.shade_smooth()
         mesh.normals_split_custom_set_from_vertices([tuple(n) for n in self.n])
         ob = bpy.data.objects.new(name, mesh)
         bpy.context.collection.objects.link(ob)
         bpy.context.view_layer.objects.active = ob
         ob.data.validate()
-        return finish(ob, {"colour": image, "roughness": rough})
+        return finish(ob, {"colour": picture("foliage", columns, (wide * CELL, ROWS * CELL), False), "roughness": rough})
 
 
 def rand_dir():
@@ -215,29 +258,89 @@ def rand_dir():
     return Vector((r * math.cos(a), r * math.sin(a), z))
 
 
+def bark_picture(size=1024):
+    """Old bark, repeating: plates between deep cracks that run up the trunk, with lichen on the plates."""
+    c = Cloth(size, 41)
+    px, py = c.grain(3, 12, 1.0) * 6, c.grain(3, 12, 1.0) * 6
+    cracks = np.abs(c.bend(c.grain(9, 46, 0.5, 1.0, 9.0), px, py))
+    cross = np.abs(c.bend(c.grain(9, 40, 0.5, 2.5, 1.0), py, px))
+    fibre, sand, broad = c.bend(c.grain(30, 240, 0.4, 1.0, 9.0), px, py), c.grain(120, 420, 0.2), c.grain(2, 9, 1.0)
+    plate = soft(cracks, 0.03, 0.55) * (0.75 + 0.25 * soft(cross, 0.02, 0.25))
+    high = 0.008 * plate + 0.0012 * fibre * plate + 0.0004 * sand
+    deep, mid, pale, moss, lichen = (np.array(linear(h)[:3]) for h in ("#1E1610", "#5E4C3B", "#94826B", "#5F6638", "#A3A78C"))
+    ink = mid + (pale - mid) * np.clip(0.45 + 0.28 * fibre + 0.15 * broad, 0, 1)[..., None]
+    ink = ink + (moss - ink) * (soft(broad, 0.7, 2.2) * 0.5)[..., None]
+    ink = ink + (lichen - ink) * (soft(c.grain(9, 60, 0.6), 1.7, 2.2) * plate * 0.7)[..., None]
+    ink = deep + (ink * (1 + 0.07 * sand)[..., None] - deep) * soft(plate, 0.05, 0.75)[..., None]
+    return picture("bark", srgb(ink), (size, size), False), picture("bark_normal", relief(high, 0.9)[::2, ::2], (size // 2, size // 2), True)
+
+
+class Wood:
+    """Trunk and limbs in one repeating picture of bark, 0.9 m of it, sharp for somebody who stands before the tree."""
+
+    def __init__(self):
+        self.v, self.f, self.uv, self.n = [], [], [], []
+
+    def limb(self, points, radii, sides, times, flare=None):
+        """[times]: how often the picture runs around it. [flare] makes roots: how much wider at an angle and a height."""
+        start, a, along = len(self.v), None, random.random()
+        for i, (p, r) in enumerate(zip(points, radii)):
+            ahead = (Vector(points[min(i + 1, len(points) - 1)]) - Vector(points[max(i - 1, 0)])).normalized()
+            a = a or (ahead.orthogonal() if abs(ahead.z) < 0.99 else Vector((1, 0, 0)))
+            b = ahead.cross(a).normalized()
+            a = b.cross(ahead)
+            along += (Vector(p) - Vector(points[i - 1])).length / 0.9 if i else 0
+            for s in range(sides + 1):
+                t = 2 * math.pi * s / sides
+                out = a * math.cos(t) + b * math.sin(t)
+                self.v.append(Vector(p) + out * r * (1 + (flare(t, p[2]) if flare else 0)))
+                self.uv.append((s / sides * times, along))
+                self.n.append((out + Vector((0, 0, 0.5 if flare and p[2] < 0.2 else 0))).normalized())
+        row = sides + 1
+        self.f += [(start + i * row + s, start + i * row + s + 1, start + (i + 1) * row + s + 1, start + (i + 1) * row + s) for i in range(len(points) - 1) for s in range(sides)]
+
+    def done(self, name):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata([tuple(p) for p in self.v], [], self.f)
+        layer = mesh.uv_layers.new(name="UVMap")
+        for loop in mesh.loops:
+            layer.data[loop.index].uv = self.uv[loop.vertex_index]
+        mesh.shade_smooth()
+        mesh.normals_split_custom_set_from_vertices([tuple(n) for n in self.n])
+        ob = bpy.data.objects.new(name, mesh)
+        bpy.context.collection.objects.link(ob)
+        colour, normal = bark_picture()
+        return finish(ob, {"colour": colour, "normal": normal, "roughness": 0.95})
+
+
 def tree(image):
     """The crown fills the ball that casts the shade in the rules: 1.5 m around a point 3.5 m up."""
     centre, size = Vector((0, 0, 3.5)), 1.5
-    mat = bark()
-    limbs = [tube([(0, 0, -0.05), (0.02, 0.01, 0.12), (0.03, 0.01, 0.35), (0.06, -0.03, 1.0), (0.0, 0.03, 1.9), (0.03, 0, 2.9), (0, 0, 3.9)], [0.27, 0.2, 0.155, 0.135, 0.125, 0.085, 0.03], mat, 12)]
-    for i in range(5):
-        a = i * 1.26 + random.uniform(-0.2, 0.2)
-        limbs.append(tube([(math.cos(a) * 0.1, math.sin(a) * 0.1, 0.3), (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.09), (math.cos(a) * 0.36, math.sin(a) * 0.36, -0.03)], [0.07, 0.07, 0.03], mat, 7))
+    wood_ = Wood()
+    turns = [i * 1.26 + random.uniform(-0.3, 0.3) for i in range(5)]
+
+    def roots(t, z):
+        near = max(math.cos(min(abs((t - a + math.pi) % (2 * math.pi) - math.pi) * 2.2, math.pi)) for a in turns)
+        return math.exp(-max(z, 0) / 0.13) * (0.35 + 0.75 * near) + 0.035 * math.sin(3 * t + z * 1.7)
+
+    heights = (-0.05, 0.02, 0.09, 0.18, 0.32, 0.55, 0.9, 1.35, 1.85, 2.4, 3.1, 3.9)
+    girth = (0.19, 0.18, 0.17, 0.16, 0.153, 0.146, 0.14, 0.133, 0.13, 0.105, 0.075, 0.03)
+    wood_.limb([(0.05 * math.sin(z * 2.2), 0.04 * math.sin(z * 1.6 + 1) - 0.03, z) for z in heights], girth, 18, 1, roots)
     for i in range(14):
         a = i * 2.4 + random.uniform(-0.3, 0.3)
         low = 1.75 + 1.7 * i / 14
         out = random.uniform(0.8, 1.15) * (1 if 2 < i < 11 else 0.8)
         end = Vector((math.cos(a) * out, math.sin(a) * out, low + random.uniform(0.6, 1.1)))
-        start = Vector((0.02, 0, low))
-        mid = start.lerp(end, 0.5) + Vector((0, 0, -0.08))
-        limbs.append(tube([start, mid, end], [0.06, 0.042, 0.014], mat, 7))
+        start = Vector((0.02, 0, low - 0.05))
+        third = start.lerp(end, 0.3) + Vector((0, 0, -0.07))
+        wood_.limb([start, third, start.lerp(end, 0.65) + Vector((random.uniform(-0.06, 0.06), random.uniform(-0.06, 0.06), -0.03)), end], [0.075, 0.05, 0.034, 0.012], 7, 0.4)
     # Somebody has hung a box for the robin.
     front, boards = Vector((0.03, -0.24, 1.55)), wood("#D9B27C", "#94683C", "Z", 0.1)
-    limbs.append(box((0.2, 0.16, 0.3), front, boards))
-    limbs.append(box((0.27, 0.25, 0.03), front + Vector((0, -0.02, 0.17)), painted("#4E7F86"), turn=Matrix.Rotation(0.25, 3, "X")))
-    limbs.append(lathe([(0.032, 0), (0.032, 0.012)], front + Vector((0, -0.075, 0.05)), plain("#1A120C", 0.9), 10, Matrix.Rotation(math.pi / 2, 3, "X")))
-    limbs.append(tube([front + Vector((0, -0.07, -0.03)), front + Vector((0, -0.15, -0.03))], [0.009, 0.009], boards, 5))
-    wood_ob = bake(join(limbs, "trunk"), 1024, 32)
+    house = [box((0.2, 0.16, 0.3), front, boards)]
+    house.append(box((0.27, 0.25, 0.03), front + Vector((0, -0.02, 0.17)), painted("#4E7F86"), turn=Matrix.Rotation(0.25, 3, "X")))
+    house.append(lathe([(0.032, 0), (0.032, 0.012)], front + Vector((0, -0.075, 0.05)), plain("#1A120C", 0.9), 10, Matrix.Rotation(math.pi / 2, 3, "X")))
+    house.append(tube([front + Vector((0, -0.07, -0.03)), front + Vector((0, -0.15, -0.03))], [0.009, 0.009], boards, 5))
+    house_ob = bake(join(house, "nest_box"), 256, 32)
 
     p = Plant()
     # The dark heart of the crown: where leaves would hide one another, and no light comes through.
@@ -252,7 +355,9 @@ def tree(image):
         d = (Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)) + rand_dir() * 0.16).normalized()
         clumps.append((centre + d * size * random.uniform(0.62, 0.86), random.uniform(0.26, 0.42), random.uniform(-0.14, 0.12)))
     for c, radius, tone in clumps:
-        for _ in range(92):
+        # What hangs before the eyes of somebody under the tree is smaller and finer.
+        low = c.z < centre.z - 0.2
+        for _ in range(118 if low else 84):
             d = rand_dir()
             at = c + d * radius * random.random() ** 0.35
             off = at - centre
@@ -262,11 +367,15 @@ def tree(image):
             up = (at.z - c.z) / radius
             light = tone + 0.42 * far**3 + 0.4 * up + 0.1 * off.z / size + random.uniform(-0.12, 0.18)
             way = (d + rand_dir() * 0.9 + off.normalized() * 0.4 + Vector((0, 0, -0.1))).normalized()
-            long = random.uniform(0.13, 0.205)
+            long = random.uniform(0.095, 0.15) if low else random.uniform(0.125, 0.19)
             # The clump has its own roundness, and the crown lends it some of hers.
             face = off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.7
-            p.oval(at, way, face, long, long * 0.62, "tree", max(light, 0.02), 0.25, c.lerp(centre, 0.2), under=off.z < size * 0.25)
-    return [wood_ob, p.done("leaves", image, 0.95)]
+            soul = c.lerp(centre, 0.2)
+            if far < 0.8 and not low:
+                p.leaf(at, way, face, long, long * 0.6, "tree", max(light, 0.02), 0.25, 0.12, 1, round_from=soul)
+            else:
+                p.oval(at, way, face, long, long * 0.6, "tree", max(light, 0.02), 0.25, soul, under=off.z < size * 0.2)
+    return [wood_.done("trunk"), house_ob, p.done("leaves", image, 0.95)]
 
 
 SPOTS = [(x, y) for x in (-0.48, 0.0, 0.48) for y in (-0.23, 0.23)]
@@ -282,6 +391,12 @@ def bedding():
 
 def flat(a, rise=0.0):
     return Vector((math.cos(a), math.sin(a), rise))
+
+
+def wilted(green, alive=0.15, dead=0.25):
+    """No plant wilts all at once: some leaves are still green and some are brown already."""
+    x = random.random()
+    return green if x < alive else "dead" if x > 1 - dead else "sad"
 
 
 def tomatoes(image, sad):
@@ -307,7 +422,7 @@ def tomatoes(image, sad):
             droop = 1.1 if sad else 0.35
             # A thirsty plant gives up its lower leaves first.
             if sad:
-                green = "tomato" if random.random() < 0.55 * t else "sad"
+                green = wilted("tomato", 0.55 * t, 0.35 * (1 - t))
             for k in (0.4, 0.7):
                 at = base.lerp(tip, k)
                 cross = out.cross(Vector((0, 0, 1))).normalized()
@@ -337,7 +452,7 @@ def lettuces(image, sad):
         for ring, (count, rise, long, light) in enumerate([(9, 0.12, 0.2, 0.45), (8, 0.55, 0.185, 0.7), (7, 1.2, 0.15, 0.85), (6, 2.6, 0.11, 0.98)]):
             for i in range(count):
                 a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.12, 0.12)
-                kind = "sad" if sad and ring < 3 else "lettuce" if ring == 3 else head
+                kind = wilted(head, 0.1 + 0.1 * ring, 0.4 - 0.15 * ring) if sad and ring < 3 else "lettuce" if ring == 3 else head
                 p.leaf(
                     Vector((x, y, GROUND + 0.012 + 0.012 * ring)) + flat(a) * 0.012, flat(a, rise * (0.35 if sad else 1)), flat(a) * -0.4 + Vector((0, 0, 1)),
                     long * size * random.uniform(0.9, 1.1), long * size * 0.95, kind, light, 0.75 if sad else 0.12, 0.28, 5, tip=0.5, frill=0.05 if sad else 0.08,
@@ -348,16 +463,20 @@ def lettuces(image, sad):
 def ferns(image, sad):
     p = bedding()
     for x, y in SPOTS:
-        fronds = 8 if sad else 13
+        fronds = 9 if sad else 13
         for i in range(fronds):
             a = i * 2.4 + random.uniform(-0.2, 0.2)
             long = random.uniform(0.27, 0.34) if sad else random.uniform(0.4, 0.54)
-            rise = random.uniform(0.8, 1.6) * (0.4 if sad else 1.0) * (1.5 if i > fronds - 5 else 1)
+            rise = random.uniform(0.8, 1.6) * (0.7 if sad else 1.0) * (1.5 if i > fronds - 5 else 1)
+            frond = wilted("fern", 0.12, 0.35)
             way = flat(a, rise).normalized()
             cross = way.cross(Vector((0, 0, 1))).normalized()
-            hang = 0.7 if sad else 0.45
+            hang = random.uniform(0.85, 1.35) if sad else 0.45
             n = 17
             pts = [p.rest(Vector((x, y, GROUND)) + way * long * t + Vector((0, 0, -1)) * hang * long * t * t) for t in np.linspace(0, 1, n + 1)]
+            if sad:
+                # A dry frond rolls up to one side.
+                pts = [q + cross * (0.10 * long * math.sin(5 * t + i)) * t for q, t in zip(pts, np.linspace(0, 1, n + 1))]
             p.stem(pts[::4] + pts[-1:], [0.006, 0.005, 0.004, 0.003, 0.002, 0.001][: len(pts[::4]) + 1], "stem", 0.6, 3)
             for k in range(1, n + 1):
                 t = k / n
@@ -366,7 +485,13 @@ def ferns(image, sad):
                 up = cross.cross(ahead)
                 light = 0.4 + 0.55 * t + random.uniform(-0.08, 0.08)
                 for s in (-1, 1):
-                    p.leaf(pts[k], cross * s + ahead * 0.4, up if up.z > 0 else -up, wing * random.uniform(0.94, 1.06), long * 0.068, "sad" if sad else "fern", light, 0.3, 0.06, 1, belly=0.2)
+                    if sad:
+                        # Its leaflets close along the stalk and curl, the ones at the end first.
+                        kind = "dead" if random.random() < 0.7 * t * t else frond
+                        way = cross * s + ahead * random.uniform(0.5, 1.3) + Vector((0, 0, random.uniform(-0.5, 0.35)))
+                        p.leaf(pts[k], way, (up if up.z > 0 else -up) + cross * random.uniform(-0.7, 0.7), wing * random.uniform(0.5, 0.95), long * 0.06, kind, light * random.uniform(0.6, 1.05), random.uniform(0.0, 0.5), 0.3, 1, belly=0.3)
+                        continue
+                    p.leaf(pts[k], cross * s + ahead * 0.4, up if up.z > 0 else -up, wing * random.uniform(0.94, 1.06), long * 0.068, "fern", light, 0.3, 0.06, 1, belly=0.2)
     return [p.done("plants", image, 0.8)]
 
 
@@ -386,8 +511,13 @@ def strawberries(image, sad):
             tip = Vector((x, y, GROUND + tall)) + flat(a) * out
             p.stem([(x, y, GROUND), (x + math.cos(a) * out * 0.4, y + math.sin(a) * out * 0.4, GROUND + tall * 0.8), tip], [0.006, 0.005, 0.004], "stem", 0.5, 3)
             light = 0.45 + 0.035 * i + random.uniform(-0.1, 0.1)
+            kind = wilted("tomato", 0.22, 0.3) if sad else "tomato"
             for s in (-1.15, 0, 1.15):
-                p.leaf(tip, flat(a + s, 0.25), (0, 0, 1), 0.115, 0.1, "sad" if sad else "tomato", light, 1.0 if sad else 0.3, 0.14, 3, tip=0.25, frill=0.02)
+                if sad:
+                    # Folded along the rib and hanging from a stalk that has given in.
+                    p.leaf(tip, flat(a + s * 0.8, random.uniform(-0.3, 0.3)), (random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), 1), random.uniform(0.08, 0.11), 0.075, kind, light * random.uniform(0.7, 1.05), random.uniform(0.6, 1.2), 0.42, 3, tip=0.2, frill=0.05)
+                else:
+                    p.leaf(tip, flat(a + s, 0.25), (0, 0, 1), 0.115, 0.1, kind, light, 0.3, 0.14, 3, tip=0.25, frill=0.02)
         for i in range(2 if sad else 7):
             a = a0 + 0.7 + i * 0.9
             at = Vector((x, y, GROUND + 0.05)) + flat(a) * random.uniform(0.17, 0.215)
@@ -431,7 +561,7 @@ def sunflowers(image, sad):
             out = flat(a0 + i * 2.4, -0.7 if sad else 0.45).normalized()
             long = (0.26 if sad else 0.36) * (1 - 0.45 * t)
             p.stem([at, at + out * 0.08], [0.008, 0.006], "stem", 0.6, 4)
-            p.leaf(at + out * 0.08, out, (0, 0, 1), long * 0.85, long * 0.78, "sad" if sad else "tomato", 0.45 + 0.5 * t + random.uniform(-0.08, 0.08), 1.3 if sad else 0.45, 0.14, 4, frill=0.02)
+            p.leaf(at + out * 0.08, out, (0, 0, 1), long * 0.85, long * (0.6 if sad else 0.78), wilted("tomato", 0.2, 0.3) if sad else "tomato", 0.45 + 0.5 * t + random.uniform(-0.08, 0.08), 1.3 if sad else 0.45, 0.14, 4, frill=0.02)
         # The heads look up at the player, who stands where the light comes from.
         face = Vector((0, -0.35, -1) if sad else (random.uniform(-0.3, 0.3), -0.85, 0.75)).normalized()
         hub = spine[-1] + face * 0.02
@@ -463,9 +593,11 @@ def sunflowers(image, sad):
 def mints(image, sad):
     """Bushy mounds of small leaves in pairs, with lilac spikes when they are well."""
     p = bedding()
-    green = "sad" if sad else "fern"
+    green = "fern"
     for x, y in SPOTS:
         for i in range(9 if sad else 15):
+            if sad:
+                green = wilted("fern", 0.2, 0.25)
             a = i * 2.4 + random.uniform(-0.2, 0.2)
             out = 0.035 + 0.16 * math.sqrt(i / 15)
             tall = random.uniform(0.14, 0.2) if sad else random.uniform(0.34, 0.44) * (1.1 - 0.35 * i / 15)
@@ -647,3 +779,77 @@ def turf_picture(size=512):
     base = base + (dry - base) * spots(7, 0.6, 3) * 0.45
     base = base + (clover * (0.7 + 0.6 * mix) - base) * spots(10, 0.58, 6) * 0.7
     return base + (deep - base) * spots(40, 0.66, 6) * 0.5
+
+
+# How many metres the picture of the grass spans before it starts again.
+SWARD = 5.0
+
+
+def grass_picture(size=1024, seed=17):
+    """Mown grass from above, blade by blade, [SWARD] metres wide and without a seam: each blade is laid over the
+    ones below it, from the dark at the roots to the tips in the sun. The meadow wears it, and so does the lawn."""
+    big = size * 2
+    rng = np.random.default_rng(seed)
+    dot = SWARD / big
+    c = Cloth(big // 4, seed)
+
+    def spread(px):
+        return px.repeat(4, 0).repeat(4, 1)
+
+    lush, dry, lean, clover = (spread(c.grain(*q)) for q in ((3, 30, 0.8), (3, 40, 0.7), (4, 24, 0.8), (4, 16, 0.6)))
+    root, shade, green, tip, straw, leaf, vein = (np.array(linear(h)[:3]) for h in ("#2B3A1C", "#46642B", "#6B8D3F", "#97AF5A", "#B0A56F", "#477A40", "#88A673"))
+    px = np.broadcast_to(root, (big, big, 3)).copy()
+    count = int(SWARD * SWARD * 6500)
+    x, y = rng.integers(0, big, count), rng.integers(0, big, count)
+    # Grass is combed by feet and wind: blades nearby lean the same way, more or less.
+    way = lean[y, x] * 1.5 + rng.normal(0, 0.8, count)
+    long = rng.uniform(0.025, 0.06, count) / dot
+    high = np.linspace(0, 1, count) ** 0.8
+    tone = np.clip(high * 0.75 + 0.13 * lush[y, x] + rng.normal(0, 0.14, count), 0, 1)[:, None]
+    ink = np.where(tone < 0.5, shade + (green - shade) * tone * 2, green + (tip - green) * (tone * 2 - 1))
+    gone = (rng.random(count) < 0.05 + 0.10 * np.clip(dry[y, x], 0, 2))[:, None]
+    ink = np.where(gone, straw * (0.55 + 0.45 * tone), ink)
+    steps = int(long.max()) + 1
+    order = np.argsort(high, kind="stable")
+    for part in np.array_split(order, 60):
+        for s in range(steps):
+            on = part[long[part] > s]
+            t = s / long[on]
+            bend = way[on] + 0.5 * t
+            i, j = (x[on] + np.cos(bend) * s).astype(int), (y[on] + np.sin(bend) * s).astype(int)
+            colour = ink[on] * (0.72 + 0.4 * t)[:, None]
+            px[j % big, i % big] = colour
+            # A blade is a little over 3 mm wide, down to its tip.
+            wide = t < 0.7
+            px[(j[wide] + 1) % big, i[wide] % big] = colour[wide] * 0.93
+
+    def stamp(cx, cy, r, paint):
+        k = int(r + 2)
+        v, u = np.mgrid[-k : k + 1, -k : k + 1]
+        colour, on = paint(np.hypot(u, v) / r, np.arctan2(v, u))
+        rows, columns = (cy + v) % big, (cx + u) % big
+        px[rows, columns] = np.where(on[..., None], colour, px[rows, columns])
+
+    # Clover in patches: three round leaves, each with its pale ring.
+    for _ in range(26000):
+        cx, cy = rng.integers(0, big, 2)
+        if clover[cy, cx] < 0.95 + 0.35 * rng.random():
+            continue
+        turn, r, light = rng.uniform(0, 6.3), rng.uniform(0.008, 0.013) / dot, rng.uniform(0.6, 1.15)
+
+        def trefoil(far, a):
+            lobe = np.abs(np.cos(1.5 * (a + turn))) ** 0.6
+            ring = (np.abs(far - 0.55 * lobe) < 0.1)[..., None]
+            return np.where(ring, vein, leaf) * light * (0.75 + 0.3 * far)[..., None], far < lobe
+
+        stamp(cx, cy, r, trefoil)
+    # And daisies, a few in every group.
+    for _ in range(11):
+        gx, gy = rng.integers(0, big, 2)
+        for _ in range(rng.integers(3, 9)):
+            cx, cy = (int(q + rng.normal(0, 0.16) / dot) for q in (gx, gy))
+            r, turn = rng.uniform(0.010, 0.014) / dot, rng.uniform(0, 6)
+            stamp(cx, cy, r, lambda far, a: (np.where((far < 0.36)[..., None], linear("#D9A520")[:3], np.array(linear("#E9E6DA")[:3])), far < 0.78 + 0.22 * np.cos(9 * (a + turn))))
+    px = px.reshape(size, 2, size, 2, 3).mean((1, 3))
+    # Seen from two steps away, every shade of it still belongs to one lawn.
+    return px * (1 + 0.10 * spread(c.grain(2, 9, 0.8))[: size * 2 : 2, : size * 2 : 2])[..., None]

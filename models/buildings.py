@@ -656,10 +656,10 @@ def plot():
         p = Paint("walnut")
         scale = (0.35, 7, 7) if along == "X" else (7, 0.35, 7)
         grain = p.noise(2.2, 10, 0.7, p.stretch(scale), 1.2)
-        base = p.ramp(grain, (0.28, "#3A2114"), (0.5, "#7B4B2B"), (0.72, "#A9713F"))
-        return p.done(base, p.ramp(grain, (0.3, "#D0D0D0"), (0.7, "#BABABA")), grain, 0.004, edge=0.012)
+        base = p.ramp(grain, (0.28, "#351E12"), (0.5, "#704427"), (0.72, "#966337"))
+        return p.done(base, 1.0, grain, 0.004, edge=0.012)
 
-    brass = plain("#D2A04A", 0.45, name="brass", edge=0.006)
+    brass = plain("#B98A3C", 0.78, name="brass", edge=0.006)
     paints = {"X": walnut("X"), "Y": walnut("Y")}
     outline = [
         (4.84, -0.645, 0), (5.07, -0.47, 0), (5.1, -0.435, 0), (5.17, -0.43, 0), (5.2, -0.43, 1), (5.52, -0.43, 0), (5.55, -0.43, 1),

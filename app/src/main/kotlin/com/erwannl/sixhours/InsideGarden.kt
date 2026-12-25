@@ -182,7 +182,7 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
                 val lawn = scene.painter ?: return@collect
                 val sun = game.sun
                 // While a thing is in hand, the lawn shows where the light is.
-                scene.showGround(withContext(Dispatchers.Default) { lawn.paint(SunMap(garden, sun), plainly = placing) })
+                scene.showGround(withContext(Dispatchers.Default) { lawn.paint(garden, SunMap(garden, sun), plainly = placing) })
             }
     }
     LaunchedEffect(Unit) {

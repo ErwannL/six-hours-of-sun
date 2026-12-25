@@ -124,7 +124,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val signs = mutableMapOf<String, Entity>()
 
     /** Paints the light on the lawn. There once the garden is furnished. */
-    var painter: Lawn? = null
+    var painter: Greenkeeper? = null
 
     /** What a gardener leaves about, outside the plot: it comes with the meadow. */
     private val outside = Entity()

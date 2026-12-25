@@ -32,24 +32,24 @@ def pergola():
         s = -1 if x > 0 else 1
         climb_ = [Vector((x + 0.09 * s, y, 0)), Vector((x - 0.08, y - 0.09, 0.8)), Vector((x + 0.08, y + 0.08, 1.6)), Vector((x, y, 2.45)), Vector((x + 0.7 * s, y * 0.4, 2.5)), Vector((x + 1.6 * s, -y * 0.2, 2.5))]
         p.stem(climb_, [0.035, 0.03, 0.026, 0.022, 0.016, 0.008], "stem", 0.25, 5)
-        for _ in range(110):
+        for _ in range(85):
             t = random.uniform(0.6, 2.9)
             at = climb_[int(t)].lerp(climb_[int(t) + 1], t % 1) + rand_dir() * 0.12
-            p.leaf(at, rand_dir() + Vector((0, 0, -0.4)), (at - Vector((x, y, at.z))) + Vector((0, 0, 0.5)), 0.17, 0.15, "tree", random.uniform(0.4, 0.95), 0.2, 0.15, 1)
-    for _ in range(1050):
+            p.palm(at, rand_dir() + Vector((0, 0, -0.6)), (at - Vector((x, y, at.z))) + Vector((0, 0, 0.05)), random.uniform(0.09, 0.17), random.uniform(0.3, 0.95), 0.2)
+    for _ in range(640):
         x, y = random.uniform(-1.45, 1.45), random.uniform(-0.95, 0.95)
         # Light still falls through in places.
         if math.sin(x * 3.2 + 1) * math.sin(y * 4 + x) > 0.45:
             continue
         high = random.random()
         at = Vector((x, y, 2.42 + 0.17 * high + 0.05 * math.sin(x * 5) * math.sin(y * 6)))
-        long = random.uniform(0.14, 0.2)
-        p.leaf(at, flat(random.uniform(0, 6.3), random.uniform(-0.4, 0.25)), (random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), 1), long, long * 0.95, "tree", 0.1 + 0.6 * high + random.uniform(-0.1, 0.3), 0.3, 0.2, 1)
-    for i in range(11):
-        at = Vector((-1.2 + 2.4 * i / 10, random.uniform(-0.75, 0.75), 2.28))
+        long = random.uniform(0.13, 0.21)
+        p.palm(at, flat(random.uniform(0, 6.3), random.uniform(-0.6, 0.25)), (random.uniform(-0.5, 0.5), random.uniform(-0.5, 0.5), 1), long, 0.1 + 0.6 * high + random.uniform(-0.1, 0.3), 0.35, whole=False)
+    for i in range(9):
+        at = Vector((-1.2 + 2.4 * i / 8, random.uniform(-0.75, 0.75), 2.28))
         for k in range(7):
             r = 0.042
-            p.ball(at + Vector((random.gauss(0, 0.028), random.gauss(0, 0.028), -0.045 * k)), r * (1.1 - k * 0.08), "grape", random.uniform(0.6, 1), 3, 5)
+            p.ball(at + Vector((random.gauss(0, 0.028), random.gauss(0, 0.028), -0.045 * k)), r * (1.1 - k * 0.08), "grape", random.uniform(0.6, 1), 4, 7)
     return [ob, p.done("vine", foliage_picture(), 0.5)]
 
 
