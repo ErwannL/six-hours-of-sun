@@ -237,6 +237,9 @@ const val CONTROL_HALF_HIGH = 490 / DOTS_PER_METRE * CONTROL_LARGER / 2
 /** The best height for the page: lower it would be out of view for whoever looks ahead, higher it hides the garden. */
 private const val LOW = -20
 
+/** Nearer to the middle of the view, in degrees, the page would stand before all that the player came to see. */
+private const val ASIDE = 18
+
 /** What is taken up by a plate with these [corners], for eyes [ahead] metres before the middle of the stage. */
 private fun patchOf(corners: List<Vec>, ahead: Double): Patch {
     val sides = corners.map { atan2(it.x, -it.z - ahead) }
@@ -279,7 +282,7 @@ fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
             val hidden = pages.zip(taken).sumOf { (page, beds) -> beds.count { it.overlaps(page) } }
             val glare = pages.any { sun.first in it.left - 0.1..it.right + 0.1 && sun.second in it.low - 0.1..it.high + 0.1 }
             val cut = pages.any { it.left < -edge || it.right > edge }
-            (if (cut) 10_000.0 else 0.0) + hidden * 1000 + (if (glare) 500 else 0) + abs(side) + abs(up - LOW) * 0.6
+            (if (cut) 10_000.0 else 0.0) + hidden * 1000 + (if (glare) 500 else 0) + (if (abs(side) < ASIDE) 100 else 0) + abs(side) + abs(up - LOW) * 0.6
         }
         .let { (side, up) -> Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble()) }
 }

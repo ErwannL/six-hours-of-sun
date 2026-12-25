@@ -137,11 +137,24 @@ class InsideTest {
                 val (x, y) = atan2(light.x, -light.z) to asin(light.y)
                 assertTrue(x !in page.left..page.right || y !in page.low..page.high, "$name hides the sun")
             }
+            assertTrue(abs(control.first) > Math.toRadians(17.5), "$name stands in the middle of the view")
             // Within an arm's length.
             val at = controlAt(control) + Vec(0.0, -EYE_HEIGHT, HEAD_AHEAD)
             assertEquals(CONTROL_AWAY, sqrt(at dot at), 1e-9)
         } }
         println("the highest page is seen at $highest degrees")
+    }
+
+    @Test
+    fun `the page of the tour does not hide its words`() {
+        val garden = (TOUR.last { it.act is TourAct.Open }.act as TourAct.Open).garden
+        val sun = LEVELS[0].sun()
+        for (hour in listOf(9.0, 9.5, 10.0)) {
+            val control = garden.controlLook(garden.standingSpot(sun, hour), sun.direction(hour))
+            // The words hang half a metre above the eyes, 1.8 m before the middle of the stage.
+            for (ahead in listOf(0.0, HEAD_AHEAD))
+                assertTrue(controlPatch(control, ahead).high < atan2(0.44, 1.8 - ahead), "at $hour: $control")
+        }
     }
 
     /** A plate as wide as it is seen, before the player, point by point against everything that is drawn there. */
