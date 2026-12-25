@@ -105,7 +105,7 @@ It can be started in one place, after `adb shell am force-stop com.erwannl.sixho
 | `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
 | `--ez tour true` | The tour |
 
-It also writes its frame rate to the log every ten seconds: `adb logcat -s SixHours`.
+To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.
 
 ## AI
 

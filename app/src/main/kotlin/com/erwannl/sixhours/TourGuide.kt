@@ -38,6 +38,9 @@ interface TourTable {
 
     fun take(id: String)
 
+    /** Shows who takes the sun of the bed [id], as a tap on it does. */
+    fun ask(id: String)
+
     /** The hand that holds [id] is at ([x], [z]). */
     fun carry(id: String, x: Double, z: Double)
 
@@ -94,6 +97,11 @@ class TourGuide(private val game: Game) {
         entering = on
     }
 
+    /** To be told when the way in has come to an end: from now on nothing waits for a tour that is over. */
+    fun steppedBack() {
+        if (!on) entering = false
+    }
+
     /** Whether the full-size garden was asked for by a tour that is over. */
     val calledOff
         get() = entering && !on
@@ -120,6 +128,10 @@ class TourGuide(private val game: Game) {
                     // Opening the app again ends the tour at once, and then the garden is another, perhaps without this bed.
                     during(seconds) { part -> if (on) act.at(from, part).let { (x, z) -> table.carry(act.id, x, z) } }
                     table.letGo()
+                }
+                is TourAct.Ask -> {
+                    table.ask(act.id)
+                    during(seconds)
                 }
                 // It goes on inside. If the garden did not open, the tour goes on without it.
                 TourAct.StepIn -> if (!stepInside(table)) step = TOUR_INSIDE.last

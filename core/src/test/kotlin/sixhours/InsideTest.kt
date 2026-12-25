@@ -239,7 +239,8 @@ class InsideTest {
         assertEquals("The sun is on your left", spot.wayToSun(Vec(-1.0, 0.5, 0.1).unit()))
         assertEquals("Sun behind you, on the left", spot.wayToSun(Vec(-1.0, 0.5, 1.0).unit()))
         assertEquals("The sun is right behind you", spot.wayToSun(Vec(0.1, 0.5, 1.0).unit()))
-        assertEquals(null, spot.wayToSun(Vec(0.0, -0.1, 1.0).unit()))
+        assertEquals("The sun is below the horizon", spot.wayToSun(Vec(0.0, -0.1, 1.0).unit()))
+        assertEquals("The sun is right behind you", spot.wayToSun(Vec(0.0, -1e-16, 1.0).unit()))
     }
 
     @Test

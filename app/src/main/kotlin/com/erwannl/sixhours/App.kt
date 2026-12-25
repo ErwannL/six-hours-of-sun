@@ -54,6 +54,7 @@ class SixHoursApp : Application() {
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
         Visit.game.resume(saved.getString(LAST_GARDEN, null))
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
+        Visit.game.soundOn = saved.getBoolean(SOUND, true)
         launch(::sixHours)
     }
 }
@@ -194,6 +195,7 @@ object Visit {
 private const val GAME = "game"
 private const val LAST_GARDEN = "last garden"
 private const val PROGRESS = "progress"
+private const val SOUND = "sound"
 private const val TAG = "SixHours"
 
 /** Writes down where the player is and what they have done so far. */
@@ -203,6 +205,7 @@ fun saveGame(context: Context, game: Game) =
         .edit()
         .putString(LAST_GARDEN, game.saved())
         .putString(PROGRESS, game.progress())
+        .putBoolean(SOUND, game.soundOn)
         .apply()
 
 class LaunchActivity : SpatialLaunchActivity() {
@@ -319,6 +322,7 @@ private fun Table() {
                 Log.e(TAG, "the garden did not open", e)
             }
             Visit.drop()
+            Visit.tour.steppedBack()
             opening = false
         }
     }

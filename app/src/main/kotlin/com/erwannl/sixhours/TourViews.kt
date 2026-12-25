@@ -66,6 +66,7 @@ private class TourHand(
     private val sounds: Sounds,
     private val builtNow: () -> Int,
     private val openingNow: () -> Boolean,
+    private val onAsk: (String) -> Unit,
     private val onStepInside: () -> (() -> Unit)?,
 ) : TourTable {
     private var sun = false
@@ -95,6 +96,11 @@ private class TourHand(
         scene.lift(taken)
         sounds.play(Sound.PICK, taken.onTable())
         thing = id
+    }
+
+    override fun ask(id: String) {
+        onAsk(id)
+        sounds.play(Sound.PICK, game.garden[id].onTable())
     }
 
     override fun carry(id: String, x: Double, z: Double) {
@@ -136,11 +142,12 @@ fun TourOnTable(
     built: () -> Int,
     opening: Boolean,
     onStepInside: (() -> Unit)?,
+    onAsk: (String) -> Unit,
     onEnd: () -> Unit,
 ) {
     val openingNow by rememberUpdatedState(opening)
     val stepNow by rememberUpdatedState(onStepInside)
-    val hand = remember { TourHand(game, scene, sounds, built, { openingNow }, { stepNow }) }
+    val hand = remember { TourHand(game, scene, sounds, built, { openingNow }, onAsk, { stepNow }) }
     // Before the table goes away, or the thing would be put down on a table that is gone.
     DisposableEffect(Unit) { onDispose { hand.letGo() } }
     LaunchedEffect(Unit) {
@@ -190,7 +197,10 @@ fun TourInside(tour: TourGuide, playing: Boolean, still: () -> Boolean, onPlay: 
         while (!still()) withFrameNanos {}
         snapshotFlow { tour.on }
             .collectLatest { on ->
-                if (!on) return@collectLatest leave()
+                if (!on) {
+                    tour.steppedBack()
+                    return@collectLatest leave()
+                }
                 tour.playInside(
                     playDay = {
                         if (!playingNow) play()

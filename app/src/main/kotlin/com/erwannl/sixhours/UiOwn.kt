@@ -162,7 +162,11 @@ private fun WhereAndWhen(game: Game, modifier: Modifier) =
 
 fun noonInWords(sun: Sun): String {
     val degrees = Math.toDegrees(noonHeight(sun)).roundToInt()
-    return if (degrees > 0) "the noon sun is $degrees° high" else "the noon sun stays down"
+    return when {
+        sun.dayLength == 0.0 -> "the noon sun stays down"
+        degrees < 1 -> "the noon sun is under 1° high"
+        else -> "the noon sun is $degrees° high"
+    }
 }
 
 fun dayInWords(sun: Sun) =

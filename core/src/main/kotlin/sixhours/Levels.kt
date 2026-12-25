@@ -186,7 +186,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "From 1 April to 21 June the day in Toulon grows by two and a half hours. The lettuce notices before you do.",
+            fact = "From 1 April to 21 June the day in Toulon grows by more than two and a half hours. The lettuce notices before you do.",
         ),
         Level(
             title = "The shortest day",

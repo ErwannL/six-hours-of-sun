@@ -53,6 +53,10 @@ class TourGuideTest {
             held = id
         }
 
+        override fun ask(id: String) {
+            game.garden[id]
+        }
+
         override fun carry(id: String, x: Double, z: Double) {
             assertEquals(held, id)
             game.move(id, x, z)

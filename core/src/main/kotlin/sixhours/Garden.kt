@@ -44,6 +44,9 @@ data class Thing(
     val movable: Boolean = false,
     val crop: Crop? = null,
 ) {
+    /** Whether a quarter turn makes a difference. A tree is as good from every side. */
+    val turns = movable && kind != Kind.TREE
+
     val halfX = (if (turned) kind.depth else kind.width) / 2
     val halfZ = (if (turned) kind.width else kind.depth) / 2
 
@@ -117,7 +120,7 @@ data class Garden(val things: List<Thing>) {
     /** Turns [id] a quarter, nudging it back onto the plot if it would stick out. */
     fun turn(id: String): Garden {
         val thing = this[id]
-        if (!thing.movable) return this
+        if (!thing.turns) return this
         val turned = thing.copy(turned = !thing.turned)
         val roomX = PLOT / 2 - turned.halfX
         val roomZ = PLOT / 2 - turned.halfZ

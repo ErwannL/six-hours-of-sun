@@ -382,11 +382,15 @@ private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit
                 Stars(game.stars(game.levelIndex), 28.dp)
                 Words("All happy!", 24, color = Leaf, weight = FontWeight.Bold, book = true)
             }
+        } else if (!game.own && game.happyNow.size == game.garden.beds.size && game.level.seasons.size > 1) {
+            // All signs are green, and yet it is not solved: the other date can only be seen on the table.
+            val other = game.level.seasons.first { it != game.season }
+            Words("Happy now, not yet on ${other.label}", 20, color = Leaf, weight = FontWeight.SemiBold)
         } else {
             Words("${game.level.place.label.substringBefore(',')}, ${game.season.label}", 22, color = InkSoft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), onClick = onPlay)
+            Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), enabled = game.sun.dayLength > 0, onClick = onPlay)
             Tool(UNDO, "Undo", Modifier.weight(1f), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
         }
         WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
@@ -397,14 +401,16 @@ private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit
 internal fun howTo(things: List<Thing>): String {
     val beds = things.filter { it.kind == Kind.BED }
     val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
-    val what = if (loose.size > 2) "anything loose" else loose.joinToString(" or ") { "the $it" }
+    fun named(kinds: List<String>) = if (kinds.size > 2) "anything loose" else kinds.joinToString(" or ") { "the $it" }
+    val what = named(loose)
+    val round = named(things.filter { it.turns }.map { it.kind.label.lowercase() }.distinct())
     val tap =
         when {
-            beds.isEmpty() -> if (loose.isEmpty()) "" else "Tap $what to turn it. "
+            beds.isEmpty() -> if (round.isEmpty()) "" else "Tap $round to turn it. "
             beds.all { it.movable } -> "Tap a bed for its light, again to turn it. "
             beds.any { it.movable } -> "Tap a bed for its light, a loose one again to turn it. "
-            loose.isEmpty() -> "Tap a bed for its light. "
-            else -> "Tap a bed for its light, $what to turn it. "
+            round.isEmpty() -> "Tap a bed for its light. "
+            else -> "Tap a bed for its light, $round to turn it. "
         }
     return tap + if (loose.isEmpty()) "Drag anywhere to move the sun" else "Drag $what to move it, anywhere else to move the sun"
 }

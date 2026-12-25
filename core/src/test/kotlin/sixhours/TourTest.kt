@@ -135,7 +135,7 @@ class TourTest {
         assertEquals(1, TOUR.count { it.act == TourAct.StepBack })
         for ((i, step) in TOUR.withIndex()) {
             when (step.act) {
-                is TourAct.Open, is TourAct.DrawSun, is TourAct.Carry, TourAct.StepIn -> assertFalse(i in TOUR_INSIDE)
+                is TourAct.Open, is TourAct.DrawSun, is TourAct.Ask, is TourAct.Carry, TourAct.StepIn -> assertFalse(i in TOUR_INSIDE)
                 TourAct.WatchTheDay, TourAct.StepBack -> assertTrue(i in TOUR_INSIDE)
                 TourAct.Look -> {}
             }

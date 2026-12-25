@@ -365,7 +365,8 @@ private fun PropAt.reach(eye: Vec, ray: Vec) = Thing("", Kind.BED, x, z).reach(e
 
 /** Where to turn to see the sun, in words, for a player who looks ahead from here. Null when they see it already. */
 fun Spot.wayToSun(direction: Vec): String? {
-    if (direction.y <= 0) return null
+    // At sunrise and sunset it stands on the horizon, give or take a rounding.
+    if (direction.y < -0.01) return "The sun is below the horizon"
     val at = around(direction + Vec(x, 0.0, z))
     val side = Math.toDegrees(atan2(at.x, -at.z))
     val up = Math.toDegrees(asin(at.y.coerceIn(-1.0, 1.0)))

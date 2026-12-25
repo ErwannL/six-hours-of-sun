@@ -100,7 +100,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     // The hour of the first morning, which goes by while the first garden comes up.
     var dawn by remember { mutableStateOf(Visit.sunrise()) }
     val openingNow by rememberUpdatedState(opening)
-    TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside) { moment.skip(takesSun = true) }
+    TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside, { thieves.watch.show(it) }) { moment.skip(takesSun = true) }
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 
     LaunchedEffect(Unit) {
@@ -186,7 +186,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     LaunchedEffect(Unit) {
         // A drag goes through many gardens: only one where the hand rests is worth writing down.
-        snapshotFlow { game.saved() to game.progress() }
+        snapshotFlow { Triple(game.saved(), game.progress(), game.soundOn) }
             .collectLatest {
                 delay(300)
                 saveGame(context, game)

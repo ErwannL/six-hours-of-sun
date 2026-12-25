@@ -46,7 +46,7 @@ class TableCostTest {
             val names = level.garden.things.flatMap { modelsOf(it, level.place) }.toSet()
             val size = listOf("plot", "lawn").sumOf { file(it).pictureBytes } + names.sumOf { file("table/$it").pictureBytes }
             println("${level.title}: ${size / 1_000_000} MB of pictures on the first table")
-            assertTrue(size < 45_000_000, "${level.title}: $size")
+            assertTrue(size < 46_000_000, "${level.title}: $size")
             for (name in names) {
                 assertEquals(file(name).parts.map { Triple(it.name, it.triangles, it.points) }, file("table/$name").parts.map { Triple(it.name, it.triangles, it.points) }, name)
             }

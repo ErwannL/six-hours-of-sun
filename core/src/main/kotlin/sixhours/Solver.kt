@@ -110,7 +110,8 @@ class Solver(private val level: Level) {
     /** Every place where one thing could stand instead, everything else staying put. */
     internal fun steps(from: Layout): Sequence<Step> =
         movable.asSequence().flatMap { thing ->
-            listOf(false, true).asSequence().flatMap { turned -> steps(from, thing, turned) }
+            val ways = if (things[thing].turns) listOf(false, true) else listOf(from.turned[thing])
+            ways.asSequence().flatMap { turned -> steps(from, thing, turned) }
         }
 
     internal fun steps(from: Layout, thing: Int, turned: Boolean): List<Step> {
@@ -256,7 +257,7 @@ class Solver(private val level: Level) {
         val layout = layout(level.garden)
         for (thing in movable) layout.x[thing] = ABSENT
         for (thing in movable) {
-            val turned = random.nextBoolean()
+            val turned = random.nextBoolean() && things[thing].turns
             layout.turned[thing] = turned
             var tries = 0
             do {

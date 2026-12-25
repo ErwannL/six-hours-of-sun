@@ -274,7 +274,7 @@ private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> U
         val even = Modifier.weight(1f)
         Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, enabled = game.sun.dayLength > 0, wanted = wanted, onClick = onPlay)
         Tool(UNDO, "Undo", even, enabled = game.canUndo) { game.undo() }
-        Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden) { game.restart() }
+        Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden || game.moves > 0) { game.restart() }
         val hinted = game.hint != null
         // Without a goal there is nothing to give a hint about.
         if (!game.own) Tool(if (hinted) CLOSE else HINT, if (hinted) "Hide" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved) {

@@ -13,6 +13,9 @@ sealed interface TourAct {
         fun at(from: Double, part: Double) = from + (hour - from) * likeAHand(part)
     }
 
+    /** Shows who takes the sun of the bed [id], and when. */
+    data class Ask(val id: String) : TourAct
+
     /** Lifts [id] and carries it to ([x], [z]), in a bow that leans towards ([byX], [byZ]). */
     data class Carry(val id: String, val x: Double, val z: Double, val byX: Double, val byZ: Double) : TourAct {
         /** Where the hand is after [part] of the way that began at [from]: x and z. */
@@ -66,7 +69,8 @@ val TOUR: List<TourStep> =
         TourStep(TourAct.DrawSun(7.0), 2.0, "Take the sun, and the shadows follow."),
         TourStep(TourAct.DrawSun(17.0), 7.0, "Take the sun, and the shadows follow."),
         TourStep(TourAct.DrawSun(12.0), 2.5, "The house keeps the tomatoes in its shade."),
-        TourStep(TourAct.Look, 2.5, "The house keeps the tomatoes in its shade."),
+        TourStep(TourAct.Look, 1.5, "The house keeps the tomatoes in its shade."),
+        TourStep(TourAct.Ask("tomato"), 5.0, "A tap shows who takes their sun."),
         TourStep(INTO_THE_LIGHT, 4.5, "So we carry them into the light."),
         // The game itself celebrates here, with a golden day of about six seconds.
         TourStep(TourAct.Look, 7.0, "Over six hours of sun: happy tomatoes!"),
