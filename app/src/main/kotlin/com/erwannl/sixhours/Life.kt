@@ -19,15 +19,33 @@ class Plants(private val well: Entity, private val sad: Entity) {
     private var change = 1f
     private val poses = listOf(Pose(well), Pose(sad))
 
+    /** How the bed feels, which can only be shown once the model for it is there. */
+    private var wanted = false
+    private var missing: Boolean? = null
+
     init {
         show()
     }
 
     fun feel(happy: Boolean) {
-        if (happy == this.happy) return
+        wanted = happy
+        if (happy == this.happy || happy == missing) return
         this.happy = happy
         change = 0f
         show()
+    }
+
+    /** The model for beds that are happy, or for those that are not, comes later. Until then the other one stays. */
+    fun lacks(mood: Boolean) {
+        missing = mood
+        happy = !mood
+        show()
+    }
+
+    /** Now both models are there. */
+    fun complete() {
+        missing = null
+        feel(wanted)
     }
 
     /** They grow into their new shape with a small overshoot, like something that takes a breath. */

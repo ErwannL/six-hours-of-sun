@@ -8,6 +8,7 @@ python3 -m pip install bpy pillow
 python3 build.py                 # everything, about ten minutes on four cores
 python3 build.py tree robin      # only these
 DRAFT=1 python3 build.py shed    # small textures: enough to judge a shape
+python3 table.py                 # the small twins again, in a few seconds; build.py makes them too
 python3 check.py                 # triangles, sizes, flicker and shadows of the finished files
 ```
 
@@ -23,6 +24,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, and the meadow with its wall, hedge, trees and hills (`python3 sky.py`) |
 | `animals.py` | robin, cat, hedgehog, bee |
+| `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
 
 ## The rule that comes first: a true shadow
 

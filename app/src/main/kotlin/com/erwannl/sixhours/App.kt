@@ -106,6 +106,29 @@ object Visit {
     /** Its lawn, painted before anybody asks for it. */
     val lawn = LawnAhead()
 
+    private var warm = false
+
+    /**
+     * Asks for the first table before there is a volume to put it in: the models come while the system is still
+     * opening it. What this does not manage, the table asks for again.
+     */
+    fun warmUp(context: Context) {
+        if (warm) return
+        warm = true
+        models.startTable(game.garden.things, game.level.place, game.happyNow)
+        val garden = game.garden
+        val sun = game.sun
+        finish.launch {
+            launch { lawn.onTable(context) }
+            withContext(Dispatchers.Default) { light.of(garden, sun) }
+        }
+    }
+
+    private var risen = false
+
+    /** The hour of the first sunrise, once for as long as the app runs. None for whoever is in a hurry. */
+    fun sunrise(): Double? = game.sun.sunrise.takeIf { !risen && !shrinking && !tour.wanted && !stepInAtOnce && !game.sun.neverSets }.also { risen = true }
+
     /** The full-size garden, made ready while the table is still on show. */
     private var ready: InsideScene? = null
 
@@ -188,7 +211,10 @@ class LaunchActivity : SpatialLaunchActivity() {
         // and to watch the tour: --ez tour true
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
         // The garden asks for its table through this activity too: then the visit and a tour go on.
-        if (!Visit.shrinking) startAfresh()
+        if (!Visit.shrinking) {
+            startAfresh()
+            Visit.warmUp(applicationContext)
+        }
         super.onCreate(savedInstanceState)
     }
 
@@ -217,6 +243,13 @@ private const val GUESTS_LATER = 2500L
 
 /** After so long without a change, the full-size garden is made ready, in milliseconds. */
 private const val RESTS = 1500L
+
+/** The longest that the models for it may take before all of them are asked for at once, in milliseconds. */
+private const val LONGEST_LOAD = 60_000L
+
+/** The models of the garden on show, as the full-size garden needs them. */
+private val Game.fullSize
+    get() = garden.things.atFullSize(level.place)
 
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
@@ -300,8 +333,16 @@ private fun Table() {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
         delay(IDLE)
         val game = Visit.game
+        // Nothing big before the garden stands, or the player would wait for what they do not see.
+        withTimeoutOrNull(TABLE_COMES) { snapshotFlow { me.stands }.first { it } }
         // A trip leaves small things behind that the SDK only frees when Kotlin says that nobody has them any more.
         launch(Dispatchers.Default) { Runtime.getRuntime().gc() }
+        launch {
+            // The table began with small pictures. The same things at full size need the others. The tour
+            // sees to that itself, because it only steps into one garden.
+            snapshotFlow { if (game.touring) emptyList() else game.fullSize }
+                .collectLatest { Visit.models.fetchQuietly(it) { game.placing || opening } }
+        }
         Visit.models.fetchQuietly(listOf(MEADOW)) { game.placing || opening }
         SkyDome.fetchPictures(app)
         launch {
@@ -314,6 +355,8 @@ private fun Table() {
             .collectLatest {
                 // Only a garden that the player leaves as it is for a while is worth the work.
                 delay(RESTS)
+                // They come one by one: all at once would hold up the table.
+                withTimeoutOrNull(LONGEST_LOAD) { while (!Visit.models.has(game.fullSize + MEADOW)) delay(300) }
                 if (!game.placing && !game.touring && !opening && !Visit.inside) Visit.prepareAhead(app)
             }
     }

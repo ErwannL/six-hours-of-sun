@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.withFrameNanos
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
@@ -31,6 +32,8 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
 import sixhours.Garden
 import sixhours.Kind
@@ -78,8 +81,39 @@ private const val EDGE = 0.37
 private const val WOOD = -0.43
 
 /** What stands on the table for one thing of a garden. */
-private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?) {
+private class Standing(val entity: Entity) {
     val mover = Mover(entity)
+
+    /** Holds the models. It grows out of the lawn, and [entity], which hands can feel, keeps its size. */
+    val body = Entity().also(entity::addChild)
+    val pieces = mutableListOf<Piece>()
+    var plants: Plants? = null
+    var crown: Entity? = null
+
+    /** How far it has grown, from 0 to 1. */
+    private var grown = 1f
+
+    /** It comes up from now on, rather than being there at once. */
+    fun comeUp() {
+        grown = 0f
+        grow(0f)
+    }
+
+    fun grow(seconds: Float) {
+        if (grown == 1f && seconds > 0f) return
+        grown = minOf(grown + seconds / COMES_UP, 1f)
+        val size = (1 - exp(-6f * grown) * cos(8f * grown) * (1 - grown)).coerceAtLeast(0.01f)
+        body.scale = Vector3(size, size, size)
+    }
+}
+
+/** How long a thing takes to come up on an empty table, in seconds. */
+private const val COMES_UP = 0.9f
+
+/** One model of a thing, in [slot]. [dress] gives it what the file does not know. */
+private class Piece(val name: String, val slot: Entity, val dress: (Entity) -> Unit) {
+    var file: String? = null
+    var shown: Entity? = null
 }
 
 /** Every entity on the table. It only shows things: [Game] decides where they are. */
@@ -122,7 +156,7 @@ class Scene(private val models: Models) {
     private val marks = Marks(paint.guide, paint.stop, paint.light)
     val signs = List(SIGNS) { BedSign(paint.dark, root, table) }
 
-    private val turf = matt(BlendingMode.OPAQUE)
+    private val turf = matt(BlendingMode.OPAQUE, FRESH)
     private var turfTexture: TextureResource? = null
     private val ground = ModelEntity(kept("plot") { plotMesh() }, turf)
 
@@ -220,9 +254,8 @@ class Scene(private val models: Models) {
 
     /** The parts that every garden shares. What the [first] one needs besides is on its way behind them. */
     suspend fun load(first: List<Thing>, place: Place) {
-        val shared = listOf("plot", "lawn")
-        models.start(shared + first.inOrder().flatMap { modelsOf(it, place) })
-        models.fetch(shared)
+        models.startTable(first, place, happy)
+        models.fetch(SHARED)
         table.addChild(model("plot").shadows())
         val lawn = model("lawn").shadows(casts = false)
         lawn.part("lawn")?.paint(turf)
@@ -340,21 +373,24 @@ class Scene(private val models: Models) {
     private suspend fun change(all: List<Thing>, place: Place) {
         // On an empty table each thing comes as soon as it can. A garden that is there stays until the next is whole.
         val empty = things.isEmpty()
-        val needed = all.inOrder().flatMap { modelsOf(it, place) }
-        if (empty) models.start(needed) else models.fetch(needed)
+        if (empty) models.startTable(all, place, happy)
+        else models.fetch(all.inOrder().flatMap { modelsOf(it, place) }.map(models::onTable))
         val next = mutableMapOf<String, Standing>()
         val used = mutableSetOf<String>()
         for (thing in all.inOrder()) {
-            if (empty) models.fetch(modelsOf(thing, place))
+            val mood = if (empty && thing.kind == Kind.BED) thing.id in happy else null
+            if (empty) models.fetch(modelsOf(thing, place, mood).map(models::onTable))
             // A garden with two sheds needs two of them.
             val kind = keyOf(thing, place)
             val key = generateSequence(1) { it + 1 }.map { "$kind $it" }.first { used.add(it) }
             next[thing.id] =
-                built.getOrPut(key) { make(thing, place) }.apply {
+                built.getOrPut(key) { make(thing, place, mood) }.apply {
                     if (!empty) return@apply
                     mover.jumpTo(thing)
                     mover.tick(1f, time)
                     plants?.feel(thing.id in happy)
+                    // On the way back from the full-size garden everything stands where it stood.
+                    if (!Visit.shrinking) comeUp()
                     table.addChild(entity)
                 }
         }
@@ -371,19 +407,74 @@ class Scene(private val models: Models) {
             if (!empty) table.addChild(entity)
         }
         // One house is as heavy as all the rest: only this one and the next stay.
-        models.names.filter { it.startsWith("house_") && it != place.house && it != nextHouse }.forEach { house ->
-            built.keys.filter { it.startsWith(house) }.forEach { built.remove(it)?.entity?.destroy(true) }
-            models.forget(house)
+        models.names.filter { it.model.let { house -> house.startsWith("house_") && house != place.house && house != nextHouse } }.forEach { file ->
+            built.keys.filter { it.startsWith(file.model) }.forEach { key ->
+                built.remove(key)?.let { old ->
+                    old.entity.destroy(true)
+                    old.pieces.forEach(::letGoOf)
+                }
+            }
+            models.forget(file)
         }
         standing.complete(Unit)
     }
+
+    /**
+     * Once the garden stands: first what the beds would show in another mood, and then, whenever the player is [calm],
+     * the models with the fine pictures, in place of their twins as soon as they are here. Nobody sees the change.
+     */
+    suspend fun finish(calm: () -> Boolean) {
+        for (thing in things.values.toList()) for (piece in thing.pieces.toList()) {
+            if (piece.shown == null) put(piece, thing)
+        }
+        things.values.forEach { it.plants?.complete() }
+        for (thing in built.values.toList()) for (piece in thing.pieces) {
+            val twin = piece.file?.takeIf { it.isTwin } ?: continue
+            if (!models.has(listOf(piece.name))) continue
+            while (!calm()) delay(200)
+            if (closed || !thing.entity.valid) return
+            val old = piece.shown
+            put(piece, thing)
+            // It lights up under the hand like the one before.
+            if (thing.entity.components[HoverEffectComponent::class.java] != null) thing.entity.components.set(HoverEffectComponent())
+            try {
+                // Both for a moment, rather than none.
+                withTimeoutOrNull(500) { repeat(2) { withFrameNanos {} } }
+            } finally {
+                if (old?.valid == true) old.destroy(true)
+                models.release(twin)
+            }
+        }
+        forgetTwins()
+    }
+
+    /** Puts the best model there is into its place. */
+    private suspend fun put(piece: Piece, thing: Standing) {
+        val file = models.onTable(piece.name)
+        val model = model(file)
+        // It may have taken a while to load.
+        if (closed || !thing.entity.valid) return model.destroy(true).let {}
+        piece.dress(model)
+        piece.slot.addChild(model.shadows())
+        if (file.isTwin) models.keep(file)
+        piece.file = file
+        piece.shown = model
+    }
+
+    private fun letGoOf(piece: Piece) {
+        piece.file?.takeIf { it.isTwin }?.let(models::release)
+        piece.file = null
+    }
+
+    /** Twins that nobody shows any more, and whose better halves are here, only take room. */
+    private fun forgetTwins() = models.names.filter { it.isTwin && models.has(listOf(it.model)) }.forEach(models::forget)
 
     private var nextHouse: String? = null
 
     /** Fetches the models of the garden that comes next, while the player is busy with this one. */
     suspend fun prepare(all: List<Thing>, place: Place) {
         nextHouse = place.house
-        models.fetch(all.flatMap { modelsOf(it, place) })
+        models.fetch(all.flatMap { modelsOf(it, place) }.map(models::onTable))
     }
 
     fun place(garden: Garden) {
@@ -494,14 +585,15 @@ class Scene(private val models: Models) {
         }
     }
 
-    fun moveSun(direction: Vec) {
+    /** While the day begins the light changes in steps that are [coarse]: the models are coming at the same time. */
+    fun moveSun(direction: Vec, coarse: Boolean = false) {
         littleSun.show(direction, stand)
         sunLight.quaternion = lightTowards(direction)
         // The shadow map is drawn from where the light stands, so it has to stand outside the garden.
         sunLight.position = Vector3(direction.x.toFloat(), direction.y.toFloat(), direction.z.toFloat()) * SHADOW_FROM
         sunNow = direction
         animals.showSun(direction)
-        shine()
+        shine(if (coarse) 0.05f else 0.01f)
         placeLabel()
     }
 
@@ -521,13 +613,13 @@ class Scene(private val models: Models) {
 
     private var shown = -1f to -1f
 
-    private fun shine() {
+    private fun shine(step: Float = 0.01f) {
         // Low sun shines through more air: it turns orange. It weakens less than a real one, because it only
         // grazes the lawn, and the shadows have to be read in the evening too.
         val height = sunNow.y.toFloat().coerceIn(0f, 1f)
         val clear = (height / 0.5f).coerceAtMost(1f).let { it * (2 - it) }
         // Each of these waits for the render thread, so only a change that shows is worth it.
-        if (abs(clear - shown.first) < 0.01f && golden == shown.second) return
+        if (abs(clear - shown.first) < step && golden == shown.second) return
         shown = clear to golden
         // A garden to celebrate has the light of the evening all day long.
         sunLamp.color = Color4(1f, 0.52f + (0.41f - 0.2f * golden) * clear, 0.22f + (0.60f - 0.36f * golden) * clear, 1f)
@@ -555,6 +647,7 @@ class Scene(private val models: Models) {
 
     fun showGround(bitmap: Bitmap) {
         val next = TextureResource.create(bitmap)
+        if (turfTexture == null) turf.setBaseColor(colour(0xFFFFFF))
         turf.setBaseColorTexture(next)
         turfTexture?.close()
         turfTexture = next
@@ -573,6 +666,7 @@ class Scene(private val models: Models) {
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)
+            it.grow(seconds)
             it.plants?.tick(seconds, time)
             it.crown?.quaternion = wind
         }
@@ -594,6 +688,8 @@ class Scene(private val models: Models) {
         // These were made to outlive the things they are on, and every new table makes its own.
         (littleSun.materials + turf).forEach { if (it.valid) it.close() }
         turfTexture?.takeIf { it.valid }?.close()
+        built.values.forEach { it.pieces.forEach(::letGoOf) }
+        forgetTwins()
     }
 
     private suspend fun model(name: String) =
@@ -606,32 +702,35 @@ class Scene(private val models: Models) {
             else -> thing.kind.name.lowercase()
         } + if (thing.movable) " loose" else ""
 
-    private suspend fun make(thing: Thing, place: Place): Standing {
+    /** With a [mood], a bed for now only gets the plants that show it: [finish] brings the others. */
+    private suspend fun make(thing: Thing, place: Place, mood: Boolean?): Standing {
         val holder = Entity()
-        var plants: Plants? = null
-        var crown: Entity? = null
+        val made = Standing(holder)
+        suspend fun piece(name: String, slot: Entity = made.body, now: Boolean = true, dress: (Entity) -> Unit = {}) =
+            Piece(name, slot, dress).let {
+                made.pieces += it
+                if (now) put(it, made)
+            }
         when (thing.kind) {
-            Kind.HOUSE ->
-                holder.addChild(model(place.house).also { it.part("glass")?.paint(paint.window) })
+            Kind.HOUSE -> piece(place.house) { it.part("glass")?.paint(paint.window) }
             Kind.BED -> {
-                holder.addChild(model("bed"))
+                piece("bed")
                 val name = thing.crop!!.model
                 // One more entity in between, so that growing does not undo the scale of the model.
-                val (well, sad) = listOf(name, "${name}_sad").map { Entity().apply { addChild(model(it)) } }
-                holder.addChild(well)
-                holder.addChild(sad)
-                plants = Plants(well, sad)
+                val (well, sad) = List(2) { Entity().also(made.body::addChild) }
+                made.plants = Plants(well, sad).apply { if (mood != null) lacks(!mood) }
+                piece(name, well, now = mood != false)
+                piece("${name}_sad", sad, now = mood != true)
             }
-            Kind.TREE -> holder.addChild(model("tree").also { crown = it.findEntity("leaves") })
-            else -> holder.addChild(model(thing.kind.name.lowercase()))
+            Kind.TREE -> piece("tree") { made.crown = it.findEntity("leaves") }
+            else -> piece(thing.kind.name.lowercase())
         }
-        holder.shadows()
         if (thing.movable) {
             val height = maxOf(thing.kind.height, 0.8)
             val shape = ShapeResource.createBox(Vec(thing.kind.width, height, thing.kind.depth).onTable())
             holder.canBeGrabbed(shape.offsetByTranslation(Vec(0.0, height / 2, 0.0).onTable()))
         }
-        return Standing(holder, plants, crown)
+        return made
     }
 
     /** A brass plate with an N, screwed to the north side of the tray. */
@@ -646,6 +745,17 @@ class Scene(private val models: Models) {
         return plate.at(0f, -0.022f * DRAWN, -PLOT_ON_TABLE / 2 - 0.022f * DRAWN)
     }
 }
+
+/** What every garden on the table has. Neither is used anywhere else, so neither has a twin. */
+private val SHARED = listOf("plot", "lawn")
+
+/** Asks for all that an empty table shows first, best before anybody waits for it. Beds in [happy] show it. */
+fun Models.startTable(things: List<Thing>, place: Place, happy: Set<String>) {
+    start(SHARED + things.inOrder().flatMap { modelsOf(it, place, it.id in happy) }.map(::onTable))
+}
+
+/** The lawn before its picture is there. */
+private const val FRESH = 0x6B7F42
 
 /** In what order things come to an empty table: the garden is about its beds, and a house takes the longest. */
 private fun List<Thing>.inOrder() = sortedBy { ORDER.indexOf(it.kind) }

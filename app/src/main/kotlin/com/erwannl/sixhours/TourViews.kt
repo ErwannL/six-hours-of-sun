@@ -77,7 +77,11 @@ private class TourHand(
     override val opening
         get() = openingNow()
 
-    override suspend fun fetch(level: Level) = scene.prepare(level.garden.things, level.place)
+    override suspend fun fetch(level: Level) {
+        scene.prepare(level.garden.things, level.place)
+        // The tour steps into the garden that it opens last, so its large pictures come while the one before is on show.
+        Visit.models.fetchQuietly(level.garden.things.atFullSize(level.place)) { false }
+    }
 
     override fun takeSun() {
         game.grab(placing = false)

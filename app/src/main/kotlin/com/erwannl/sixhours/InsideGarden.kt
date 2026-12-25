@@ -346,7 +346,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
-            AttachmentPanel(HOUR) { HourSign(game) }
+            AttachmentPanel(HOUR) { HourSign { game.hour } }
             scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed.id) } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { ThiefFace(name, perMetre * NAME_SHARP) } }
         },

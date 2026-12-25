@@ -10,6 +10,7 @@ from PIL import Image
 import animals
 import buildings
 import plants
+import table
 import things
 from kit import clear, export
 from surfaces import srgb
@@ -71,3 +72,4 @@ if __name__ == "__main__":
             continue
         clear()
         export(MODELS[name](), os.path.join(OUT, name + ".glb"))
+        table.twins([name])
