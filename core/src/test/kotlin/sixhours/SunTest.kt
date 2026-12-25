@@ -57,6 +57,25 @@ class SunTest {
     }
 
     @Test
+    fun `under the midnight sun a drag goes on past midnight, both ways`() {
+        val sun = Sun(69.6, 172)
+        assertTrue(sun.neverSets && sun.isUp(0.0) && sun.isUp(23.9))
+        val eye = Stand(32.0, 30.0).eye * (1 / ARC)
+        assertEquals(24.3, sun.follow(sun.direction(0.3), 23.8, eye), 0.05)
+        assertEquals(-0.3, sun.follow(sun.direction(23.7), 0.2, eye), 0.05)
+        assertEquals(0.3, sun.within(24.3), 1e-9)
+        assertEquals(23.7, sun.within(-0.3), 1e-9)
+    }
+
+    @Test
+    fun `elsewhere the hour stays within the day`() {
+        val sun = Sun(43.1, 355)
+        assertEquals(sun.sunrise, sun.within(2.0))
+        assertEquals(sun.sunset, sun.within(23.0))
+        assertTrue(!sun.neverSets && !sun.isUp(2.0) && sun.isUp(12.0))
+    }
+
+    @Test
     fun `aiming along the path takes the sun through the day and back, without a jump`() =
         LEVELS.forEach { level ->
             val stand = Stand(32.0, level.garden.bestTurn(32.0, level.place.latitude))

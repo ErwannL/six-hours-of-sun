@@ -89,5 +89,6 @@ fun Garden.bestTurn(tip: Double, latitude: Double): Double =
             val shares = beds.map { seen(it, stand) }
             // To the nearest tenth: less than that makes no difference to the hand.
             val open = round(minOf(openness(latitude, stand), 0.5) * 10)
-            shares.min() * 100 + shares.sum() + open * 10
+            // A garden of one's own may have no beds at all.
+            (shares.minOrNull() ?: 0.0) * 100 + shares.sum() + open * 10
         }

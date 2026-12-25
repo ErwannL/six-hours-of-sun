@@ -23,7 +23,7 @@ class Models {
 
 /** Houses are built from what each place has under its feet. */
 val Place.house
-    get() = "house_" + label.substringBefore(',').lowercase()
+    get() = "house_" + style.name.lowercase()
 
 val Crop.model
     get() = name.lowercase()
