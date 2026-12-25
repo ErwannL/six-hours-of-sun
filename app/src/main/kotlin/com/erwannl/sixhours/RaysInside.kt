@@ -44,7 +44,9 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
     private var closed = false
 
     fun prepare() {
-        if (!closed) rays.value
+        if (closed) return
+        scene.drawPath(game.sun)
+        rays.value
     }
 
     fun carry(name: ThiefName, face: Entity) = name.carry(face, scene.pages)
@@ -61,6 +63,8 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
     private fun show(garden: Garden) {
         val thieves = watch.thieves
         if (closed || thieves == null && !rays.isInitialized()) return
+        scene.drawPath(game.sun)
+        scene.path?.ask(thieves?.spans)
         rays.value.show(thieves, garden, game.hour, game.sun.neverSets)
         val named = thieves?.named.orEmpty().take(THIEVES)
         val places = scene.namePlaces(garden, named, game.sun.direction(game.hour))

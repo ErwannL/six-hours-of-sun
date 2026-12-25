@@ -219,6 +219,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         atRest = false
         pages.shown(false)
         hourSign.shown(false)
+        path?.on = false
         way = Growing(garden, spot, tableTurn.toDouble())
     }
 
@@ -583,6 +584,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         pages.addChild(panel)
     }
 
+    /** The sun's way across the sky. Made when the garden stands still: the way in does not wait for it. */
+    var path: PathInSky? = null
+        private set
+
+    fun drawPath(sun: Sun) {
+        if (!closed && path == null) path = PathInSky(sky.entity, sun)
+    }
+
     private var party = 0f
 
     /** Everybody is happy: for a while, butterflies come from all over and petals drift down over the nearest bed. */
@@ -664,6 +673,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         leadRobin(seconds)
         animals.tick(seconds)
         sky.tick(time)
+        path?.tick(seconds)
     }
 
     /** Made for this visit, and closed with it. Those of the models stay for the next. */
@@ -679,6 +689,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         closed = true
         if (root.valid) root.destroy(true)
         sky.close()
+        path?.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
         models.release(place.house)
