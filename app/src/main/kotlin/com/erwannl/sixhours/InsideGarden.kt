@@ -138,7 +138,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         scope.launch {
             // Whoever leaves while the garden still grows sees it to its end first.
             while (!scene.atRest) withFrameNanos {}
-            scene.depart(game.tableTurn)
+            scene.depart(game.tableTurn, back = true)
             launch { onLeave() }
             animate(SHRINK) { scene.grow(1 - it) }
             animate(LIE_BACK) { scene.straighten(1 - it) }
@@ -163,6 +163,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // The first frame that shows everything takes longer than the others.
         repeat(2) { withFrameNanos {} }
         Visit.steps.done("the first frames are drawn")
+        // The system may take some frames to find the head. If it does not, the garden goes back to where it came from.
+        launch { repeat(60) { if (scene.meet()) return@launch else withFrameNanos {} } }
         val shown = async {
             delay(TABLE_GOES)
             onShow()

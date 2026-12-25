@@ -1,7 +1,9 @@
 package com.erwannl.sixhours
 
 import android.graphics.Bitmap
+import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
@@ -10,6 +12,7 @@ import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.OpacityControllerComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.anchor.AnchorTarget
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -37,6 +40,7 @@ import sixhours.EYE_HEIGHT
 import sixhours.Garden
 import sixhours.Growing
 import sixhours.HEAD_AHEAD
+import sixhours.Head
 import sixhours.Kind
 import sixhours.Landing
 import sixhours.PLOT
@@ -49,6 +53,7 @@ import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.Walked
 import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
@@ -79,6 +84,9 @@ private const val PARTY = 9f
 
 /** Petals are drawn for the table too. */
 private const val PETAL_SIZE = 6f
+
+/** On the way back the garden follows a player who has walked in this last part of its growing, played backwards. */
+private const val WALKS_BELOW = 0.5
 
 /** The mown path around the plot lies a little lower than the lawn. */
 private val PATH = Vec(0.0, -0.02, 0.0)
@@ -215,8 +223,39 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private var way: Growing? = null
 
-    /** Leaves its true size, for a way that begins or ends at a table turned by [tableTurn]. */
-    fun depart(tableTurn: Float) {
+    /** Goes where the player's head goes, once the system has found it. */
+    private val headAnchor by lazy { AnchorEntity(AnchorTarget.createCameraTarget()) }
+    private var firstHead: Head? = null
+    private var walked: Walked? = null
+
+    /** Null, or a place on the floor, if the system does not tell. */
+    private fun head(): Head? =
+        try {
+            val at = headAnchor.convertPositionTo(Vector3.ZERO, root)
+            val ahead = headAnchor.convertPositionTo(Vector3(0f, 0f, -1f), root)
+            // Whoever looks straight down has turned nowhere.
+            val flat = hypot(ahead.x - at.x, ahead.z - at.z)
+            val turn = if (flat < 0.2f) 0.0 else Math.toDegrees(atan2(at.x - ahead.x, at.z - ahead.z).toDouble())
+            Head(Vec(at.x.toDouble(), at.y.toDouble(), at.z.toDouble()), turn)
+        } catch (e: RuntimeException) {
+            Log.w("SixHours", "nobody knows where the player's head is", e)
+            null
+        }
+
+    /** The player has just come: the table was opened for a head at about this place. Whether it was found. */
+    fun meet(): Boolean {
+        firstHead = head()?.takeIf { it.isTrue() } ?: return false
+        Log.i("SixHours", "the head on arrival: $firstHead")
+        return true
+    }
+
+    /** Leaves its true size, for a way that begins or, if it goes [back], ends at a table turned by [tableTurn]. */
+    fun depart(tableTurn: Float, back: Boolean = false) {
+        if (back) {
+            val last = head()
+            walked = Walked.between(firstHead, last)
+            Log.i("SixHours", "the head on leaving: $last, ${if (walked == null) "not used" else "the garden goes along"}")
+        }
         atRest = false
         pages.shown(false)
         hourSign.shown(false)
@@ -225,7 +264,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Small, in the player's room: [part] goes from 0, as it is on the table, to 1, upright. */
     fun straighten(part: Double) {
-        stand(way?.straighten(part) ?: return)
+        stand((way?.straighten(part) ?: return).walked(1.0))
     }
 
     /** The same for the way in, while the table may still be there: the garden rises from it, and is small at first. */
@@ -236,18 +275,21 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** The end of the way back, where the table is seen already: [part] goes from 0, as it is there, to 1, nothing. */
     fun vanish(part: Double) {
-        val pose = way?.straighten(0.0) ?: return
+        val pose = (way?.straighten(0.0) ?: return).walked(1.0)
         land.enabled = part < 1
         stand(pose.copy(scale = pose.scale * (1 - (1 - SEED) * softly(part))))
     }
 
     /** [part] goes from 0, small, to 1, all around the player. */
     fun grow(part: Double) {
-        stand(way?.grow(part) ?: return)
+        // Only once it is small: a whole country that slides or turns makes one dizzy.
+        stand((way?.grow(part) ?: return).walked(1 - part / WALKS_BELOW))
         block.enabled = part < 0.9
         sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
         showCountry(part.within(LAND_COMES))
     }
+
+    private fun Pose.walked(part: Double) = walked?.along(this, part) ?: this
 
     /** From now on the garden stands still, and can be used. */
     fun arrive() {
@@ -280,6 +322,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** What only makes sense on a stage: the light all around. */
     fun enter(content: SpatialViewContent) {
         content.addEntity(root)
+        // Not before: only a stage knows where the head is.
+        root.addChild(headAnchor)
         sky.fillShadows()
     }
 
