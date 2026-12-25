@@ -78,13 +78,28 @@ private const val ARM = 0.9f
 /** How long the eyes take to open, in milliseconds. */
 private const val WAKING = 900
 
+/** Until the table has closed. The small garden stands where it was, so nothing seems to change. */
+private const val TABLE_GOES = 500L
+
+/** How long the garden takes to stand upright, and to grow, in seconds. The way back is shorter. */
+private const val STRAIGHTEN = 0.8
+private const val GROW = 3.6
+private const val SHRINK = 2.2
+private const val LIE_BACK = 0.5
+
 /** The garden from inside, exactly as it was left on the table. Only the sun can be moved here. */
 @Composable
-fun InsideGarden(game: Game, onBack: () -> Unit) {
+fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
     val context = LocalContext.current
     // Made ready while the table was on show. Without it, the player waits behind the veil.
     val scene = remember {
-        Visit.take() ?: InsideScene(game.garden, game.level.place, game.garden.standingSpot(game.sun, game.hour), Visit.models)
+        Visit.take()?.also {
+            // Everything is there, so it can start as the model that stood on the table a moment ago.
+            it.showVeil(0f)
+            it.depart(game.tableTurn)
+            it.grow(0.0)
+            it.straighten(0.0)
+        } ?: InsideScene(game.garden, game.level.place, game.garden.standingSpot(game.sun, game.hour), Visit.models)
     }
     val spot = scene.spot
     var entered by remember { mutableStateOf(false) }
@@ -114,7 +129,13 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         repeat(2) { withFrameNanos {} }
         Visit.steps.done("the first frames are drawn")
         Visit.arrived = true
-        // Beside the fade, not before it: the garden never waits for its bench.
+        if (!scene.atRest) {
+            delay(TABLE_GOES)
+            animate(STRAIGHTEN, scene::straighten)
+            animate(GROW, scene::grow)
+        }
+        scene.arrive()
+        // Never while something moves: the garden does not wait for its bench, nor stumble over it.
         launch {
             try {
                 scene.decorate()
@@ -124,7 +145,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
         }
-        veil.animateTo(0f, tween(WAKING, easing = LinearOutSlowInEasing)) { scene.showVeil(value) }
+        if (scene.veiled > 0f) veil.animateTo(0f, tween(WAKING, easing = LinearOutSlowInEasing)) { scene.showVeil(value) }
         Visit.steps.done("inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
@@ -183,6 +204,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     context = context,
                     targetedToEntity = TargetEntity.any(),
                     onDragStart = { _, value ->
+                        if (!scene.atRest) return@detectSpatialDragGesture
                         Log.i(TAG, "inside: grab ${value.interactionKind}")
                         playing = false
                         holding = true
@@ -191,7 +213,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     onDragEnd = { holding = false },
                     onDragCancel = { holding = false },
                     onDrag = {
-                        hand.drag(it.dragAmount, it.interactionKind)
+                        if (holding) hand.drag(it.dragAmount, it.interactionKind)
                     },
                 )
             },
@@ -201,12 +223,12 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             entered = true
             attachments.entity(HOUR)?.let(scene::carryHour)
             val control = game.garden.controlLook(spot, game.sun.direction(game.hour))
-            attachments.entity(CONTROL)?.let { scene.root.show(it, reach(control), 0.95f) }
+            attachments.entity(CONTROL)?.let { scene.pages.show(it, reach(control), 0.95f) }
             val signs = game.garden.signPlaces(spot, control)
             game.garden.beds.forEach { bed ->
                 val at = signs.getValue(bed.id).metres()
                 // Further signs are larger, to be read from here.
-                attachments.entity(bed.id)?.let { scene.root.show(it, at, (0.85f * hypot(at.x, at.z)).coerceIn(1.2f, 4f)) }
+                attachments.entity(bed.id)?.let { scene.pages.show(it, at, (0.85f * hypot(at.x, at.z)).coerceIn(1.2f, 4f)) }
             }
         },
         attachments = {
@@ -221,7 +243,9 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                             leaving = true
                             playing = false
                             scope.launch {
-                                veil.animateTo(1f, tween(450)) { scene.showVeil(value) }
+                                scene.depart(game.tableTurn)
+                                animate(SHRINK) { scene.grow(1 - it) }
+                                animate(LIE_BACK) { scene.straighten(1 - it) }
                                 onBack()
                             }
                         }
@@ -232,6 +256,18 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             game.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed) } }
         },
     )
+}
+
+/** Calls [show] for every frame with the part that is over, from 0 to 1. After a pause it goes on from where it stopped. */
+private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
+    var part = 0.0
+    var last = withFrameNanos { it }
+    while (part < 1) {
+        val now = withFrameNanos { it }
+        part = (part + ((now - last) / 1e9).coerceAtMost(0.07) / seconds).coerceAtMost(1.0)
+        last = now
+        show(part)
+    }
 }
 
 /** The place of a page to hold on to, in a direction to the right and up. */

@@ -1,0 +1,96 @@
+package sixhours
+
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.round
+
+/** How the garden stands on the stage: its middle at [at], [scale] times its true size, turned and tipped. */
+data class Pose(val at: Vec, val scale: Double, val turn: Double, val tip: Double)
+
+/** Where the model on the table is, around the feet of a player who looks at it. */
+private val ON_THE_TABLE = Vec(0.0, EYE_HEIGHT, 0.0) - EYE
+
+/** Lower and nearer, so that the garden is seen from above although it stands upright by now. */
+private val UPRIGHT = Vec(-0.12, 1.0, -1.35)
+
+/** How far the eyes stay away from anything solid on their way, in garden metres. */
+private const val CLEARANCE = 0.3
+
+/**
+ * How the model on the table becomes the garden around the player, and back.
+ *
+ * First it is [straighten]ed: still small, it lets go of the tip and the turn it had on the table. Then it
+ * grows, and never turns while it does. Seen from the garden, the player comes down to it from afar and high
+ * up, over the roofs if they are in the way, and ends exactly at the standing [spot].
+ */
+class Growing(private val garden: Garden, private val spot: Spot, private val tableTurn: Double) {
+    private val turnThere = tableTurn + (spot.turn - tableTurn).let { it - 360 * round(it / 360) }
+    private val middle = spot.around(Vec(0.0, 0.0, 0.0))
+
+    /** Where the player's eyes are when growing starts, in garden metres around the standing spot. */
+    private val start = (EYES_AT - UPRIGHT) * (1 / METRE_ON_TABLE) + middle
+
+    /** As low as the garden allows: the eyes come down no further than they must. */
+    private val lift = LIFTS.minBy { timeInside(it) * 1000 + it }
+
+    /** The part of the way from the table, 0, to upright, 1. */
+    fun straighten(part: Double): Pose {
+        val done = softly(part)
+        return Pose(
+            ON_THE_TABLE + (UPRIGHT - ON_THE_TABLE) * done,
+            METRE_ON_TABLE,
+            tableTurn + (turnThere - tableTurn) * done,
+            TIPPED * (1 - done),
+        )
+    }
+
+    /** The part of the way from upright and small, 0, to true size, 1. */
+    fun grow(part: Double): Pose {
+        val scale = scaleAt(part)
+        // The eyes stay where they are, so the garden has to go where it brings them.
+        return Pose(EYES_AT - (eyes(part, lift) - middle) * scale, scale, turnThere, 0.0)
+    }
+
+    /** Where the player's eyes are in the garden, in its own metres. */
+    fun eyesInGarden(part: Double) = inGarden(eyes(part, lift))
+
+    /** The part of the growing that the eyes spend inside something, or too near to it. */
+    val inside
+        get() = timeInside(lift)
+
+    private fun inGarden(aroundSpot: Vec) = spot.toGarden(aroundSpot) + Vec(spot.x, 0.0, spot.z)
+
+    private fun eyes(part: Double, lift: Double): Vec {
+        // The way that is left goes down with the scale, as if the garden grew about one still point.
+        val left = (1 / scaleAt(part) - 1) / (1 / METRE_ON_TABLE - 1)
+        val over = lift * softly(part / 0.4) * (1 - softly((part - DOWN_FROM) / (1 - DOWN_FROM)))
+        return EYES_AT + (start - EYES_AT) * left + Vec(0.0, over, 0.0)
+    }
+
+    private fun timeInside(lift: Double) =
+        (0..STEPS).count { i -> inGarden(eyes(i / STEPS.toDouble(), lift)).let { eye -> garden.things.any { it.holds(eye) } } } / (STEPS + 1.0)
+
+    private companion object {
+        val EYES_AT = Vec(0.0, EYE_HEIGHT, 0.0)
+        const val STEPS = 140
+        const val DOWN_FROM = 0.5
+
+        /** What lifts the eyes over a roof, in metres. */
+        val LIFTS = (0..12).map { it * 0.5 }
+    }
+}
+
+/** From [METRE_ON_TABLE] to 1, by the same part of itself in the same time, with soft ends. */
+fun scaleAt(part: Double) = METRE_ON_TABLE.pow(1 - softly(part))
+
+/** Soft at both ends. */
+fun softly(part: Double) = part.coerceIn(0.0, 1.0).let { it * it * (3 - 2 * it) }
+
+/** Whether [eye] is inside this, or so near that it would be cut open. */
+private fun Thing.holds(eye: Vec): Boolean {
+    if (kind == Kind.TREE && hypot(hypot(eye.x - x, eye.z - z), eye.y - Thing.CROWN_HEIGHT) < Thing.CROWN + CLEARANCE) return true
+    // Roofs and chimneys are a little higher than the walls that the rules know.
+    val top = if (kind == Kind.TREE) Thing.CROWN_HEIGHT else max(kind.height, 0.4) + if (kind == Kind.HOUSE) 0.4 else 0.0
+    return eye.y < top + CLEARANCE && distance(eye.x, eye.z) < CLEARANCE
+}

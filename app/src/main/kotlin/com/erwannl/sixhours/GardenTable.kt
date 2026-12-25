@@ -92,6 +92,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                 built = wanted
                 // The garden can have changed while its models were loading. Then it comes by again.
                 if (garden == game.garden) scene.place(garden)
+                Visit.tableStands = true
             }
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }

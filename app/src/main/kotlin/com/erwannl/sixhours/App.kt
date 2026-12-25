@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.LEVELS
 
 class SixHoursApp : Application() {
@@ -55,6 +56,9 @@ object Visit {
 
     /** Whether the garden can be seen. Until then the table stays, or the player has nothing but an empty room. */
     var arrived by mutableStateOf(false)
+
+    /** Whether a garden stands on the table. On the way back, the small garden stays until then. */
+    var tableStands by mutableStateOf(false)
 
     /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
     val models by lazy { Models() }
@@ -134,6 +138,9 @@ private const val GARDEN = "inside"
 /** How long the table has the headset for itself, in milliseconds. */
 private const val IDLE = 5000L
 
+/** How long the small garden waits for the table that takes its place, in milliseconds. */
+private const val TABLE_COMES = 3000L
+
 /**
  * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage
  * that takes the whole space, for the same garden at its true size.
@@ -179,6 +186,7 @@ private fun Table() {
             opening = false
         }
     }
+    DisposableEffect(Unit) { onDispose { Visit.tableStands = false } }
     LaunchedEffect(Unit) {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
         delay(IDLE)
@@ -204,13 +212,15 @@ private fun Table() {
 private fun Inside() {
     val navigator = LocalSpatialNavigator.current
     val app = LocalContext.current.applicationContext
+    var returning by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         Visit.inside = true
         onDispose {
             Visit.arrived = false
             // Closed by the system, not by the button: the table is needed again.
-            if (Visit.inside) {
-                Visit.inside = false
+            val wanted = Visit.inside && !returning
+            Visit.inside = false
+            if (wanted) {
                 try {
                     app.openWindowContainer(TABLE)
                 } catch (e: RuntimeException) {
@@ -226,8 +236,21 @@ private fun Inside() {
     InsideGarden(
         Visit.game,
         onBack = {
-            navigator.openWindowContainer(TABLE)
-            Visit.inside = false
+            returning = true
+            // The table that opens now must not close at once, as the last one did.
+            Visit.arrived = false
+            try {
+                navigator.openWindowContainer(TABLE)
+                // Never without either of them, but nor does the player wait for a table that does not come.
+                withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
+                Visit.inside = false
+            } catch (e: RuntimeException) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "the table did not open", e)
+                // Closing the stage opens it another way.
+                returning = false
+                navigator.closeStage()
+            }
         },
     )
 }

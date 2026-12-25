@@ -8,6 +8,7 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.OpacityControllerComponent
 import com.pico.spatial.core.ecs.anchor.AnchorTarget
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
@@ -23,15 +24,18 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import sixhours.EYE_HEIGHT
 import sixhours.Garden
+import sixhours.Growing
 import sixhours.Kind
 import sixhours.PLOT
 import sixhours.Place
+import sixhours.Pose
 import sixhours.Prop
 import sixhours.PropAt
 import sixhours.Spot
@@ -41,6 +45,7 @@ import sixhours.Thing
 import sixhours.Vec
 import sixhours.distance
 import sixhours.facing
+import sixhours.softly
 
 /** The walls that catch a pinch are this far from the player, on every side. They cannot be seen. */
 const val PINCH_AWAY = 3f
@@ -56,9 +61,17 @@ private const val HOUR_ABOVE = 0.1
 /** The mown path around the plot lies a little lower than the lawn. */
 private val PATH = Vec(0.0, -0.02, 0.0)
 
+/** How deep the soil under the plot is while the garden is still a model, in garden metres. */
+private const val SOIL_DEEP = 0.7f
+
+/** The parts of the way from the small garden to the true one in which the sky and then the land appear. */
+private val SKY_COMES = 0.0..0.38
+private val LAND_COMES = 0.42..0.8
+private val LIGHTS_COME = 0.45..0.75
+
 /**
  * The garden of the table at its true size, one metre for one metre. The player stands at the origin of
- * the stage, on the floor. The garden is put around them once, and then never moves.
+ * the stage, on the floor. The garden grows around them until it has that size, and then never moves.
  */
 class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private val models: Models) {
     /** The stage itself: the player's feet at the origin, what they first see towards -z. */
@@ -67,6 +80,23 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     /** Everything with a place in the garden, in garden metres. */
     val land = Entity()
     val sky = SkyDome()
+
+    /** What there is to read and to press. It comes when the garden has come to rest. */
+    val pages = Entity()
+
+    /** What a gardener leaves about, outside the plot: it comes with the meadow. */
+    private val outside = Entity()
+
+    /** The country around the plot, part by part. Next to a bed and a cupboard it would only be in the way. */
+    private var country = listOf<Entity>()
+
+    /** A model needs something to stand on. At true size it is under the ground. */
+    private val earth = matt(BlendingMode.OPAQUE, 0x4A3526)
+    private val block = box(2 * EDGING, SOIL_DEEP, 2 * EDGING, earth).at(0f, -SOIL_DEEP / 2 - 0.04f, 0f)
+
+    /** Whether the garden stands still, at its true size. */
+    var atRest = true
+        private set
 
     /** Black before the player's eyes, for the way in and the way out. It follows the head, once there is a stage. */
     private var veil: Entity? = null
@@ -87,7 +117,8 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     private var robinIs = Now.NOT_HERE
     private var wait = 0f
     private var lamps = -1f
-    private var veiled = 1f
+    var veiled = 1f
+        private set
 
     /** Told when the robin takes off from the grass before the player, and where. */
     var onTakeOff: (Vector3) -> Unit = {}
@@ -105,23 +136,86 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
         hourSign.scale = Vector3(HOUR_SIZE, HOUR_SIZE, HOUR_SIZE)
         hourSign.enabled = false
         root.addChild(hourSign)
-        land.quaternion = aboutY(spot.turn.toFloat())
-        land.position = spot.around(Vec(0.0, 0.0, 0.0)).metres()
         root.addChild(land)
-        // The sky is centred on the player's eyes, so that the sun stands where the simulation says.
-        sky.entity.position = Vec(spot.x, EYE_HEIGHT, spot.z).metres()
-        land.addChild(sky.entity)
+        root.addChild(pages)
+        land.addChild(outside)
+        land.addChild(block.shadows(casts = false))
+        // The sky is centred on the player's eyes, so that the sun stands where the simulation says. It has its
+        // true size at once, and never moves: something steady to hold on to while the garden grows.
+        sky.entity.position = Vec(0.0, EYE_HEIGHT, 0.0).metres()
+        sky.entity.quaternion = aboutY(spot.turn.toFloat())
+        root.addChild(sky.entity)
         sky.lightUp(land)
         flight.scale = Vector3(BUTTERFLY, BUTTERFLY, BUTTERFLY)
         butterflies.forEach { flight.addChild(it.entity) }
         flight.shadows(casts = false, receives = false)
         land.addChild(flight)
-        land.addChild(animals.entity)
+        outside.addChild(animals.entity)
         root.addChild(pinchRoom())
         dark.setBaseColor(Color4(0f, 0f, 0f, 1f))
         dark.toGlobal()
         // The table must not drop this house while it is wanted here.
         models.inUse = place.house
+        stand(Pose(spot.around(Vec(0.0, 0.0, 0.0)), 1.0, spot.turn, 0.0))
+        block.enabled = false
+    }
+
+    private fun stand(pose: Pose) {
+        val size = pose.scale.toFloat()
+        land.position = pose.at.metres()
+        land.scale = Vector3(size, size, size)
+        // As the table does it: turned about its own vertical, then tipped.
+        land.quaternion = aboutX(pose.tip.toFloat()) * aboutY(pose.turn.toFloat())
+        sky.fitShadows(size)
+    }
+
+    private var way: Growing? = null
+
+    /** Leaves its true size, for a way that begins or ends at a table turned by [tableTurn]. */
+    fun depart(tableTurn: Float) {
+        atRest = false
+        pages.enabled = false
+        hourSign.enabled = false
+        way = Growing(garden, spot, tableTurn.toDouble())
+    }
+
+    /** Small, in the player's room: [part] goes from 0, as it is on the table, to 1, upright. */
+    fun straighten(part: Double) {
+        stand(way?.straighten(part) ?: return)
+    }
+
+    /** [part] goes from 0, small, to 1, all around the player. */
+    fun grow(part: Double) {
+        stand(way?.grow(part) ?: return)
+        block.enabled = part < 0.9
+        sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
+        showCountry(part.within(LAND_COMES))
+    }
+
+    /** From now on the garden stands still, and can be used. */
+    fun arrive() {
+        if (way != null) grow(1.0)
+        way = null
+        atRest = true
+        pages.enabled = true
+    }
+
+    private var seen = 1f
+
+    /** Lets the land around the plot fade in, from 0 to 1. */
+    private fun showCountry(part: Float) {
+        // Every step goes to each part of it, and in twenty steps nobody sees one.
+        val next = ceil(part * 20) / 20
+        if (next == seen) return
+        val whole = next == 1f || seen == 1f
+        seen = next
+        for (it in country + outside) {
+            it.enabled = next > 0f
+            // Without the component everything is drawn as solid as before.
+            if (next == 1f) it.components.remove(OpacityControllerComponent::class.java)
+            else if (whole) it.components.set(OpacityControllerComponent(next))
+            else it.components[OpacityControllerComponent::class.java]?.opacity = next
+        }
     }
 
     /** What only makes sense on a stage: the light all around, and the veil before the eyes. */
@@ -175,6 +269,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
         meadow.shadows(casts = false)
         // Far things need no shadows, and must not cost any.
         listOf("hedges", "country").forEach { meadow.findEntity(it)?.shadows(casts = false, receives = false) }
+        country = COUNTRY.mapNotNull(meadow::part)
         land.addChild(meadow)
         steps.done("meadow")
         for (it in lawn) {
@@ -210,7 +305,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
             model.part("glass")?.paint(window)
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
             model.quaternion = aboutY(at.turn.toFloat())
-            land.addChild(model.shadows())
+            outside.addChild(model.shadows())
         }
     }
 
@@ -244,7 +339,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
         when (robinIs) {
             Now.NOT_HERE -> {
                 robin.home = perch()
-                if (veiled > 0.6f && at != null) {
+                if ((veiled > 0.6f || !atRest) && at != null) {
                     robin.sitAt(at, facing(spot.x - at.x, spot.z - at.z).toFloat())
                     robinIs = Now.WAITING
                 } else {
@@ -254,7 +349,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
                 }
             }
             Now.WAITING -> {
-                if (veiled == 0f) wait += seconds
+                if (veiled == 0f && atRest) wait += seconds
                 if (wait > 1.3f) {
                     at?.let(onTakeOff)
                     robin.goHome()
@@ -345,10 +440,20 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     fun close() {
         listOfNotNull(root, veil).forEach { if (it.valid) it.destroy(true) }
         sky.close()
-        (made + turf + window + body + dark + wings + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
+        (made + turf + earth + window + body + dark + wings + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
         if (models.inUse == place.house) models.inUse = null
     }
 }
+
+/** From the middle of the plot to the outside of the bricks around it. */
+private const val EDGING = 5.12f
+
+/** What the model of the meadow holds besides those bricks, which belong to the plot. */
+private val COUNTRY = listOf("country", "meadow", "wall", "tufts", "hedges")
+
+/** Where this is in [range]: 0 before it and 1 after it, with soft ends. */
+private fun Double.within(range: ClosedFloatingPointRange<Double>) =
+    softly((this - range.start) / (range.endInclusive - range.start)).toFloat()
 
 /** Lets a frame go by. A yield would not: Compose runs all that waits before it gives the thread back. */
 private suspend fun breathe() = delay(1)

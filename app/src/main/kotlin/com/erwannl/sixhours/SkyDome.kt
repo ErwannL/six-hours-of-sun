@@ -69,21 +69,29 @@ class SkyDome {
     val entity = Entity()
 
     private val air = unlit(BlendingMode.OPAQUE)
+
+    /** The same sky while it spreads over the room, which shows through. */
+    private val haze = unlit(BlendingMode.TRANSPARENT).apply { setDepthWrite(false) }
     private val clouds = unlit(BlendingMode.ADD)
     private val disc = unlit(BlendingMode.OPAQUE)
     private val glow = unlit(BlendingMode.ADD)
-    private val meshes = listOf(domeMesh(CLOUDS, "clouds"), domeMesh(SKY, "sky"), MeshResource.createSphere(SUN_SIZE), squareMesh(GLOW_SIZE))
+    private val meshes = listOf(domeMesh(CLOUDS, "clouds"), domeMesh(SKY, "sky", lowest = -90), MeshResource.createSphere(SUN_SIZE), squareMesh(GLOW_SIZE))
+    private val airDome = ModelEntity(meshes[1], air)
+    private val hazeDome = ModelEntity(meshes[1], haze)
     private val cloudDome = ModelEntity(meshes[0], clouds)
     private val sun = Entity()
+    private val ball = ModelEntity(meshes[2], disc)
     private val lamp = Entity()
     private val sunlight = DirectionalLightComponent(Color4(1f, 0.91f, 0.74f, 1f), SUNLIGHT, true)
     private var picture: TextureResource? = null
     private var everywhere: StageEnvironmentLightingComponent? = null
 
     init {
-        entity.addChild(ModelEntity(meshes[1], air))
+        entity.addChild(airDome)
+        entity.addChild(hazeDome)
+        hazeDome.enabled = false
         entity.addChild(cloudDome)
-        sun.addChild(ModelEntity(meshes[2], disc))
+        sun.addChild(ball)
         sun.addChild(ModelEntity(meshes[3], glow))
         glow.setBaseColorTexture(
             TextureResource.create(glowPicture { far -> (0.5 * exp(-far * 12) + 0.4 * exp(-far * 4.5)) * (1 - far) })
@@ -92,8 +100,51 @@ class SkyDome {
         entity.shadows(casts = false, receives = false)
         // The usual shadow stretches over everything in view, up to the hills, and turns to blocks at one's
         // feet. This one covers the plot only. Whatever lies in its shadow outside is in the same beam.
-        sunlight.shadowProjectionType = ShadowProjectionType.Fixed(1f, LAMP_REACH, LAMP_WIDTH, LAMP_WIDTH)
+        fitShadows(1f)
         lamp.components.set(sunlight)
+    }
+
+    private var fitted = 0f
+
+    /** The shadow map is measured in metres of the room, so it grows with a garden of [scale] times its size. */
+    fun fitShadows(scale: Float) {
+        // It is made anew each time: a step that nobody sees is not worth it.
+        if (scale == fitted || scale != 1f && abs(scale / fitted - 1) < 0.02f) return
+        fitted = scale
+        sunlight.shadowProjectionType =
+            ShadowProjectionType.Fixed(1f * scale, LAMP_REACH * scale, LAMP_WIDTH * scale, LAMP_WIDTH * scale)
+    }
+
+    private var spread = 1f
+    private var lights = 1f
+
+    /**
+     * How much of the sky is there, from 0 to 1: first its colours, [spread] over the room, then the sun and the
+     * clouds, the [lights]. They come when the colours are solid: two see-through skies would hide each other.
+     */
+    fun appear(spread: Float, lights: Float) {
+        if (spread != this.spread) {
+            this.spread = spread
+            haze.setOpacity(spread)
+            hazeDome.enabled = spread > 0f && spread < 1f
+            airDome.enabled = spread >= 1f
+        }
+        if (lights != this.lights) {
+            this.lights = lights
+            cloudDome.enabled = lights > 0f
+            sun.enabled = lights > 0f
+            ball.scale = Vector3(lights, lights, lights)
+            showLights()
+        }
+    }
+
+    private var cloudColour = Vector3(1f, 1f, 1f)
+    private var glowColour = Vector3(1f, 1f, 1f)
+
+    /** Both are added to the sky: black is nothing. */
+    private fun showLights() {
+        clouds.setBaseColor((cloudColour * lights).let { Color4(it.x, it.y, it.z, 1f) })
+        glow.setBaseColor((glowColour * lights).let { Color4(it.x, it.y, it.z, 1f) })
     }
 
     /** The lamp belongs to the garden, not to the sky around the player: its beam is centred on the plot. */
@@ -133,16 +184,18 @@ class SkyDome {
         sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
         // The brightest thing there is, in a golden light that no sky swallows.
         disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
-        glow.setBaseColor(Color4(0.8f + 0.2f * clear, 0.32f + 0.38f * clear, 0.06f + 0.16f * clear, 1f))
+        glowColour = Vector3(0.8f + 0.2f * clear, 0.32f + 0.38f * clear, 0.06f + 0.16f * clear)
         val day = daylight(direction).toFloat()
         val bright = 0.72f + 0.1f * day
-        clouds.setBaseColor(Color4(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day), 1f))
+        cloudColour = Vector3(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day))
+        showLights()
         softness = SOFT_LIGHT - 1.5f * (1 - day)
         everywhere?.intensityExponent = softness
     }
 
     fun showAir(next: TextureResource) {
         air.setBaseColorTexture(next)
+        haze.setBaseColorTexture(next)
         picture?.close()
         picture = next
     }
@@ -154,7 +207,7 @@ class SkyDome {
 
     /** Comes after the entities are gone. */
     fun close() {
-        (meshes + listOf(air, clouds, disc, glow) + listOfNotNull(picture)).forEach { if (it.valid) it.close() }
+        (meshes + listOf(air, haze, clouds, disc, glow) + listOfNotNull(picture)).forEach { if (it.valid) it.close() }
     }
 
     companion object {
