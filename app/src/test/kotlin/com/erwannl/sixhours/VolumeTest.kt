@@ -9,7 +9,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import sixhours.DOTS_PER_METRE
 import sixhours.EASEL_AT
+import sixhours.EYE
+import sixhours.HAND_FROM
+import sixhours.HAND_TO
+import sixhours.INTO_THE_LIGHT
 import sixhours.LARGER
+import sixhours.LEVELS
 import sixhours.METRE_ON_TABLE
 import sixhours.SUN_PATH
 import sixhours.SUN_RADIUS
@@ -18,6 +23,10 @@ import sixhours.Sun
 import sixhours.TIPPED
 import sixhours.VOLUME
 import sixhours.Vec
+import sixhours.bestTurn
+import sixhours.fingersOnBed
+import sixhours.fingersOnSun
+import sixhours.lookingAt
 import sixhours.roomAround
 
 class VolumeTest {
@@ -48,6 +57,28 @@ class VolumeTest {
                 val at = EASEL_AT + stand.toRoom(sun.direction(sun.sunrise + sun.dayLength * i / 48) * SUN_PATH)
                 val sign = at + Vec(0.0, SUN_RADIUS * 1.15 + 0.034 * LARGER, 0.05 * LARGER)
                 assertTrue(whole(sign, halfX, halfY), "$latitude on day $day, turned ${stand.turn}: $sign")
+            }
+        }
+    }
+
+    @Test
+    fun `the hand of light is whole, wherever it goes`() {
+        val level = LEVELS[0]
+        val stand = Stand(TIPPED, level.garden.bestTurn(TIPPED, level.place.latitude))
+        val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
+        val bed = level.garden[INTO_THE_LIGHT.id]
+        // The player may have turned the table, and pulled the sun anywhere.
+        val tips =
+            (0..100).flatMap { i -> (turns + stand).map { fingersOnSun(sun.direction(sun.sunrise + sun.dayLength * i / 100), it) } } +
+                (0..100).flatMap { i -> (turns + stand).map { INTO_THE_LIGHT.at(bed, i / 100.0).let { (x, z) -> fingersOnBed(x, z, it) } } }
+        for (tip in tips) {
+            val (yaw, pitch) = (tip - EASEL_AT).lookingAt(EYE).let { (a, b) -> Math.toRadians(a) to Math.toRadians(-b) }
+            for (x in listOf(HAND_FROM.x, HAND_TO.x)) for (y in listOf(HAND_FROM.y, HAND_TO.y)) for (z in listOf(HAND_FROM.z, HAND_TO.z)) {
+                // Nodded first, then turned, as the app does it.
+                val up = y * cos(pitch) - z * sin(pitch)
+                val on = y * sin(pitch) + z * cos(pitch)
+                val corner = tip + Vec(x * cos(yaw) + on * sin(yaw), up, -x * sin(yaw) + on * cos(yaw))
+                assertTrue(roomAround(corner) > 0, "$tip: $corner")
             }
         }
     }

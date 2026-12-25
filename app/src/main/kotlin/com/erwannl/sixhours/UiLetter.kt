@@ -104,7 +104,7 @@ fun FirstLetter(game: Game) {
 fun Answer(letter: Letter) = Note(letter.answer, 72)
 
 @Composable
-private fun Note(text: String, high: Int) =
+internal fun Note(text: String, high: Int) =
     Row(
         Modifier.fillMaxWidth().height(high.dp).card(edge = Brass).padding(horizontal = 14.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

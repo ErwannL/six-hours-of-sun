@@ -51,12 +51,12 @@ val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -> Unit)? = null, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
     var book by remember { mutableStateOf<Letter?>(null) }
-    val steps = rememberFirstSteps(game) { playing }
+    LaunchedEffect(steps) { steps.watch { playing } }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         if (playTheDay(game)) steps.sawTheDay()

@@ -46,7 +46,7 @@ fun likeAHand(part: Double): Double {
 }
 
 /** Out of the shade and towards the player, who sees the bed all the way: nine hours of sun, a short way off. */
-private val INTO_THE_LIGHT = TourAct.Carry("tomato", x = -1.25, z = -2.5, byX = -0.5, byZ = -1.0)
+val INTO_THE_LIGHT = TourAct.Carry("tomato", x = -1.25, z = -2.5, byX = -0.5, byZ = -1.0)
 
 private val HOME = LEVELS[0]
 

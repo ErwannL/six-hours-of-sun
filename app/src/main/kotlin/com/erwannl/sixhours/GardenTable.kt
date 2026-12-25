@@ -52,6 +52,7 @@ import sixhours.Celebrations
 import sixhours.DOTS_PER_METRE
 import sixhours.LARGER
 import sixhours.LEVELS
+import sixhours.LessonPart
 import sixhours.PANEL_AT
 import sixhours.PANEL_LARGER
 import sixhours.PANEL_PITCH
@@ -74,8 +75,17 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
     var knowsSun by remember { mutableStateOf(save.getBoolean(KNOWS_SUN, false)) }
+    val tour = Visit.tour
+    val firstSteps = rememberFirstSteps(game)
+    // Before there is a page, a hand of light shows the first garden: once, and to nobody who knows it.
+    val lesson = remember {
+        if (!needsLesson(game, firstSteps)) null
+        else GhostLesson(game, scene, sounds, firstSteps, { needsLesson(game, firstSteps, going = true) && !tour.on && !Visit.inside }) { thieves.watch.dismiss() }
+    }
+    val page = remember { Entity().apply { shown(lesson == null) } }
+    val note = remember { Entity().apply { shown(lesson != null) } }
     val hand = remember {
-        Hand(game, scene, sounds, moment, thieves) {
+        Hand(game, scene, sounds, moment, thieves, lesson) {
             if (!knowsSun) {
                 knowsSun = true
                 save.edit().putBoolean(KNOWS_SUN, true).apply()
@@ -87,13 +97,13 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             // Whatever is still in hand here is put down, or the next table opens with it in the air. Only here: this
             // table may go late, when the player has something in hand in the full-size garden.
             hand.release()
+            lesson?.close()
             scene.close()
             thieves.close()
         }
     }
     // The full-size garden shows what was here when its stage opened. From then on nothing may change on this side.
     LaunchedEffect(Unit) { snapshotFlow { Visit.inside }.collect { if (it) hand.release() } }
-    val tour = Visit.tour
     val touch = remember { TourTouch(tour) }
     var standing by remember { mutableIntStateOf(-1) }
     var painted by remember { mutableStateOf(false) }
@@ -134,11 +144,28 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         // What the player does not see yet, and better pictures for what they see.
         snapshotFlow { standing to Visit.models.came }
             .collectLatest { (level, _) ->
-                if (level >= 0) scene.finish { !game.placing && !game.touring && !openingNow && !Visit.inside }
+                if (level >= 0) scene.finish { !game.placing && !game.touring && !openingNow && !Visit.inside && lesson?.shows != true }
             }
     }
     LaunchedEffect(Unit) { snapshotFlow { Visit.shrinking }.collect { scene.root.shown(!it) } }
     LaunchedEffect(Unit) { scene.loadAnimals() }
+    LaunchedEffect(Unit) {
+        lesson?.play(ready = { standing >= 0 && painted && dawn == null }, busy = { hand.holds })
+        Visit.teaching = false
+    }
+    LaunchedEffect(Unit) {
+        // The note goes and the page unfolds, as soon as the lesson is over.
+        if (lesson == null) return@LaunchedEffect
+        snapshotFlow { lesson.on }.first { !it }
+        note.shown(false)
+        if (!Visit.tour.on) sounds.play(Sound.PAGE)
+        val start = withFrameNanos { it }
+        var part = 0f
+        while (part < 1) {
+            part = ((withFrameNanos { it } - start) / 1e9f / UNFOLDS).coerceAtMost(1f)
+            page.shown(true, 0.7f + 0.3f * part * (2 - part))
+        }
+    }
     // Once for each garden: whoever sleeps is not woken because the table turns.
     LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
     LaunchedEffect(Unit) {
@@ -219,7 +246,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             scene.tick(seconds)
             thieves.tick(seconds)
-            scene.showTrail(!knowsSun && game.page == 0 && dawn == null, game.sun, game.hour)
+            // While the hand of light has something to show, the sparks wait.
+            val mayTry = lesson == null || !lesson.on || lesson.part == LessonPart.SUN_IS_YOURS
+            scene.showTrail(!knowsSun && game.page == 0 && dawn == null && mayTry, game.sun, game.hour)
             last = now
         }
     }
@@ -264,11 +293,23 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             content.addEntity(scene.root)
             attachments.entity(PANEL)?.let { panel ->
                 panel.components[TransformComponent::class.java]?.apply {
-                    position = PANEL_AT.metres()
+                    // What holds it is hidden before the page is wanted: see [Entity.shown].
+                    position = Vector3.ZERO
                     eulerAngles = EulerAngles(PANEL_PITCH.toFloat(), PANEL_YAW.toFloat(), 0f)
                     scaleVector = Vector3(1f, 1f, 1f) * PANEL_LARGER.toFloat()
                 }
-                scene.root.addChild(panel)
+                page.addChild(panel)
+            }
+            attachments.entity(NOTE)?.let { paper ->
+                paper.components[TransformComponent::class.java]?.apply {
+                    eulerAngles = EulerAngles(PANEL_PITCH.toFloat(), PANEL_YAW.toFloat(), 0f)
+                    scaleVector = Vector3(1f, 1f, 1f) * PANEL_LARGER.toFloat()
+                }
+                note.addChild(paper)
+            }
+            listOf(page, note).forEach {
+                it.position = PANEL_AT.metres()
+                scene.root.addChild(it)
             }
             attachments.entity(CAPTION)?.let(scene.root::hangCaption)
             attachments.entity(HOUR)?.let(scene::carryLabel)
@@ -279,17 +320,32 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             AttachmentPanel(PANEL) {
                 Box(Modifier.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
                     if (game.touring) TourPage(tour, game, opening)
-                    else Panel(game, opening, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
+                    else Panel(game, firstSteps, opening, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
                 }
             }
+            if (lesson != null) AttachmentPanel(NOTE) {
+                LessonNote(
+                    game,
+                    lesson,
+                    onTour = {
+                        lesson.stop()
+                        tour.start()
+                    },
+                    onSkip = {
+                        lesson.stop()
+                        firstSteps.skip()
+                    },
+                )
+            }
             AttachmentPanel(CAPTION) { TableCaption(tour) }
-            AttachmentPanel(HOUR) { HourSign { dawn ?: game.hour } }
+            AttachmentPanel(HOUR) { HourSign { dawn ?: lesson?.hour ?: game.hour } }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") {
                     SignFace(game, sign, signWidth) {
                         // Like any other touch it ends the tour, or the golden day.
                         if (!touch.taps()) {
                             moment.skip()
+                            lesson?.touched()
                             thieves.watch.toggle(it)
                         }
                     }
@@ -305,8 +361,17 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
 /** How long the first morning takes, in seconds: about as long as the first garden needs to come. */
 private const val DAWN = 5f
 
+/** How long the page takes to unfold after the first lesson, in seconds. */
+private const val UNFOLDS = 0.35f
+
+/** Whether the player has still to find out how the garden is played. A lesson that is [going] may have moved the bed. */
+private fun needsLesson(game: Game, steps: FirstSteps, going: Boolean = false) =
+    Visit.teaching && !game.touring && game.levelIndex == 0 && steps.step < (if (going) DONE else READ) &&
+        game.stars(0) == 0 && (going || game.garden == game.level.garden)
+
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
+private const val NOTE = "note"
 private const val HOUR = "hour"
 private const val BED_SIGN = "sign"
 private const val THIEF = "thief"
@@ -415,10 +480,15 @@ private class Hand(
     private val sounds: Sounds,
     private val moment: SolvedMoment,
     private val thieves: SunThieves,
+    private val lesson: GhostLesson?,
     private val onSunMoved: () -> Unit,
 ) {
     var content: SpatialViewContent? = null
     private var held: Entity? = null
+
+    /** Whether there is something in the player's hand. */
+    val holds
+        get() = held != null
     private var page = 0
     private var at = Vector3.ZERO
     private var travel = 0f
@@ -432,14 +502,17 @@ private class Hand(
         travel = 0f
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
+        // Out of the hand of light, from where that had it.
+        val shown = lesson?.touched(thing?.id)
         moment.skip(takesSun = sun)
         game.grab(placing = thing != null)
         thieves.grabbed(thing?.id)
         when {
             // The hand keeps its own position, so that snapping to the grid never eats small moves.
             thing != null -> {
-                at = thing.spot()
+                at = shown?.let { (x, z) -> Vec(x, 0.0, z).onTable() } ?: thing.spot()
                 scene.lift(thing)
+                shown?.let { (x, z) -> game.garden.landing(thing.id, x, z).let { scene.carry(x, z, it, it.thing) } }
                 sounds.play(Sound.PICK, at)
             }
             sun -> {
@@ -454,6 +527,7 @@ private class Hand(
         // The end of a drag can look like a tap, and must not turn what was just put down.
         if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
         moment.skip()
+        lesson?.touched()
         val id = thingOf(entity)?.id ?: return if (scene.isSun(entity)) thieves.tappedLawn(inRoom(spot)) else Unit
         if (!thieves.tapTurns(id)) return sounds.play(Sound.PICK, scene.positionOf(entity))
         val landing = game.garden.turning(id)

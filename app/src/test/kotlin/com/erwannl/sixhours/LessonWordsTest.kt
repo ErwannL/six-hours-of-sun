@@ -1,0 +1,28 @@
+package com.erwannl.sixhours
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import sixhours.LessonPart
+
+class LessonWordsTest {
+    @Test
+    fun `the note says whose turn it is, and fits`() {
+        for (part in LessonPart.entries - LessonPart.OVER) for (tried in listOf(false, true)) {
+            val (who, what) = wordsOf(part, tried)
+            assertTrue(what.length in 1..62, what)
+            assertEquals(part == LessonPart.SHOWS_SUN || part == LessonPart.SHOWS_BED, who == "Watch the hand", "$part")
+            if (part == LessonPart.SUN_IS_YOURS || part == LessonPart.BED_IS_YOURS && !tried) assertEquals("Your turn", who)
+        }
+    }
+
+    @Test
+    fun `it waits for nobody to have moved a bed`() {
+        val game = Game()
+        assertEquals(false, game.garden.isMovedFrom(game.level.garden))
+        game.grab(placing = true)
+        game.move("tomato", 3.0, -1.5)
+        game.release()
+        assertTrue(game.garden.isMovedFrom(game.level.garden) && game.solved && game.stars(0) > 0)
+    }
+}

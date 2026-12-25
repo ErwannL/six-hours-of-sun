@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -35,8 +35,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.abs
@@ -45,11 +47,12 @@ import kotlin.math.sin
 import kotlin.math.tan
 import sixhours.Crop
 import sixhours.Garden
+import sixhours.LessonPart
 
-private const val SLIDE = 0
+internal const val SLIDE = 0
 private const val MOVE = 1
-private const val READ = 2
-private const val DONE = 3
+internal const val READ = 2
+internal const val DONE = 3
 
 /** Three things to do in the first garden, one at a time. Each one goes by when the player has done it. */
 class FirstSteps(private val game: Game, context: Context) {
@@ -69,9 +72,17 @@ class FirstSteps(private val game: Game, context: Context) {
     val reading
         get() = showing && step == READ
 
+    /** Where the sun was when the player last found it. */
+    private var from = 0.0
+
+    /** Somebody else has moved the sun to [hour], and the player takes it from there. */
+    fun sunIsAt(hour: Double) {
+        from = hour
+    }
+
     /** Follows the sun and the bed. The [playing] sun does not count: the player's hand has to move it. */
     suspend fun watch(playing: () -> Boolean) {
-        var from = game.hour
+        from = game.hour
         var level = game.levelIndex
         snapshotFlow { Now(game.levelIndex, game.hour, game.garden, game.placing) }
             .collect { now ->
@@ -106,12 +117,51 @@ class FirstSteps(private val game: Game, context: Context) {
 internal fun Garden.isMovedFrom(start: Garden) = things.zip(start.things).any { (now, before) -> now.x != before.x || now.z != before.z }
 
 @Composable
-fun rememberFirstSteps(game: Game, playing: () -> Boolean): FirstSteps {
+fun rememberFirstSteps(game: Game): FirstSteps {
     val context = LocalContext.current
-    val steps = remember { FirstSteps(game, context) }
-    LaunchedEffect(steps) { steps.watch(playing) }
-    return steps
+    return remember { FirstSteps(game, context) }
 }
+
+/** All there is to read while the hand of light shows the garden, instead of a whole page. */
+@Composable
+fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -> Unit) =
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+        Column(
+            Modifier.width(NOTE_WIDTH).height(NOTE_HEIGHT).page().padding(PANEL_PAD),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            game.letter?.let { Note(it.sheets[0], 90) }
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+                val (who, what) = wordsOf(lesson.part, tried = game.garden.isMovedFrom(game.level.garden) && !game.placing)
+                Words(who, 22, color = if (lesson.shows) BrassInk else Leaf, weight = FontWeight.Bold)
+                Words(what, 28, weight = FontWeight.Bold, book = true, lines = 2)
+            }
+            // Whoever holds the bed sees the hours of the day on the lawn, and needs to know what they mean.
+            if (game.placing) LightLegend()
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WayOn("Watch the tour", Modifier.weight(1.6f), PLAY, onTour)
+                Row(Modifier.weight(1f).height(60.dp).press("Skip the first steps", onClick = onSkip), verticalAlignment = Alignment.CenterVertically) {
+                    Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
+                }
+            }
+        }
+    }
+
+private val NOTE_WIDTH = 580.dp
+private val NOTE_HEIGHT = 350.dp
+
+/** Whose turn it is, and what there is to see or to do. [tried] is a bed that was moved, but not into enough light. */
+internal fun wordsOf(part: LessonPart, tried: Boolean): Pair<String, String> =
+    when (part) {
+        LessonPart.WAITS -> "Good morning" to "The garden is waking up."
+        LessonPart.SHOWS_SUN -> "Watch the hand" to "It pulls the sun to the morning, and light reaches the bed."
+        LessonPart.SUN_IS_YOURS -> "Your turn" to "Take the sun, and pull it along its path."
+        LessonPart.SHOWS_BED -> "Watch the hand" to "It carries the bed out of the shade."
+        LessonPart.BED_IS_YOURS ->
+            if (tried) "Almost" to "Tomatoes ask for six hours of sun. Try another place."
+            else "Your turn" to "Take the bed, and carry it into the light."
+        LessonPart.OVER -> "" to ""
+    }
 
 /** The whole page for one thing to do: a moving picture of it, and a few big words. */
 @Composable

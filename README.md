@@ -30,7 +30,8 @@ back as you left it.
   there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
 
-The first garden teaches this in three steps. The game saves itself and opens where you left it.
+At the first start a hand of light shows the first garden, before there is any page: it pulls the sun, then carries the
+bed, puts everything back and leaves the rest to you. Take something yourself and it is gone. The game saves itself and opens where you left it.
 
 ## The gardens
 
@@ -76,6 +77,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | --- | --- |
 | `App.kt` | The volume, the stage, and the way from one to the other |
 | `GardenTable.kt`, `Scene.kt`, `Signs.kt`, `Touch*.kt` | The model: hands, shadows, signs, the solved moment |
+| `GhostHand.kt`, `UiFirstSteps.kt` | The first lesson |
 | `Rays*.kt` | The sun thieves |
 | `Inside*.kt`, `Sward.kt`, `SkyDome.kt` | The full-size garden, its lawn and its sky |
 | `Tour*.kt` | The tour |

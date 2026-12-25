@@ -73,6 +73,9 @@ class Models {
     private val coming = mutableMapOf<String, Deferred<Unit>>()
     private val scope = MainScope()
 
+    /** Something on the table must not stutter now: what nobody waits for comes later. */
+    var hush = false
+
     /** Whether something is on its way. What can wait, waits for it. */
     val busy
         get() = coming.isNotEmpty()
@@ -115,7 +118,7 @@ class Models {
     suspend fun fetchQuietly(wanted: Collection<String>, busy: () -> Boolean) {
         for (name in wanted) {
             // Pictures are unpacked one after another, whoever asks: a hill now would hold up the garden itself.
-            while (busy() || this.busy) delay(500)
+            while (busy() || this.busy || hush) delay(500)
             if (name in originals) continue
             fetch(listOf(name))
             delay(250)
