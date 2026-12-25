@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,6 +82,10 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
             }
         }
     }
+    val tour = Visit.tour
+    val touch = remember { TourTouch(tour) }
+    var standing by remember { mutableIntStateOf(-1) }
+    TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside) { moment.skip(takesSun = true) }
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp }
 
     LaunchedEffect(Unit) {
@@ -95,6 +100,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                 // The garden can have changed while its models were loading. Then it comes by again.
                 if (garden == game.garden) scene.place(garden)
                 Visit.tableStands = true
+                standing = wanted.first
             }
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }
@@ -112,7 +118,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
     LaunchedEffect(Unit) {
         val celebrations = Celebrations()
         // A thing still in hand has not solved anything: it may only be passing by.
-        snapshotFlow { Triple(game.levelIndex, game.solved && !game.placing, game.garden == game.level.garden) }
+        snapshotFlow { Triple(game.page, game.solved && !game.placing, game.garden == game.level.garden) }
             .collectLatest { (level, solved, untouched) ->
                 if (celebrations.due(level, solved, untouched)) moment.play()
             }
@@ -166,7 +172,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             scene.tick(seconds)
             thieves.tick(seconds)
-            scene.showTrail(!knowsSun && game.levelIndex == 0, game.sun, game.hour)
+            scene.showTrail(!knowsSun && game.page == 0, game.sun, game.hour)
             last = now
         }
     }
@@ -180,10 +186,16 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { at, value ->
                             Log.i(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
-                            hand.grab(value.targetEntity, at)
+                            if (!touch.drags()) hand.grab(value.targetEntity, at)
                         },
-                        onDragEnd = { hand.release() },
-                        onDragCancel = { hand.release() },
+                        onDragEnd = {
+                            touch.dragEnds()
+                            hand.release()
+                        },
+                        onDragCancel = {
+                            touch.dragEnds()
+                            hand.release()
+                        },
                         onDrag = {
                             Log.i(TAG, "drag ${it.interactionKind} ${it.dragAmount}")
                             hand.drag(it.dragAmount, it.interactionKind)
@@ -196,7 +208,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value ->
                             Log.i(TAG, "tap ${value.targetEntity?.id}")
-                            value.targetEntity?.let { hand.tap(it, value.position) }
+                            if (!touch.taps()) value.targetEntity?.let { hand.tap(it, value.position) }
                         },
                     )
                 },
@@ -211,12 +223,19 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                 }
                 scene.root.addChild(panel)
             }
+            attachments.entity(CAPTION)?.let(scene.root::hangCaption)
             attachments.entity(HOUR)?.let(scene::carryLabel)
             scene.signs.forEachIndexed { i, sign -> attachments.entity("$BED_SIGN $i")?.let(sign::carry) }
             thieves.names.names.forEachIndexed { i, name -> attachments.entity("$THIEF $i")?.let { thieves.names.carry(name, it) } }
         },
         attachments = {
-            AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game, opening, onStepInside) } }
+            AttachmentPanel(PANEL) {
+                Box(Modifier.onAnyTouch { if (tour.on) tour.stop() else moment.skip() }) {
+                    if (game.touring) TourPage(tour, game, opening)
+                    else Panel(game, opening, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
+                }
+            }
+            AttachmentPanel(CAPTION) { TableCaption(tour) }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) { thieves.watch.toggle(it) } }
@@ -242,7 +261,7 @@ private fun hinted(game: Game): Thing? {
 }
 
 /** Tells of every press, and leaves it to whatever was pressed. */
-private fun Modifier.onAnyTouch(action: () -> Unit) =
+internal fun Modifier.onAnyTouch(action: () -> Unit) =
     pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) {
@@ -294,7 +313,7 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
         // Solving happens when the hand lets go, not on the way past a good spot.
         // Picking something up in a solved garden and putting it back is not solving it again.
         var last = game.garden.takeIf { game.solved }
-        snapshotFlow { game.levelIndex to game.solved }
+        snapshotFlow { game.page to game.solved }
             .runningReduce { before, now ->
                 if (now.second && !before.second && now.first == before.first && game.garden != last) sounds.play(Sound.SOLVED)
                 if (now.second) last = game.garden
@@ -303,7 +322,7 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
             .collect {}
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { Triple(game.levelIndex, game.garden, game.happy) }
+        snapshotFlow { Triple(game.page, game.garden, game.happy) }
             .runningReduce { before, now ->
                 val (level, garden, happy) = now
                 // A garden that is opened or put back has nothing to say yet, nor has a bed that was taken out.

@@ -1,8 +1,6 @@
 package com.erwannl.sixhours
 
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import sixhours.Kind
 import sixhours.LEVELS
@@ -42,26 +40,12 @@ class TableCostTest {
     }
 
     @Test
-    fun `the pictures of a first garden, before and after the plants share theirs`() {
+    fun `the pictures of a garden stay small enough to unpack`() {
         for (level in LEVELS) {
             val names = (listOf("plot", "lawn") + level.garden.things.flatMap { modelsOf(it, level.place) }).toSet()
-            val apart = names.sumOf { file(it).pictureBytes }
-            val together = (names - PLANT_NAMES.toSet() + "plants").sumOf { file(it).pictureBytes }
-            println("${level.title}: pictures ${apart / 1_000_000} MB in ${names.size} files, now ${together / 1_000_000} MB")
-            assertTrue(together <= apart)
-            assertTrue(together < 135_000_000, "${level.title}: $together")
-        }
-    }
-
-    @Test
-    fun `the file with all plants holds each of them as it is now`() {
-        val all = file("plants")
-        assertEquals(PLANT_NAMES, all.parts.map { it.name }, "run tools/pack_plants.py")
-        assertEquals(1, all.pictures.size)
-        for (name in PLANT_NAMES) {
-            val own = file(name)
-            assertContentEquals(own.pictures.single(), all.pictures.single(), "$name: run tools/pack_plants.py")
-            own.shape(ModelFile.ANY).zip(all.shape(name)).forEach { (a, b) -> assertContentEquals(a, b, "$name: run tools/pack_plants.py") }
+            val size = names.sumOf { file(it).pictureBytes }
+            println("${level.title}: pictures ${size / 1_000_000} MB in ${names.size} files")
+            assertTrue(size < 135_000_000, "${level.title}: $size")
         }
     }
 }

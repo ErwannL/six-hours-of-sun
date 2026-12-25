@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -117,6 +118,23 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
+
+    val tour = Visit.tour
+    fun leave() {
+        if (leaving) return
+        leaving = true
+        playing = false
+        hand.release()
+        scope.launch {
+            // Whoever leaves while the garden still grows sees it to its end first.
+            while (!scene.atRest) withFrameNanos {}
+            scene.depart(game.tableTurn)
+            animate(SHRINK) { scene.grow(1 - it) }
+            animate(LIE_BACK) { scene.straighten(1 - it) }
+            onBack()
+        }
+    }
+    TourInside(tour, playing, onPlay = { playing = true }, onLeave = ::leave)
 
     DisposableEffect(Unit) {
         onDispose {
@@ -258,7 +276,8 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { at, value ->
-                            if (!scene.atRest) return@detectSpatialDragGesture
+                            if (tour.on) return@detectSpatialDragGesture tour.stop()
+                            if (!scene.atRest || leaving) return@detectSpatialDragGesture
                             playing = false
                             holding = hand.grab(value.targetEntity, at, value.interactionKind)
                         },
@@ -277,7 +296,9 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
                     detectSpatialTapGesture(
                         context = context,
                         targetedToEntity = TargetEntity.any(),
-                        onTap = { value -> if (scene.atRest) value.targetEntity?.let(hand::tap) },
+                        onTap = { value -> 
+                            if (tour.on) tour.stop() else if (scene.atRest && !leaving) value.targetEntity?.let(hand::tap)
+                        },
                     )
                 },
         initial = { content, attachments ->
@@ -287,30 +308,16 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
             attachments.entity(HOUR)?.let(scene::carryHour)
             // The page first: the signs keep clear of it.
             attachments.entity(CONTROL)?.let { scene.carryControl(it, game.sun.direction(game.hour)) }
+            attachments.entity(CAPTION)?.let(scene::carryCaption)
             game.garden.beds.forEach { bed -> attachments.entity(bed.id)?.let { scene.carrySign(bed.id, it) } }
         },
         attachments = {
             AttachmentPanel(CONTROL) {
-                Control(
-                    game = game,
-                    spot = spot,
-                    playing = playing,
-                    onPlay = { playing = !playing },
-                    onBack = {
-                        if (!leaving && scene.atRest) {
-                            leaving = true
-                            playing = false
-                            hand.release()
-                            scope.launch {
-                                scene.depart(game.tableTurn)
-                                animate(SHRINK) { scene.grow(1 - it) }
-                                animate(LIE_BACK) { scene.straighten(1 - it) }
-                                onBack()
-                            }
-                        }
-                    },
-                )
+                Box(Modifier.onAnyTouch { tour.stop() }) {
+                    Control(game, spot, playing, onPlay = { playing = !playing && !leaving }, onBack = ::leave)
+                }
             }
+            AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed.id) } }
         },

@@ -52,6 +52,9 @@ object Visit {
     /** The one game. The table writes it down, and the garden shows the same one. */
     val game = Game()
 
+    /** Plays the game by itself, on the table and in the garden, and then gives it back. */
+    val tour = TourGuide(game)
+
     /** Whether the player stands in the garden. The table closes when this turns true, the garden when false. */
     var inside by mutableStateOf(false)
 
@@ -119,10 +122,14 @@ fun saveGame(context: Context, game: Game) =
 class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
+        // and to watch the tour: --ez tour true
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
+        // A tour that was left half way is over.
+        Visit.tour.tidyUp()
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             val level = intent.getIntExtra("level", 0)
             if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
+            Visit.tour.wanted = intent.getBooleanExtra("tour", false)
             Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
             if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
         }
@@ -140,7 +147,7 @@ private const val GARDEN = "inside"
 private const val IDLE = 5000L
 
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
-private const val TABLE_COMES = 3000L
+private const val TABLE_COMES = 20_000L
 
 /**
  * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage
@@ -171,9 +178,15 @@ private fun Table() {
     fun stepInside() {
         if (opening) return
         opening = true
+        Visit.tour.steppingInside()
         scope.launch {
             try {
                 Visit.prepare(app)
+                if (Visit.tour.calledOff) {
+                    Visit.drop()
+                    opening = false
+                    return@launch
+                }
                 val answer = navigator.openStage(GARDEN, Visit.style)
                 if (answer is OpenStageResult.Allowed) return@launch
                 Log.w(TAG, "the garden did not open: $answer")

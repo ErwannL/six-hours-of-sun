@@ -567,6 +567,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         pages.addChild(panel)
     }
 
+    /** The words of the tour: straight ahead, above the beds and their signs, and nearer than any wall. */
+    fun carryCaption(panel: Entity) {
+        panel.face(Vec(0.0, EYE_HEIGHT + 0.5, -1.8).metres(), 1.4f)
+        pages.addChild(panel)
+    }
+
     private var party = 0f
 
     /** Everybody is happy: for a while, butterflies come from all over and petals drift down over the nearest bed. */

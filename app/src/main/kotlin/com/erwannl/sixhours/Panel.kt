@@ -43,15 +43,15 @@ import sixhours.Season
 private const val DAY_IN_SECONDS = 9.0
 
 // Any larger and the edge of the volume cuts it.
-private val WIDTH = 620.dp
-private val HEIGHT = 640.dp
-private val PAD = 22.dp
+val PANEL_WIDTH = 620.dp
+val PANEL_HEIGHT = 640.dp
+val PANEL_PAD = 22.dp
 private val GAP = 10.dp
-val PAGE_WIDTH: Dp = WIDTH - PAD * 2
+val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
@@ -66,7 +66,7 @@ fun Panel(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = nu
     // The page cannot grow with the headset's text size: its smallest words are large already.
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Column(
-            Modifier.width(WIDTH).height(HEIGHT).page().padding(PAD),
+            Modifier.width(PANEL_WIDTH).height(PANEL_HEIGHT).page().padding(PANEL_PAD),
             verticalArrangement = Arrangement.spacedBy(GAP),
         ) {
             val open = book
@@ -75,9 +75,9 @@ fun Panel(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = nu
                 // After the last letter the way leads to the player's own garden.
                 if (game.own) picking = false
             }
-            else if (picking) Picker(game, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
+            else if (picking) Picker(game, onTour, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
             else {
-                Header(game, bare = steps.inGarden, opening, onStepInside) { picking = true }
+                Header(game, bare = steps.inGarden, opening, onTour, onStepInside) { picking = true }
                 if (steps.inGarden) {
                     FirstLetter(game)
                     FirstLesson(steps, game.placing, Modifier.weight(1f))
@@ -129,7 +129,14 @@ private suspend fun playTheDay(game: Game): Boolean {
 }
 
 @Composable
-private fun Header(game: Game, bare: Boolean, opening: Boolean, onStepInside: (() -> Unit)?, onPick: () -> Unit) =
+private fun Header(
+    game: Game,
+    bare: Boolean,
+    opening: Boolean,
+    onTour: (() -> Unit)?,
+    onStepInside: (() -> Unit)?,
+    onPick: () -> Unit,
+) =
     Row(
         Modifier.fillMaxWidth().height(76.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -146,7 +153,11 @@ private fun Header(game: Game, bare: Boolean, opening: Boolean, onStepInside: ((
             val size = if (level.title.length <= 18) 32 else if (onStepInside == null) 29 else 26
             Words(level.title, size, weight = FontWeight.Bold, book = true)
         }
-        if (bare) return@Row
+        if (bare) {
+            // At the very first start, beside the first lesson: whoever wants to play just goes on.
+            onTour?.let { WatchTour(it) }
+            return@Row
+        }
         Tool(GARDENS, "Gardens", Modifier.width(100.dp), onClick = onPick)
         onStepInside?.let { StepInside(opening, it) }
     }

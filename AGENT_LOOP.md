@@ -80,6 +80,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am force-stop com.erwannl.sixhours
 adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ei level 4
 adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ei level 1 --ez inside true   # full size; stop the app first
+adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ez tour true   # the tour that plays itself; stop the app first
 ```
 
 ## What this does not prove

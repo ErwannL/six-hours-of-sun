@@ -72,7 +72,6 @@ class Models {
     /** The same without waiting for it. What is asked for first is also ready first, more or less. */
     fun start(wanted: Collection<String>): List<Deferred<Unit>> =
         (wanted.toSet() - originals.keys)
-            .map(::fileOf)
             .distinct()
             .map { file -> coming.getOrPut(file) { scope.async { load(file) } } }
 
@@ -89,17 +88,7 @@ class Models {
 
     private suspend fun load(file: String) {
         try {
-            if (file != PLANTS) {
-                original(file)?.let { originals[file] = it }
-                return
-            }
-            val all = original(file)
-            PLANT_NAMES.forEach { name ->
-                val plant = all?.entity?.part(name)
-                if (plant != null) originals[name] = Original(plant, all.shared)
-            }
-            // Never without its plants: each of them has a file of its own too.
-            for (name in PLANT_NAMES - originals.keys) original(name)?.let { originals[name] = it }
+            original(file)?.let { originals[file] = it }
         } finally {
             coming.remove(file)
         }
@@ -145,17 +134,9 @@ class Models {
         fetch(listOf(name))
         val copy = originals[name]?.entity?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
         if (copy == null) Log.w("SixHours", "left out: $name")
-        // One entity around a plant, as a file of its own has: whoever scales it does not undo what is in the file.
-        return if (copy != null && fileOf(name) == PLANTS) Entity().apply { addChild(copy) } else copy
+        return copy
     }
 }
-
-/** All plants in one file, because they share one picture of leaves. tools/pack_plants.py makes it. */
-private const val PLANTS = "plants"
-
-internal val PLANT_NAMES = Crop.entries.flatMap { listOf(it.model, "${it.model}_sad") }
-
-private fun fileOf(name: String) = if (name in PLANT_NAMES) PLANTS else name
 
 /** Houses are built from what each place has under its feet. */
 val Place.house
