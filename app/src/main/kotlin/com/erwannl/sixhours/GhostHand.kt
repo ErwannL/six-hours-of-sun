@@ -58,10 +58,14 @@ class GhostHand(private val room: Entity) {
 
     /** False if there is no such model. */
     suspend fun load(): Boolean {
+        if (closed) return false
+        // The table of an app that is opened once more shows the same model, and the older one must not take it away.
+        holds = true
+        Visit.models.keep(GHOST_HAND)
         val model = withTimeoutOrNull(HAND_COMES) { Visit.models.find(GHOST_HAND) } ?: return false
         if (closed || !room.valid) {
             model.destroy(true)
-            Visit.models.forget(GHOST_HAND)
+            letGo()
             return false
         }
         open = model.part("open")
@@ -100,7 +104,15 @@ class GhostHand(private val room: Entity) {
         closed = true
         if (entity.valid) entity.destroy(true)
         listOf(pearl, glow).forEach { if (it.valid) it.close() }
-        // It comes once in the life of a player.
+        letGo()
+    }
+
+    private var holds = false
+
+    /** It comes once in the life of a player, so nothing of it stays. */
+    private fun letGo() {
+        if (holds) Visit.models.release(GHOST_HAND)
+        holds = false
         Visit.models.forget(GHOST_HAND)
     }
 
