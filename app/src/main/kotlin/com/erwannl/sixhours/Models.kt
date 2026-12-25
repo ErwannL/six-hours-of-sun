@@ -52,6 +52,10 @@ class Models {
     private val coming = mutableMapOf<String, Deferred<Unit>>()
     private val scope = MainScope()
 
+    /** Whether something is on its way. What can wait, waits for it. */
+    val busy
+        get() = coming.isNotEmpty()
+
     /** A house that must stay, because the full-size garden shows it or is about to. */
     var inUse: String? = null
 
@@ -62,31 +66,53 @@ class Models {
 
     /** Loads side by side what is not here yet. A model that cannot be loaded is left out: the rules go on. */
     suspend fun fetch(wanted: Collection<String>) {
-        (wanted.toSet() - originals.keys)
-            .map { name -> coming.getOrPut(name) { scope.async { load(name) } } }
-            .awaitAll()
+        start(wanted).awaitAll()
     }
+
+    /** The same without waiting for it. What is asked for first is also ready first, more or less. */
+    fun start(wanted: Collection<String>): List<Deferred<Unit>> =
+        (wanted.toSet() - originals.keys)
+            .map(::fileOf)
+            .distinct()
+            .map { file -> coming.getOrPut(file) { scope.async { load(file) } } }
 
     /** The same one by one, with a pause after each, for what may be wanted later. Never while [busy]. */
     suspend fun fetchQuietly(wanted: Collection<String>, busy: () -> Boolean) {
         for (name in wanted) {
-            while (busy()) delay(500)
+            // Pictures are unpacked one after another, whoever asks: a hill now would hold up the garden itself.
+            while (busy() || this.busy) delay(500)
             if (name in originals) continue
             fetch(listOf(name))
             delay(250)
         }
     }
 
-    private suspend fun load(name: String) {
-        val steps = Steps("model $name")
+    private suspend fun load(file: String) {
         try {
-            val entity = Entity.loadSuspend("asset://models/$name.glb")
-            originals[name] = Original(entity, share(entity, name))
-            steps.done("loaded")
-        } catch (e: ResourceLoadingException) {
-            Log.e("SixHours", "no model $name", e)
+            if (file != PLANTS) {
+                original(file)?.let { originals[file] = it }
+                return
+            }
+            val all = original(file)
+            PLANT_NAMES.forEach { name ->
+                val plant = all?.entity?.part(name)
+                if (plant != null) originals[name] = Original(plant, all.shared)
+            }
+            // Never without its plants: each of them has a file of its own too.
+            for (name in PLANT_NAMES - originals.keys) original(name)?.let { originals[name] = it }
         } finally {
-            coming.remove(name)
+            coming.remove(file)
+        }
+    }
+
+    private suspend fun original(file: String): Original? {
+        val steps = Steps("model $file")
+        return try {
+            val entity = Entity.loadSuspend("asset://models/$file.glb")
+            Original(entity, share(entity, file)).also { steps.done("loaded") }
+        } catch (e: ResourceLoadingException) {
+            Log.e("SixHours", "no model $file", e)
+            null
         }
     }
 
@@ -119,9 +145,17 @@ class Models {
         fetch(listOf(name))
         val copy = originals[name]?.entity?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
         if (copy == null) Log.w("SixHours", "left out: $name")
-        return copy
+        // One entity around a plant, as a file of its own has: whoever scales it does not undo what is in the file.
+        return if (copy != null && fileOf(name) == PLANTS) Entity().apply { addChild(copy) } else copy
     }
 }
+
+/** All plants in one file, because they share one picture of leaves. tools/pack_plants.py makes it. */
+private const val PLANTS = "plants"
+
+internal val PLANT_NAMES = Crop.entries.flatMap { listOf(it.model, "${it.model}_sad") }
+
+private fun fileOf(name: String) = if (name in PLANT_NAMES) PLANTS else name
 
 /** Houses are built from what each place has under its feet. */
 val Place.house

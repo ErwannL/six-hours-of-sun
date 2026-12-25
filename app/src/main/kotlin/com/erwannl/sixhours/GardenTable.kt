@@ -82,7 +82,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp }
 
     LaunchedEffect(Unit) {
-        scene.load()
+        scene.load(game.garden.things, game.level.place)
         var built: Any? = null
         snapshotFlow { game.garden to game.level.place }
             .collect { (garden, place) ->

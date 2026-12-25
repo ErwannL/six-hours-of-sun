@@ -17,6 +17,7 @@ import kotlin.math.sin
 class Plants(private val well: Entity, private val sad: Entity) {
     private var happy = false
     private var change = 1f
+    private val poses = listOf(Pose(well), Pose(sad))
 
     init {
         show()
@@ -34,7 +35,7 @@ class Plants(private val well: Entity, private val sad: Entity) {
         change = minOf(change + seconds / 0.7f, 1f)
         val spring = 1 - exp(-5f * change) * cos(9f * change) * (1 - change)
         val size = 0.6f + 0.4f * spring
-        (if (happy) well else sad).apply {
+        poses[if (happy) 0 else 1].apply {
             scale = Vector3(size, size, size)
             quaternion = aboutX(if (happy) 1.2f * sin(time * 1.7f) else 0f)
         }
@@ -46,14 +47,27 @@ class Plants(private val well: Entity, private val sad: Entity) {
     }
 }
 
+/** What a swarm of butterflies has in common: each mesh is made on the main thread, while the table is not there yet. */
+class ButterflyShape {
+    val left = wingMesh(-1f)
+    val right = wingMesh(1f)
+    val body = MeshResource.createSphere(0.0008f)
+}
+
 /**
  * A butterfly that visits the happy beds, and leaves when there is none. A [guest] only comes when
  * there is something to celebrate.
  */
-class Butterfly(wings: Material, body: Material, private val seed: Int, private val guest: Boolean = false) {
+class Butterfly(
+    wings: Material,
+    body: Material,
+    private val seed: Int,
+    private val guest: Boolean = false,
+    shape: ButterflyShape = ButterflyShape(),
+) {
     val entity = Entity()
-    private val left = ModelEntity(wingMesh(-1f), wings)
-    private val right = ModelEntity(wingMesh(1f), wings)
+    private val left = ModelEntity(shape.left, wings)
+    private val right = ModelEntity(shape.right, wings)
     private var at = Vector3(0.3f * cos(seed * 2f), 0.3f, 0.3f * sin(seed * 2f))
     private var size = 0f
     private var shown = false
@@ -62,7 +76,7 @@ class Butterfly(wings: Material, body: Material, private val seed: Int, private 
         entity.addChild(left)
         entity.addChild(right)
         entity.addChild(
-            ModelEntity(MeshResource.createSphere(0.0008f), body).apply { scale = Vector3(1f, 1f, 5f) }
+            ModelEntity(shape.body, body).apply { scale = Vector3(1f, 1f, 5f) }
         )
         entity.shadows()
         entity.scale = Vector3.ZERO

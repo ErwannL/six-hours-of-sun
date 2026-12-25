@@ -141,9 +141,11 @@ private fun body(model: Entity, size: Float) =
 class Robin(model: Entity, private val size: Float) {
     private val inner = Entity().apply { addChild(model) }
     val entity = body(inner, size)
-    private val head = model.part("head")
-    private val left = model.part("wing_left")
-    private val right = model.part("wing_right")
+    private val whole = Pose(entity)
+    private val trunk = Pose(inner)
+    private val head = model.part("head")?.let(::Pose)
+    private val left = model.part("wing_left")?.let(::Pose)
+    private val right = model.part("wing_right")?.let(::Pose)
 
     /** It may move: a robin rides along on a shed that is carried. A long way away, it flies there. */
     var home = Vector3(0f, 0f, 0f)
@@ -208,7 +210,7 @@ class Robin(model: Entity, private val size: Float) {
         val goal = away ?: home
         if (!flying && (goal - at).far() > LEAP * size) takeOff()
         if (flying) fly(seconds, goal) else sit(seconds, time, goal)
-        entity.position = at
+        whole.position = at
     }
 
     private fun fly(seconds: Float, goal: Vector3) {
@@ -224,8 +226,8 @@ class Robin(model: Entity, private val size: Float) {
         val beat = 90f + 50f * sin(flight * flightTime * 2 * PI.toFloat() * WING_BEATS)
         val open = minOf(flight / 0.08f, (1 - flight) / 0.08f, 1f)
         spread(beat * open)
-        inner.quaternion = aboutX(-22f * open * (1 - 1.4f * flight))
-        entity.quaternion = aboutY(yaw)
+        trunk.quaternion = aboutX(-22f * open * (1 - 1.4f * flight))
+        whole.quaternion = aboutY(yaw)
         head?.quaternion = aboutX(0f)
     }
 
@@ -244,10 +246,10 @@ class Robin(model: Entity, private val size: Float) {
         spread(0f)
         // On a visit it pecks, at home it only looks around. A bird's head moves in jerks.
         val pecks = away != null && stay < 1000f && since in 0.6f..1.4f
-        inner.quaternion = aboutX(if (pecks) 32f * abs(sin((since - 0.6f) * 3.9f * PI.toFloat() / 1.56f)) else 0f)
+        trunk.quaternion = aboutX(if (pecks) 32f * abs(sin((since - 0.6f) * 3.9f * PI.toFloat() / 1.56f)) else 0f)
         val look = floor(time / 0.9f)
         head?.quaternion = aboutY((chance(look + 0.3f) - 0.5f) * 110f) * aboutZ((chance(look) - 0.5f) * 24f)
-        entity.quaternion = aboutY(yaw)
+        whole.quaternion = aboutY(yaw)
     }
 
     /** The wings hang down by its sides, and open upwards. */

@@ -38,6 +38,7 @@ import sixhours.LEVELS
 class SixHoursApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
         Visit.game.resume(saved.getString(LAST_GARDEN, null))
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))

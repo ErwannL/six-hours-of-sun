@@ -136,8 +136,12 @@ class Scene(private val models: Models) {
     /** The brass trim of the tray. Whoever takes it turns the table. */
     private val rim = Entity()
 
+    private val meter = FrameMeter("table", root)
+
     private val butterflies =
-        List(8) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it, guest = it >= 3) }
+        ButterflyShape().let { shape ->
+            List(8) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it, guest = it >= 3, shape) }
+        }
     private val petals = Petals(paint.petals)
 
     /** How much there is to celebrate, from 0 to 1. */
@@ -199,9 +203,11 @@ class Scene(private val models: Models) {
         table.addChild(rim)
     }
 
-    /** The parts that every garden shares. */
-    suspend fun load() {
-        models.fetch(listOf("plot", "lawn"))
+    /** The parts that every garden shares. What the [first] one needs besides is on its way behind them. */
+    suspend fun load(first: List<Thing>, place: Place) {
+        val shared = listOf("plot", "lawn")
+        models.start(shared + first.inOrder().flatMap { modelsOf(it, place) })
+        models.fetch(shared)
         table.addChild(model("plot").shadows())
         val lawn = model("lawn").shadows(casts = false)
         lawn.part("lawn")?.paint(turf)
@@ -317,14 +323,25 @@ class Scene(private val models: Models) {
     }
 
     private suspend fun change(all: List<Thing>, place: Place) {
-        models.fetch(all.flatMap { modelsOf(it, place) })
+        // On an empty table each thing comes as soon as it can. A garden that is there stays until the next is whole.
+        val empty = things.isEmpty()
+        val needed = all.inOrder().flatMap { modelsOf(it, place) }
+        if (empty) models.start(needed) else models.fetch(needed)
         val next = mutableMapOf<String, Standing>()
         val used = mutableSetOf<String>()
-        for (thing in all) {
+        for (thing in all.inOrder()) {
+            if (empty) models.fetch(modelsOf(thing, place))
             // A garden with two sheds needs two of them.
             val kind = keyOf(thing, place)
             val key = generateSequence(1) { it + 1 }.map { "$kind $it" }.first { used.add(it) }
-            next[thing.id] = built.getOrPut(key) { make(thing, place) }
+            next[thing.id] =
+                built.getOrPut(key) { make(thing, place) }.apply {
+                    if (!empty) return@apply
+                    mover.jumpTo(thing)
+                    mover.tick(1f, time)
+                    plants?.feel(thing.id in happy)
+                    table.addChild(entity)
+                }
         }
         letGo()
         this.place = place
@@ -336,7 +353,7 @@ class Scene(private val models: Models) {
         for (thing in all) next.getValue(thing.id).apply {
             mover.jumpTo(thing)
             plants?.feel(thing.id in happy)
-            table.addChild(entity)
+            if (!empty) table.addChild(entity)
         }
         // One house is as heavy as all the rest: only this one and the next stay.
         models.names.filter { it.startsWith("house_") && it != place.house && it != nextHouse }.forEach { house ->
@@ -528,7 +545,9 @@ class Scene(private val models: Models) {
     }
 
     /** What moves by itself: leaves in the wind, plants that perk up, butterflies. */
-    fun tick(seconds: Float) {
+    fun tick(seconds: Float) = meter.frame { live(seconds) }
+
+    private fun live(seconds: Float) {
         time += seconds
         if (!swinging && turned != aimedTurn) {
             turned += (aimedTurn - turned) * (1 - exp(-seconds * 7.0))
@@ -611,6 +630,11 @@ class Scene(private val models: Models) {
     }
 }
 
+/** In what order things come to an empty table: the garden is about its beds, and a house takes the longest. */
+private fun List<Thing>.inOrder() = sortedBy { ORDER.indexOf(it.kind) }
+
+private val ORDER = listOf(Kind.BED, Kind.TREE, Kind.SHED, Kind.FENCE, Kind.HOUSE)
+
 /** Strong, over a lawn painted a little darker: what the sun does not reach then falls back clearly. */
 private const val SUNLIGHT = 2900f
 
@@ -680,6 +704,33 @@ internal fun Entity.canBeDragged(shape: ShapeResource) {
 private fun Entity.canBeGrabbed(shape: ShapeResource) {
     canBeDragged(shape)
     components.set(HoverEffectComponent())
+}
+
+/**
+ * What an entity that moves by itself was last told. Most of what lives in a garden sits still most of the time,
+ * and then has nothing to tell the renderer. For parts that nobody else moves.
+ */
+class Pose(private val entity: Entity) {
+    var position: Vector3? = null
+        set(value) {
+            if (value == null || value == field) return
+            field = value
+            entity.position = value
+        }
+
+    var quaternion: Quat? = null
+        set(value) {
+            if (value == null || value == field) return
+            field = value
+            entity.quaternion = value
+        }
+
+    var scale: Vector3? = null
+        set(value) {
+            if (value == null || value == field) return
+            field = value
+            entity.scale = value
+        }
 }
 
 var Entity.position: Vector3

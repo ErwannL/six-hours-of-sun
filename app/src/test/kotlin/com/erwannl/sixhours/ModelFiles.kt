@@ -1,0 +1,99 @@
+package com.erwannl.sixhours
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** One mesh of a model as the headset draws it: one draw call, and one more where it throws a shadow. */
+class Part(val name: String, val triangles: Int, val points: Int)
+
+/** What the headset gets to do for one file in models/, read from the file itself. */
+class ModelFile(name: String) {
+    private val raw = ByteBuffer.wrap(File("src/main/assets/models/$name.glb").readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+    private val headLength = raw.getInt(12)
+    private val head = Json(String(raw.array(), 20, headLength)).read() as Map<*, *>
+
+    private fun list(of: Map<*, *>, key: String) = (of[key] as? List<*>).orEmpty().map { it as Map<*, *> }
+
+    private fun Map<*, *>.int(key: String) = (this[key] as? Double)?.toInt() ?: 0
+
+    val parts =
+        list(head, "nodes").filter { "mesh" in it }.flatMap { node ->
+            list(list(head, "meshes")[node.int("mesh")], "primitives").map {
+                val counts = list(head, "accessors").map { a -> a.int("count") }
+                Part(node["name"] as String, counts[it.int("indices")] / 3, counts[(it["attributes"] as Map<*, *>).int("POSITION")])
+            }
+        }
+    val triangles = parts.sumOf { it.triangles }
+    val materials = list(head, "materials").size
+
+    /** The bytes of every picture in the file. */
+    val pictures = list(head, "images").map { piece(it.int("bufferView")) }
+
+    /** What the pictures take once they are unpacked, with their smaller copies for far away. */
+    val pictureBytes: Long = pictures.sumOf { pixels(it) * 4L * 4 / 3 }
+
+    /** Places, normals, picture coordinates and triangles of one part, byte for byte. */
+    fun shape(name: String): List<ByteArray> {
+        val node = list(head, "nodes").first { it["name"] == name || name == ANY && "mesh" in it }
+        val mesh = list(list(head, "meshes")[node.int("mesh")], "primitives").single()
+        val used = (mesh["attributes"] as Map<*, *>).entries.sortedBy { it.key as String }.map { it.value } + mesh["indices"]
+        return used.map { piece(list(head, "accessors")[(it as Double).toInt()].int("bufferView")) }
+    }
+
+    private fun piece(view: Int): ByteArray {
+        val v = list(head, "bufferViews")[view]
+        val start = 28 + headLength + v.int("byteOffset")
+        return raw.array().copyOfRange(start, start + v.int("byteLength"))
+    }
+
+    companion object {
+        const val ANY = ""
+    }
+}
+
+/** Width times height, from the frame header of a JPEG. */
+private fun pixels(jpeg: ByteArray): Int {
+    fun two(at: Int) = (jpeg[at].toInt() and 0xFF) * 256 + (jpeg[at + 1].toInt() and 0xFF)
+    var at = 2
+    while (two(at) !in 0xFFC0..0xFFC2) at += 2 + two(at + 2)
+    return two(at + 5) * two(at + 7)
+}
+
+/** Just enough JSON for the head of a model: Android's own is not there when tests run on a PC. */
+private class Json(private val text: String) {
+    private var at = 0
+
+    fun read(): Any? {
+        skip()
+        return when (text[at]) {
+            '{' -> all('}') { (read() as String).also { skip(); at++ } to read() }.toMap()
+            '[' -> all(']') { read() }
+            '"' -> {
+                val start = ++at
+                while (text[at] != '"') at += if (text[at] == '\\') 2 else 1
+                text.substring(start, at++)
+            }
+            else -> {
+                val start = at
+                while (text[at] !in ",]} \n\r\t") at++
+                text.substring(start, at).let { it.toDoubleOrNull() ?: it.toBooleanStrictOrNull() }
+            }
+        }
+    }
+
+    private fun <T> all(end: Char, one: () -> T): List<T> {
+        at++
+        val found = mutableListOf<T>()
+        while (true) {
+            skip()
+            if (text[at] == ',') at++
+            else if (text[at] == end) return found.also { at++ }
+            else found += one()
+        }
+    }
+
+    private fun skip() {
+        while (text[at].isWhitespace()) at++
+    }
+}
