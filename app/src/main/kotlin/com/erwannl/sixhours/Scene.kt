@@ -27,11 +27,11 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CompletableDeferred
+import sixhours.EASEL_AT
 import sixhours.Garden
 import sixhours.Kind
 import sixhours.Landing
@@ -39,8 +39,11 @@ import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
 import sixhours.PLOT
 import sixhours.Place
+import sixhours.SUN_PATH
+import sixhours.SUN_RADIUS
 import sixhours.Stand
 import sixhours.Sun
+import sixhours.TIPPED
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.facing
@@ -50,17 +53,17 @@ import sixhours.nearestRest
 const val SCALE = METRE_ON_TABLE.toFloat()
 
 /** How far from the middle of the plot the little sun travels. */
-private const val ARC = 0.38f
+private const val ARC = SUN_PATH.toFloat()
 private const val ARC_STEPS = 72
 private const val ARC_SIDES = 6
 private const val HOURS = 24
 
 /** How far the garden is tipped towards the player, in degrees. */
-const val TIP = 32.0
+const val TIP = TIPPED
 private const val PLOT_ON_TABLE = (PLOT * SCALE).toFloat()
 
 /** Where the garden stands in the volume. */
-private val EASEL = Vector3(-0.33f, -0.14f, -0.06f)
+private val EASEL = EASEL_AT.metres()
 
 fun Vec.onTable() = Vector3((x * SCALE).toFloat(), (y * SCALE).toFloat(), (z * SCALE).toFloat())
 
@@ -118,8 +121,8 @@ class Scene {
     private var turfTexture: TextureResource? = null
     private val ground = ModelEntity(plotMesh(), turf)
 
-    private val sunBall = ball(0.024f, paint.sun)
-    private val halo = ModelEntity(squareMesh(HALO), paint.halo)
+    private val littleSun = LittleSun()
+    private val sunBall = littleSun.ball
     private val sunLight = Entity()
     private val sunLamp = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true).apply {
         // The whole shadow map on the garden: by default it is spread over metres of empty room.
@@ -158,15 +161,14 @@ class Scene {
         )
         hours.forEach { table.addChild(it) }
 
-        sunBall.addChild(halo)
-        sunBall.canBeGrabbed(ShapeResource.createSphere(0.045f))
+        sunBall.canBeGrabbed(ShapeResource.createSphere(0.055f))
         table.addChild(sunBall)
         sunLight.components.set(sunLamp)
         table.addChild(sunLight)
         butterflies.forEach { table.addChild(it.entity) }
         buildRim()
         table.family().forEach { it.shadows() }
-        (listOf(sunBall, halo) + hours).forEach { it.shadows(casts = false, receives = false) }
+        (sunBall.family() + hours).forEach { it.shadows(casts = false, receives = false) }
         // These light up or guide: none of them has a shadow of its own.
         listOf(marks.entity, trail.entity, petals.entity).forEach { table.addChild(it) }
         animals.entity.scale = Vector3(SCALE, SCALE, SCALE)
@@ -286,7 +288,7 @@ class Scene {
     /** What stands on the table and has to look upright to the player. */
     private fun faceMarks() {
         marks.face(aboutY(-turned.toFloat()) * aboutX(-TIP.toFloat()))
-        halo.quaternion = lightTowards(stand.sight)
+        littleSun.show(sunNow, stand)
     }
 
     /** The lawn moves the sun too: pinching anywhere on it is easier than reaching for the sun. */
@@ -428,8 +430,7 @@ class Scene {
     }
 
     fun grabSun(held: Boolean) {
-        val size = if (held) 1.18f else 1f
-        sunBall.scale = Vector3(size, size, size)
+        littleSun.grab(held)
     }
 
     /** [strength] goes from 0 to 1 and back while a solved garden has its golden day, [time] in seconds. */
@@ -470,7 +471,7 @@ class Scene {
     }
 
     fun moveSun(direction: Vec) {
-        sunBall.position = direction.onArc()
+        littleSun.show(direction, stand)
         sunLight.quaternion = lightTowards(direction)
         // The shadow map is drawn from where the light stands, so it has to stand outside the garden.
         sunLight.position = Vector3(direction.x.toFloat(), direction.y.toFloat(), direction.z.toFloat()) * SHADOW_FROM
@@ -497,7 +498,8 @@ class Scene {
     private var shown = -1f to -1f
 
     private fun shine() {
-        // Low sun shines through more air: it turns orange and weakens.
+        // Low sun shines through more air: it turns orange. It weakens less than a real one, because it only
+        // grazes the lawn, and the shadows have to be read in the evening too.
         val height = sunNow.y.toFloat().coerceIn(0f, 1f)
         val clear = (height / 0.5f).coerceAtMost(1f).let { it * (2 - it) }
         // Each of these waits for the render thread, so only a change that shows is worth it.
@@ -505,8 +507,11 @@ class Scene {
         shown = clear to golden
         // A garden to celebrate has the light of the evening all day long.
         sunLamp.color = Color4(1f, 0.52f + (0.41f - 0.2f * golden) * clear, 0.22f + (0.60f - 0.36f * golden) * clear, 1f)
-        sunLamp.intensity = SUNLIGHT * (0.3f + 0.7f * clear) * (1 + 0.25f * golden)
-        paint.showSun(clear * (1 - 0.4f * golden))
+        sunLamp.intensity = SUNLIGHT * (0.65f + 0.35f * clear) * (1 + 0.2f * golden)
+        (clear * (1 - 0.4f * golden)).let {
+            littleSun.colour(it)
+            paint.showSun(it)
+        }
     }
 
     /** The little sign with the hour, which stays above the sun and upright. */
@@ -518,8 +523,9 @@ class Scene {
 
     private fun placeLabel() {
         val sun = sunBall.position
+        // Before the sun, whose light would wash the numbers out.
         val at = stand.toRoom(Vec(sun.x.toDouble(), sun.y.toDouble(), sun.z.toDouble()))
-        label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + 0.06f, at.z.toFloat())
+        label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + SUN_RADIUS.toFloat() * 1.15f + 0.034f, at.z.toFloat() + 0.05f)
     }
 
     fun showGround(bitmap: Bitmap) {
@@ -544,6 +550,7 @@ class Scene {
             it.crown?.quaternion = wind
         }
         marks.tick(seconds, time)
+        littleSun.tick(time)
         for (it in signs) it.tick(seconds, stand, EASEL)
         for (it in butterflies) it.tick(seconds, time, visits, golden)
         petals.tick(goldenTime, golden)
@@ -559,7 +566,7 @@ class Scene {
         (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
         models.close()
         // These were made to outlive the things they are on, and every new table makes its own.
-        (paint.all + turf).forEach { if (it.valid) it.close() }
+        (paint.all + littleSun.materials + turf).forEach { if (it.valid) it.close() }
         turfTexture?.takeIf { it.valid }?.close()
     }
 
@@ -613,23 +620,13 @@ class Scene {
     }
 }
 
-private const val SUNLIGHT = 2200f
-
-/** How wide the light around the little sun is. Its last centimetre is too faint for its cut at the side of the volume to show. */
-private const val HALO = 0.096f
+/** Strong, over a lawn painted a little darker: what the sun does not reach then falls back clearly. */
+private const val SUNLIGHT = 2900f
 
 /** How far from the middle of the garden its light stands, in metres. */
 private const val SHADOW_FROM = 0.7f
 
 private class Paint {
-    val sun = glow(0xFFE9B0)
-    /** Light on black, added to the room. It must not hide what is behind it. */
-    val halo =
-        glow(0xFFC45A, BlendingMode.ADD).apply {
-            setDepthWrite(false)
-            // From the rim of the little sun outwards, softer and softer.
-            setBaseColorTexture(TextureResource.create(glowPicture { far -> 0.6 * ((1 - far) / 0.55).coerceIn(0.0, 1.0).pow(2.2) }))
-        }
     val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.42f, metal = 0.6f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
 
@@ -638,31 +635,31 @@ private class Paint {
         matt(BlendingMode.OPAQUE, 0xE0A840, rough = 0.32f, metal = 0.6f).apply {
             setEmissiveColor(Color4(0.5f, 0.32f, 0.08f, 1f))
         }
-    val stop = glow(0xE2402C)
-    val light = glow(0xFFF3C4)
-    val spark = glow(0xFFC45A, BlendingMode.ADD).apply { setOpacity(0.8f) }
+    val stop = shining(0xE2402C)
+    val light = shining(0xFFE08A)
+    val spark = shining(0xFFC45A, BlendingMode.ADD).apply { setOpacity(0.8f) }
     val petals = listOf(0xFFF4F0, 0xF7B9C6, 0xF9D77A).map { matt(BlendingMode.OPAQUE, it, rough = 0.8f) }
     val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
 
     val all
-        get() = listOf(sun, brass, dark, guide, stop, light, spark, window) + halo + petals + wings
+        get() = listOf(brass, dark, guide, stop, light, spark, window) + petals + wings
 
     /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. */
     fun showSun(clear: Float) {
-        sun.setBaseColor(Color4(1f, 0.62f + 0.34f * clear, 0.25f + 0.55f * clear, 1f))
-        halo.setBaseColor(Color4(1f, 0.42f + 0.35f * clear, 0.12f + 0.3f * clear, 1f))
         // Somebody turns the lamps on at the ends of the day.
         val lamps = (1 - clear * 2.2f).coerceIn(0f, 1f)
         window.setEmissiveColor(Color4(1.0f * lamps, 0.62f * lamps, 0.25f * lamps, 1f))
     }
-
-    private fun glow(hex: Int, mode: BlendingMode = BlendingMode.OPAQUE) =
-        UnlitMaterial.create(mode).apply {
-            setBaseColor(colour(hex))
-            toGlobal()
-        }
 }
+
+/** A colour that needs no light, and is shown as painted: with tone mapping even gold turns grey. */
+internal fun shining(hex: Int, mode: BlendingMode = BlendingMode.OPAQUE) =
+    UnlitMaterial.create(mode).apply {
+        setBaseColor(colour(hex))
+        setApplyToneMapping(false)
+        toGlobal()
+    }
 
 internal fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, metal: Float = 0f) =
     PhysicallyBasedMaterial.create(mode).apply {
