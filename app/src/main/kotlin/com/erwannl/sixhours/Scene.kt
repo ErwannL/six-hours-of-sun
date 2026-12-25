@@ -27,19 +27,23 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.CompletableDeferred
 import sixhours.Garden
 import sixhours.Kind
 import sixhours.Landing
 import sixhours.METRE_ON_TABLE
+import sixhours.NearCorner
 import sixhours.PLOT
 import sixhours.Place
 import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.facing
 import sixhours.nearestRest
 
 /** Metres on the table for one metre of garden: a 10 m plot becomes 56 cm. */
@@ -62,8 +66,9 @@ fun Vec.onTable() = Vector3((x * SCALE).toFloat(), (y * SCALE).toFloat(), (z * S
 
 fun Vector3.inGarden() = Vec(x / SCALE.toDouble(), y / SCALE.toDouble(), z / SCALE.toDouble())
 
-/** The top of the wooden edge, in metres of garden beside the plot. */
-private const val EDGE = 0.3
+/** The wooden edge of the tray, in metres of garden: its middle beside the plot, and its top below the lawn. */
+private const val EDGE = 0.37
+private const val WOOD = -0.43
 
 /** What stands on the table for one thing of a garden. */
 private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?) {
@@ -96,6 +101,15 @@ class Scene {
 
     /** Where the happy beds are: what butterflies want to know. */
     private var visits = listOf<Vector3>()
+
+    /** Who lives here. Its space is that of the garden, in true metres. */
+    private val animals = Animals(models, ON_TABLE)
+    private var place: Place? = null
+    private var perch: Thing? = null
+
+    /** A bed that has just become happy: the robin goes and has a look. */
+    private var calling: String? = null
+    private val standing = CompletableDeferred<Unit>()
     private var held: String? = null
     private val marks = Marks(paint.guide, paint.stop, paint.light)
     val signs = List(SIGNS) { BedSign(paint.dark, root, table) }
@@ -105,7 +119,7 @@ class Scene {
     private val ground = ModelEntity(plotMesh(), turf)
 
     private val sunBall = ball(0.024f, paint.sun)
-    private val halo = List(4) { ball(0.027f + 0.0033f * it, paint.halo[it]) }
+    private val halo = ModelEntity(squareMesh(HALO), paint.halo)
     private val sunLight = Entity()
     private val sunLamp = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true).apply {
         // The whole shadow map on the garden: by default it is spread over metres of empty room.
@@ -121,7 +135,7 @@ class Scene {
     private val rim = Entity()
 
     private val butterflies =
-        List(9) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it, guest = it >= 4) }
+        List(8) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it, guest = it >= 3) }
     private val petals = Petals(paint.petals)
 
     /** How much there is to celebrate, from 0 to 1. */
@@ -144,7 +158,7 @@ class Scene {
         )
         hours.forEach { table.addChild(it) }
 
-        halo.forEach { sunBall.addChild(it) }
+        sunBall.addChild(halo)
         sunBall.canBeGrabbed(ShapeResource.createSphere(0.045f))
         table.addChild(sunBall)
         sunLight.components.set(sunLamp)
@@ -152,9 +166,11 @@ class Scene {
         butterflies.forEach { table.addChild(it.entity) }
         buildRim()
         table.family().forEach { it.shadows() }
-        (listOf(sunBall) + halo + hours).forEach { it.shadows(casts = false, receives = false) }
+        (listOf(sunBall, halo) + hours).forEach { it.shadows(casts = false, receives = false) }
         // These light up or guide: none of them has a shadow of its own.
         listOf(marks.entity, trail.entity, petals.entity).forEach { table.addChild(it) }
+        animals.entity.scale = Vector3(SCALE, SCALE, SCALE)
+        table.addChild(animals.entity)
         faceMarks()
     }
 
@@ -165,7 +181,7 @@ class Scene {
         for ((x, z) in sides) {
             val along = 2 * out + 0.003f
             val size = if (x == 0f) Vector3(along, 0.004f, 0.003f) else Vector3(0.003f, 0.004f, along)
-            rim.addChild(ModelEntity(MeshResource.createBox(size, 0f), paint.brass).at(x, -0.006f, z))
+            rim.addChild(ModelEntity(MeshResource.createBox(size, 0f), paint.brass).at(x, WOOD.toFloat() * SCALE + 0.0005f, z))
         }
         // Wider and deeper than the wood, for a hand that is not precise, but never over the lawn.
         val shapes =
@@ -189,6 +205,27 @@ class Scene {
         val lawn = model("lawn").shadows(casts = false)
         lawn.part("lawn")?.paint(turf)
         table.addChild(lawn)
+    }
+
+    /** The animals come when the garden stands, and never keep it waiting. */
+    suspend fun loadAnimals() {
+        standing.await()
+        animals.load()
+    }
+
+    /**
+     * The cat goes to sleep, and the hedgehog has its walk, on the wooden edge in front of the player when the
+     * table is turned by [turn]. Nothing can be put there, and it lies below the lawn: they shade no bed.
+     */
+    fun giveBeds(turn: Float) {
+        val corner = NearCorner.of(turn.toDouble())
+        val out = PLOT / 2 + EDGE
+        val top = Vec(0.0, WOOD + 0.045, 0.0)
+        val cushion = corner.best(3.6, out)
+        val away = corner.best(0.0, 1.0)
+        animals.sleepAt(cushion + top, facing(away.x, away.z).toFloat())
+        // In the north a brass plate is in the way.
+        animals.walkAlong(corner.other(4.9, out) + top, corner.other(if (corner.otherIsNorth) 1.0 else -4.9, out) + top)
     }
 
     /** The player's eye, in lengths of the sun's path. */
@@ -247,7 +284,10 @@ class Scene {
     }
 
     /** What stands on the table and has to look upright to the player. */
-    private fun faceMarks() = marks.face(aboutY(-turned.toFloat()) * aboutX(-TIP.toFloat()))
+    private fun faceMarks() {
+        marks.face(aboutY(-turned.toFloat()) * aboutX(-TIP.toFloat()))
+        halo.quaternion = lightTowards(stand.sight)
+    }
 
     /** The lawn moves the sun too: pinching anywhere on it is easier than reaching for the sun. */
     fun isSun(entity: Entity) = entity.id == sunBall.id || entity.id == ground.id
@@ -274,6 +314,9 @@ class Scene {
             next[thing.id] = built.getOrPut(key) { make(thing, place) }
         }
         letGo()
+        this.place = place
+        calling = null
+        animals.robin?.goHome()
         things.values.forEach { it.entity.removeFromParent() }
         things.clear()
         things.putAll(next)
@@ -287,6 +330,7 @@ class Scene {
             built.keys.filter { it.startsWith(house) }.forEach { built.remove(it)?.entity?.destroy(true) }
             models.forget(house)
         }
+        standing.complete(Unit)
     }
 
     private var nextHouse: String? = null
@@ -306,6 +350,7 @@ class Scene {
 
     fun place(garden: Garden) {
         this.garden = garden
+        perch = garden.perch()
         garden.things.forEach { things[it.id]?.mover?.goTo(it) }
         findVisits()
         placeSigns()
@@ -322,12 +367,15 @@ class Scene {
     }
 
     private fun findVisits() {
-        visits = garden.beds.filter { it.id in happy }.map { Vec(it.x, 0.0, it.z).onTable() }
+        val blooming = garden.beds.filter { it.id in happy }
+        visits = blooming.map { Vec(it.x, 0.0, it.z).onTable() }
+        animals.showBlooming(blooming)
     }
 
     /** The hand has [thing]. It hangs over the garden until [letGo]. */
     fun lift(thing: Thing) {
         held = thing.id
+        animals.robin?.goHome()
         things[thing.id]?.mover?.hold()
         marks.show(thing, null)
         placeSigns()
@@ -387,6 +435,7 @@ class Scene {
 
     /** The beds that get the light they ask for. */
     fun showHappy(ids: Set<String>) {
+        calling = (ids - happy).firstOrNull() ?: calling
         happy = ids
         things.forEach { (id, it) -> it.plants?.feel(id in ids) }
         findVisits()
@@ -412,14 +461,34 @@ class Scene {
         // The shadow map is drawn from where the light stands, so it has to stand outside the garden.
         sunLight.position = Vector3(direction.x.toFloat(), direction.y.toFloat(), direction.z.toFloat()) * SHADOW_FROM
         sunNow = direction
+        animals.showSun(direction)
         shine()
         placeLabel()
     }
+
+    /** The robin goes where its perch goes, and to a bed that has just become happy once the hand is off it. */
+    private fun sendRobin() {
+        val robin = animals.robin ?: return
+        val on = perch?.let { things[it.id] }
+        val place = place
+        robin.home =
+            if (on == null || place == null) Vec(-PLOT / 2 - EDGE, WOOD, -PLOT / 2 - EDGE).metres()
+            else on.entity.position * (1 / SCALE) + perch!!.perch(place)
+        val bed = garden.beds.firstOrNull { it.id == calling } ?: return
+        if (held != null) return
+        calling = null
+        if (bed.id in happy) robin.visit(bed.corner(stand.eye * (1 / METRE_ON_TABLE)), 6f)
+    }
+
+    private var shown = -1f to -1f
 
     private fun shine() {
         // Low sun shines through more air: it turns orange and weakens.
         val height = sunNow.y.toFloat().coerceIn(0f, 1f)
         val clear = (height / 0.5f).coerceAtMost(1f).let { it * (2 - it) }
+        // Each of these waits for the render thread, so only a change that shows is worth it.
+        if (abs(clear - shown.first) < 0.01f && golden == shown.second) return
+        shown = clear to golden
         // A garden to celebrate has the light of the evening all day long.
         sunLamp.color = Color4(1f, 0.52f + (0.41f - 0.2f * golden) * clear, 0.22f + (0.60f - 0.36f * golden) * clear, 1f)
         sunLamp.intensity = SUNLIGHT * (0.3f + 0.7f * clear) * (1 + 0.25f * golden)
@@ -464,6 +533,8 @@ class Scene {
         for (it in signs) it.tick(seconds, stand, EASEL)
         for (it in butterflies) it.tick(seconds, time, visits, golden)
         petals.tick(goldenTime, golden)
+        sendRobin()
+        animals.tick(seconds)
     }
 
     /** Frees every model: the full-size garden is about to load its own. */
@@ -524,12 +595,21 @@ class Scene {
 
 private const val SUNLIGHT = 2200f
 
+/** How wide the light around the little sun is. Its last centimetre is too faint for its cut at the side of the volume to show. */
+private const val HALO = 0.096f
+
 /** How far from the middle of the garden its light stands, in metres. */
 private const val SHADOW_FROM = 0.7f
 
 private class Paint {
     val sun = glow(0xFFE9B0)
-    val halo = List(4) { glow(0xFFC45A, BlendingMode.ADD).apply { setOpacity(0.22f - 0.05f * it) } }
+    /** Light on black, added to the room. It must not hide what is behind it. */
+    val halo =
+        glow(0xFFC45A, BlendingMode.ADD).apply {
+            setDepthWrite(false)
+            // From the rim of the little sun outwards, softer and softer.
+            setBaseColorTexture(TextureResource.create(glowPicture { far -> 0.6 * ((1 - far) / 0.55).coerceIn(0.0, 1.0).pow(2.2) }))
+        }
     val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.42f, metal = 0.6f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
 
@@ -548,7 +628,7 @@ private class Paint {
     /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. */
     fun showSun(clear: Float) {
         sun.setBaseColor(Color4(1f, 0.62f + 0.34f * clear, 0.25f + 0.55f * clear, 1f))
-        halo.forEach { it.setBaseColor(Color4(1f, 0.42f + 0.35f * clear, 0.12f + 0.3f * clear, 1f)) }
+        halo.setBaseColor(Color4(1f, 0.42f + 0.35f * clear, 0.12f + 0.3f * clear, 1f))
         // Somebody turns the lamps on at the ends of the day.
         val lamps = (1 - clear * 2.2f).coerceIn(0f, 1f)
         window.setEmissiveColor(Color4(1.0f * lamps, 0.62f * lamps, 0.25f * lamps, 1f))

@@ -20,6 +20,7 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -72,7 +73,9 @@ class SkyDome {
         entity.addChild(cloudDome)
         sun.addChild(ModelEntity(MeshResource.createSphere(SUN_SIZE), disc))
         sun.addChild(ModelEntity(squareMesh(GLOW_SIZE), glow))
-        glow.setBaseColorTexture(TextureResource.create(glowPicture()))
+        glow.setBaseColorTexture(
+            TextureResource.create(glowPicture { far -> (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far) })
+        )
         entity.addChild(sun)
         entity.shadows(casts = false, receives = false)
         // The usual shadow stretches over everything in view, up to the hills, and turns to blocks at one's
@@ -104,14 +107,19 @@ class SkyDome {
         }
     }
 
+    private var shown = Vec(0.0, -1.0, 0.0)
+
     /** Everything about the sun that costs next to nothing: done on every step. */
     fun moveSun(direction: Vec) {
         sun.position = (direction * SUN_AWAY).metres()
-        // Its glow is a flat picture that faces the player.
-        sun.quaternion = lightTowards(direction * -1.0)
         lamp.position = (direction * LAMP_AWAY).metres()
         lamp.quaternion = lightTowards(direction)
+        // Its glow is a flat picture that faces the player.
+        sun.quaternion = lightTowards(direction * -1.0)
 
+        // Each of the rest waits for the render thread, so only a change that shows is worth it.
+        if (abs(direction.y - shown.y) < 0.004) return
+        shown = direction
         // The same colours as on the table: low sun shines through more air, turns orange and weakens.
         val clear = clearness(direction)
         sunlight.color = Color4(1f, 0.52f + 0.41f * clear, 0.22f + 0.60f * clear, 1f)
@@ -212,7 +220,7 @@ fun domeMesh(radius: Float, name: String, lowest: Int = -12): MeshResource {
 }
 
 /** Stands upright and faces +z. */
-private fun squareMesh(size: Float): MeshResource {
+internal fun squareMesh(size: Float): MeshResource {
     val half = size / 2
     val corners = listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)
     return MeshResource.createWithMeshModel(
@@ -228,16 +236,14 @@ private fun squareMesh(size: Float): MeshResource {
     )
 }
 
-/** Light on black, to be added to the sky: bright around the sun and nothing at the edge. */
-private fun glowPicture(): Bitmap {
+/** A round of light on black, to be added to what is behind it. [light] goes from the middle, 0, to the edge, 1. */
+internal fun glowPicture(light: (Double) -> Double): Bitmap {
     val size = 128
     val pixels =
         IntArray(size * size) { i ->
             val x = (i % size + 0.5) / size * 2 - 1
             val y = (i / size + 0.5) / size * 2 - 1
-            val far = sqrt(x * x + y * y)
-            val light = (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far).coerceAtLeast(0.0)
-            val level = light.level()
+            val level = light(sqrt(x * x + y * y)).level()
             (0xFF shl 24) or (level shl 16) or (level shl 8) or level
         }
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)

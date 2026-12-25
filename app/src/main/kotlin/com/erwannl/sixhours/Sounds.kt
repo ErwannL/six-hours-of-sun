@@ -2,6 +2,7 @@ package com.erwannl.sixhours
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.snapshotFlow
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.ObjectAudioComponent
@@ -16,6 +17,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import sixhours.Kind
 import sixhours.Thing
@@ -37,7 +39,18 @@ enum class Sound {
 /** The sun has one note for each step of its climb. */
 const val SUN_NOTES = 8
 
-class Sounds(private val scene: Scene) {
+/**
+ * The voice of one garden, on the table or at full size. Places are in the space of [garden], where one metre
+ * of the simulation is [metre] long. The panel's page turns in [still], which does not turn with the garden.
+ * [score] is where the music comes from, and only [effects] are loaded besides the loops.
+ */
+class Sounds(
+    private val garden: Entity,
+    private val still: Entity,
+    private val metre: Float,
+    private val score: Vector3 = Vector3.ZERO,
+    private val effects: List<String> = EFFECTS,
+) {
     private class Voice(val source: Entity, val player: AudioPlayerController) {
         var volume = 0f
         var playing = false
@@ -57,7 +70,7 @@ class Sounds(private val scene: Scene) {
     /** A game without sound is still a game, so a sound that cannot be loaded is only left out. */
     suspend fun load() {
         // What the hand does comes first: the score can wait, a silent knock cannot.
-        for (name in EFFECTS + LOOPS) {
+        for (name in effects + LOOPS) {
             try {
                 val resource =
                     withContext(Dispatchers.IO) {
@@ -65,12 +78,14 @@ class Sounds(private val scene: Scene) {
                     }
                 resources += resource
                 val source = Entity()
-                // The volumes are set by hand for a table within reach, so distance does not change them.
+                // The volumes are set by hand, for a table within reach and for a garden around the player:
+                // distance does not change them, only the direction is heard.
                 source.components.set(
                     ObjectAudioComponent(distanceAttenuationMode = DistanceAttenuationMode.FIXED)
                 )
                 // The panel stands still while the table turns.
-                (if (name == Sound.PAGE.file) scene.root else scene.table).addChild(source)
+                (if (name == Sound.PAGE.file) still else garden).addChild(source)
+                if (name in SCORE) source.position = score
                 val player = source.prepareAudio(resource) ?: continue
                 if (name in LOOPS) player.setLoop(true)
                 voices[name] = Voice(source, player)
@@ -80,7 +95,7 @@ class Sounds(private val scene: Scene) {
                 Log.w(TAG, "no sound $name", e)
             }
         }
-        Log.i(TAG, "sounds ready: ${voices.size} of ${EFFECTS.size + LOOPS.size}")
+        Log.i(TAG, "sounds ready: ${voices.size} of ${effects.size + LOOPS.size}")
         ready = true
         settle(things)
         if (on) startScore()
@@ -162,7 +177,10 @@ class Sounds(private val scene: Scene) {
         }
     }
 
-    fun playSun(step: Int) = play(sunNote(step), scene.sunPosition)
+    fun playSun(step: Int, at: Vector3) = play(sunNote(step), at)
+
+    /** Something small has flown up out of the leaves. */
+    fun rustle(at: Vector3) = play(RUSTLE, at)
 
     fun turn(on: Boolean) {
         if (on == this.on) return
@@ -211,12 +229,12 @@ class Sounds(private val scene: Scene) {
     }
 
     private fun put(name: String, spot: Vec) {
-        voices[name]?.source?.position = spot.onTable()
+        voices[name]?.source?.position = spot.metres() * metre
     }
 
     /** What the thing nearest to [at] is made of. */
     private fun touched(at: Vector3): String {
-        val spot = at.inGarden()
+        val spot = at * (1 / metre)
         val thing = things.minByOrNull { (it.x - spot.x) * (it.x - spot.x) + (it.z - spot.z) * (it.z - spot.z) }
         return when (thing?.kind) {
             Kind.TREE -> "leaves"
@@ -233,6 +251,29 @@ class Sounds(private val scene: Scene) {
             Log.w(TAG, "a sound failed", e)
         }
     }
+}
+
+/** The score and the life of the garden go with the hour and the beds, for as long as this runs. */
+suspend fun Sounds.follow(game: Game) =
+    snapshotFlow {
+            val day = if (game.sun.dayLength > 0) (game.hour - game.sun.sunrise) / game.sun.dayLength else 0.5
+            val wishes = game.garden.beds.size * game.level.seasons.size
+            day.toFloat() to if (wishes > 0) game.happy.size.toFloat() / wishes else 0f
+        }
+        .collect { (day, happyShare) -> follow(day, happyShare) }
+
+/** One note for each step of the sun's climb, from [where] the sun is. */
+suspend fun Sounds.singWithSun(game: Game, where: () -> Vector3) {
+    var last = game.hour
+    snapshotFlow { game.sun.step(game.hour, SUN_NOTES) }
+        .drop(1)
+        .collect { step ->
+            // A hand that trembles between two notes plays only one.
+            if (abs(game.hour - last) > 0.1) {
+                playSun(step, where())
+                last = game.hour
+            }
+        }
 }
 
 private val Sound.file
@@ -256,6 +297,11 @@ private val TOUCHES =
     }
 private val EFFECTS =
     TOUCHES + (Sound.entries - Sound.PICK - Sound.PUT).map { it.file } + List(SUN_NOTES, ::sunNote)
+
+private const val RUSTLE = "pick_leaves0"
+
+/** What the full-size garden needs: nothing is picked up there. */
+val EFFECTS_INSIDE = List(SUN_NOTES, ::sunNote) + RUSTLE
 
 /** The panel stands to the right of the garden. */
 private val PANEL_SIDE = Vector3(0.3f, 0f, 0f)

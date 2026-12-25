@@ -18,6 +18,8 @@ from build import OUT
 from kit import clear, export, finish, linear, picture
 
 EDGE = 5.0
+# A mown path runs around the garden. The game stands a bench and a barrel on it, and a hedgehog walks there.
+PATH = 1.1
 NEAR = 17.0
 FAR = 78.0
 
@@ -205,7 +207,7 @@ def edging():
 def outside(reach):
     """A random place in the meadow, nearer places more often."""
     while True:
-        r = EDGE + 0.25 + (reach - EDGE) * random.random() ** 1.9
+        r = EDGE + PATH + (reach - EDGE - PATH) * random.random() ** 1.7
         x, y = random.uniform(-r, r), random.choice((-r, r))
         if random.random() < 0.5:
             x, y = y, x
@@ -217,33 +219,41 @@ def tufts(image):
     """Grass nobody mows, with poppies, daisies and dry stalks."""
     p = plants.Plant()
     patches = Noise(8)
-    for _ in range(850):
+    for _ in range(520):
         cx, cy = outside(NEAR)
         lush = float(patches.rough(cx / 3 + 20, cy / 3 + 20, 3))
         kind = random.choices(("stem", "lettuce", "sad", "tomato"), (5, 1.2, 1.6 * lush, 2))[0]
-        for _ in range(7):
+        # Further away fewer blades will do, but wider ones, each a single triangle.
+        near = math.hypot(cx, cy) < 9.5
+        for _ in range(7 if near else 5):
             x, y = cx + random.gauss(0, 0.09), cy + random.gauss(0, 0.09)
-            if max(abs(x), abs(y)) < EDGE + 0.15:
+            if max(abs(x), abs(y)) < EDGE + PATH - 0.1:
                 continue
             tall = random.uniform(0.12, 0.26) + 0.24 * lush
-            a, b, w = random.uniform(0, 2 * math.pi), random.uniform(0, 2 * math.pi), random.uniform(0.005, 0.009)
+            a, b, w = random.uniform(0, 2 * math.pi), random.uniform(0, 2 * math.pi), random.uniform(0.005, 0.009) * (1 if near else 1.7)
             lean = tall * random.uniform(0.1, 0.5)
             s = len(p.v)
             z = ground(x, y)
             foot, top = Vector((math.cos(a) * w, math.sin(a) * w, 0)), Vector((math.cos(b) * lean, math.sin(b) * lean, tall))
             at = Vector((x, y, z))
             mid = at + top * 0.55 + Vector((-top.x * 0.2, -top.y * 0.2, tall * 0.06))
-            p.v += [at - foot, at + foot, mid - foot * 0.75, mid + foot * 0.75, at + top]
             dim = random.uniform(-0.1, 0.1)
+            if not near:
+                p.v += [at - foot, at + foot, at + top]
+                p.uv += [p.cell(kind, 0.4, 0.3, 0.1), p.cell(kind, 0.4, 0.7, 0.1), p.cell(kind, 0.8 + dim, 0.5, 0.9)]
+                p.n += [Vector((top.x, top.y, tall * 2)).normalized()] * 3
+                p.thin += [(s, s + 1, s + 2)]
+                continue
+            p.v += [at - foot, at + foot, mid - foot * 0.75, mid + foot * 0.75, at + top]
             p.uv += [p.cell(kind, 0.3, 0.3, 0.1), p.cell(kind, 0.3, 0.7, 0.1), p.cell(kind, 0.62 + dim, 0.3, 0.6), p.cell(kind, 0.62 + dim, 0.7, 0.6), p.cell(kind, 0.85, 0.5, 0.9)]
             p.n += [Vector((top.x, top.y, tall * 2)).normalized()] * 5
             p.thin += [(s, s + 1, s + 3, s + 2), (s + 2, s + 3, s + 4)]
-    for _ in range(46):
+    for _ in range(30):
         cx, cy = outside(13)
         kind = random.choices(("fruit", "flower", "bloom"), (4, 4, 1))[0]
         for _ in range(random.randint(3, 8)):
             x, y = cx + random.gauss(0, 0.35), cy + random.gauss(0, 0.35)
-            if max(abs(x), abs(y)) < EDGE + 0.2:
+            if max(abs(x), abs(y)) < EDGE + PATH:
                 continue
             z = ground(x, y)
             tall = random.uniform(0.3, 0.52)
@@ -267,7 +277,7 @@ def hedge_clump(p, lumps, c, r, middle, size):
     def tone(at, n):
         return 0.34 + 0.34 * (at.z - middle.z) / size + 0.2 * n.z + random.uniform(-0.07, 0.07)
 
-    rows, sides = 4, 7
+    rows, sides = 3, 6
     start = len(p.v)
     for i in range(rows + 1):
         for s in range(sides + 1):
@@ -281,15 +291,15 @@ def hedge_clump(p, lumps, c, r, middle, size):
         for s in range(sides):
             b = start + i * (sides + 1) + s
             p.f.append((b, b + sides + 1, b + sides + 2, b + 1))
-    for _ in range(24):
+    for _ in range(17):
         d = plants.rand_dir()
         if d.z < -0.6:
             continue
         at = c + d * bump(d) * 0.96
         flat = d.cross(plants.rand_dir()).normalized()
-        side = d.cross(flat) * r * 0.2
+        side = d.cross(flat) * r * 0.27
         s = len(p.v)
-        p.v += [at - flat * r * 0.2 - side, at - flat * r * 0.2 + side, at + flat * r * 0.3 + d * r * 0.2]
+        p.v += [at - flat * r * 0.26 - side, at - flat * r * 0.26 + side, at + flat * r * 0.38 + d * r * 0.2]
         p.n += [((at - middle).normalized() + d).normalized()] * 3
         light = tone(at, d) + 0.05
         p.uv += [p.cell("tree", light, 0.25, 0.2), p.cell("tree", light, 0.75, 0.2), p.cell("tree", light, 0.5, 0.9)]
@@ -318,7 +328,7 @@ def hedges(image):
         middle = Vector((x, y, foot + size * (1.35 if tree else 0.4)))
         # A crown is a few round clumps grown into each other.
         clumps = [(middle, size * 0.72)]
-        for k in range(5 if tree else 3):
+        for k in range(4 if tree else 2):
             t = k * 2.4 + random.uniform(-0.5, 0.5)
             out = size * random.uniform(0.4, 0.62)
             high = size * (random.uniform(-0.25, 0.6) if tree else random.uniform(-0.1, 0.3))
