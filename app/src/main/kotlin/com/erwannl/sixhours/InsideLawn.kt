@@ -25,7 +25,7 @@ private const val MOST_POINTS = 30_000
 /** How the grass grows at one distance: blades on a square of [CELL], half their width, and whether they bend. */
 private enum class Grass(val until: Double, val blades: Int, val half: Double, val bends: Boolean) {
     AT_ONES_FEET(1.7, 100, 0.0028, true),
-    NEAR(3.4, 34, 0.0045, false),
+    NEAR(3.4, 40, 0.0045, false),
     FAR(Double.MAX_VALUE, 12, 0.0075, false),
 }
 
@@ -46,7 +46,9 @@ fun lawnModels(garden: Garden, spot: Spot): List<Pair<MeshModel, BoundingBox>> {
             val west = column * CELL - HALF
             val north = row * CELL - HALF
             val far = hypot(west + CELL / 2 - spot.x, north + CELL / 2 - spot.z)
-            val grass = Grass.entries.first { far < it.until }
+            // Not to the centimetre, or the eye sees a ring where the grass changes.
+            val about = far + random.nextDouble(-0.45, 0.45)
+            val grass = Grass.entries.first { about < it.until }
             repeat(grass.blades) {
                 val x = west + random.nextDouble() * CELL
                 val z = north + random.nextDouble() * CELL

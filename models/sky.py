@@ -267,7 +267,7 @@ def hedge_clump(p, lumps, c, r, middle, size):
     def tone(at, n):
         return 0.34 + 0.34 * (at.z - middle.z) / size + 0.2 * n.z + random.uniform(-0.07, 0.07)
 
-    rows, sides = 5, 8
+    rows, sides = 4, 7
     start = len(p.v)
     for i in range(rows + 1):
         for s in range(sides + 1):
@@ -281,7 +281,7 @@ def hedge_clump(p, lumps, c, r, middle, size):
         for s in range(sides):
             b = start + i * (sides + 1) + s
             p.f.append((b, b + sides + 1, b + sides + 2, b + 1))
-    for _ in range(34):
+    for _ in range(24):
         d = plants.rand_dir()
         if d.z < -0.6:
             continue
