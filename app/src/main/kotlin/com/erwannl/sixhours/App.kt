@@ -262,6 +262,9 @@ private val Game.fullSize
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
 
+/** So many times it waits that long for a table that is open, but whose garden does not come. */
+private const val WAITS_FOR_IT = 2
+
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
 
@@ -426,7 +429,12 @@ private fun Inside() {
     LaunchedEffect(Unit) {
         // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
         if (scene == null) scene = prepareInside(app, Visit.game, Visit.models) { !Visit.tour.calledOff }
-        if (scene == null) navigator.closeStage()
+        if (scene == null) return@LaunchedEffect navigator.closeStage()
+        // A garden that is never seen, perhaps because the app was put away just now, must not keep the table waiting.
+        if (withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.arrived }.first { it } } == null) {
+            Log.w(TAG, "the garden was not seen in time")
+            navigator.closeStage()
+        }
     }
     val made = scene ?: return
     InsideGarden(
@@ -443,15 +451,19 @@ private fun Inside() {
                 navigator.openWindowContainer(TABLE)
             } catch (e: RuntimeException) {
                 if (e is CancellationException) throw e
+                // None is on its way: if the system closes the garden now, that has to open one.
+                returning = false
                 Log.w(TAG, "the table did not open yet", e)
             }
         },
         onBack = { vanish ->
             try {
                 // Never without one of them. A table that does not come at all is asked for again.
+                var waited = 0
                 while (true) {
                     withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
-                    if (Visit.tableStands) break
+                    // One that is there without its garden is still the way on, and nobody waits for ever.
+                    if (Visit.tableStands || Visit.table != null && ++waited == WAITS_FOR_IT) break
                     if (Visit.table == null) navigator.openWindowContainer(TABLE)
                 }
                 Visit.steps.done("the table stands")
