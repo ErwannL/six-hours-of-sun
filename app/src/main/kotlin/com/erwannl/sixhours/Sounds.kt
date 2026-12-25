@@ -25,9 +25,11 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.Felt
 import sixhours.Kind
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.nearness
 
 /** Every sound comes from where it happens: the sun, the bed, the shed. tools/make_sounds.py makes them. */
 enum class Sound {
@@ -40,6 +42,10 @@ enum class Sound {
     SOLVED,
     HOUR,
     PAGE,
+
+    /** A shadow reaches somebody, and leaves again. See ShadeSense.kt. */
+    COOL,
+    WARM,
 }
 
 /** The sun has one note for each step of its climb. */
@@ -49,6 +55,7 @@ const val SUN_NOTES = 8
  * The voice of one garden, on the table or at full size. Places are in the space of [garden], where one metre
  * of the simulation is [metre] long. The panel's page turns in [still], which does not turn with the garden.
  * [score] is where the music comes from, and only [effects] are loaded besides the loops, once it is [calm].
+ * For an [ear] that stays in one place of the garden, what happens further away is softer.
  */
 class Sounds(
     private val garden: Entity,
@@ -56,11 +63,15 @@ class Sounds(
     private val metre: Float,
     private val score: Vector3 = Vector3.ZERO,
     private val effects: List<String> = EFFECTS,
+    private val ear: Vec? = null,
     private val calm: () -> Boolean = { true },
 ) {
     private class Voice(val source: Entity, val player: AudioPlayerController) {
         var volume = 0f
         var playing = false
+
+        /** What the distance leaves of it. */
+        var near = 1f
     }
 
     private val voices = mutableMapOf<String, Voice>()
@@ -72,6 +83,9 @@ class Sounds(
     private var ready = false
     private var hushedUntil = 0L
     private var other = false
+
+    /** The birds and the bees fall quiet in the shade. */
+    var shaded = false
 
     /**
      * A game without sound is still a game, so a sound that cannot be loaded is only left out.
@@ -107,8 +121,8 @@ class Sounds(
             try {
                 val resource = recording(name)
                 val source = Entity()
-                // The volumes are set by hand, for a table within reach and for a garden around the player:
-                // distance does not change them, only the direction is heard.
+                // The volumes are set by hand, for a table within reach and for a garden around the player: the other
+                // mode, INVERSE_SQUARED, does not say from which distance on it counts. See [heardFrom].
                 source.components.set(
                     ObjectAudioComponent(distanceAttenuationMode = DistanceAttenuationMode.FIXED)
                 )
@@ -136,7 +150,8 @@ class Sounds(
             val hush = if (SystemClock.uptimeMillis() < hushedUntil) HUSHED else 1f
             for (name in LOOPS) {
                 val voice = voices[name] ?: continue
-                val goal = (goals[name] ?: 0f) * if (name in SCORE) hush else 1f
+                val shade = if (shaded && name in SHY) SUNK else 1f
+                val goal = (goals[name] ?: 0f) * (if (name in SCORE) hush else shade) * voice.near
                 // The score plays on unheard, to stay in time. A bird or a bee just comes and goes.
                 if (name !in SCORE && !voice.playing && goal > 0f) start(voice)
                 if (voice.volume == goal) continue
@@ -204,6 +219,12 @@ class Sounds(
         }
     }
 
+    /** The light has changed over a place at [at]. Never into the flourish of a solved garden. */
+    fun feel(felt: Felt, at: Vector3) {
+        if (SystemClock.uptimeMillis() < hushedUntil) return
+        play(if (felt == Felt.COOL) Sound.COOL else Sound.WARM, at)
+    }
+
     fun playSun(step: Int, at: Vector3) = play(sunNote(step), at)
 
     /** Something small has flown up out of the leaves. */
@@ -249,12 +270,23 @@ class Sounds(
         quietly {
             voice.source.position = at
             voice.player.stop()
+            // The flourish is music, and everywhere.
+            if (ear != null) voice.player.setVolume(if (name == Sound.SOLVED.file) 1f else heardFrom(at * (1 / metre)))
             voice.player.play()
         }
     }
 
     private fun put(name: String, spot: Vec) {
-        voices[name]?.source?.position = spot.metres() * metre
+        val voice = voices[name] ?: return
+        voice.source.position = spot.metres() * metre
+        // The wind is all around, wherever it rustles.
+        if (name != "wind") voice.near = heardFrom(spot.metres())
+    }
+
+    /** How loud something at [spot], in garden metres, is to the [ear]. */
+    private fun heardFrom(spot: Vector3): Float {
+        val ear = ear ?: return 1f
+        return nearness((spot - ear.metres()).length().toDouble()).toFloat()
     }
 
     /** What the thing nearest to [at] is made of. */
@@ -341,6 +373,10 @@ private val EFFECTS =
     TOUCHES + (Sound.entries - Sound.PICK - Sound.PUT).map { it.file } + List(SUN_NOTES, ::sunNote)
 
 private const val RUSTLE = "pick_leaves0"
+
+/** Who falls quiet when a shadow comes, and what is left of them. */
+private val SHY = setOf("birds", "bees")
+private const val SUNK = 0.25f
 
 /** The panel stands to the right of the garden. */
 private val PANEL_SIDE = Vector3(0.3f * DRAWN, 0f, 0f)
