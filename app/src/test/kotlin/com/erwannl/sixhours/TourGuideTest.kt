@@ -27,7 +27,7 @@ class TourGuideTest {
     private fun Game.all() =
         listOf(
             saved(), progress(), levelIndex, own, garden, moves, canUndo, hint, hour, season, tableTurn,
-            solved, placing, soundOn, LEVELS.indices.map { listOf(stars(it), best(it), unlocked(it)) },
+            solved, placing, reading, letter, soundOn, LEVELS.indices.map { listOf(stars(it), best(it), unlocked(it)) },
         )
 
     /** A table without a scene: only the game is real. */
@@ -132,7 +132,10 @@ class TourGuideTest {
             remove("tree")
             showHour(13.0)
         }
-        return listOf(fresh, busy, solved, gardener)
+        // The first letter lies open on the page of the first one, and that of the fourth garden of the last.
+        val reader = Game().apply { open(3) }
+        assertTrue(fresh.reading && reader.reading && !gardener.reading)
+        return listOf(fresh, busy, solved, gardener, reader)
     }
 
     @Test

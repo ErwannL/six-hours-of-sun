@@ -47,6 +47,12 @@ class SixHoursApp : Application() {
     }
 }
 
+/** One table that was opened. Another may still be on its way out, and that one no longer counts. */
+class TableShown {
+    /** Whether a garden stands on it, and can be seen. */
+    var stands by mutableStateOf(false)
+}
+
 /** What the table and the full-size garden share. Each has an activity of its own, so it lives with the app. */
 object Visit {
     /** The one game. The table writes it down, and the garden shows the same one. */
@@ -61,8 +67,12 @@ object Visit {
     /** Whether the garden can be seen. Until then the table stays, or the player has nothing but an empty room. */
     var arrived by mutableStateOf(false)
 
-    /** Whether a garden stands on the table. On the way back, the small garden stays until then. */
-    var tableStands by mutableStateOf(false)
+    /** The table that is there to stay. None from the moment on when it is told to close. */
+    var table: TableShown? by mutableStateOf(null)
+
+    /** Whether a garden stands on it. On the way back, the small garden stays until then. */
+    val tableStands
+        get() = table?.stands == true
 
     /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
     val models by lazy { Models() }
@@ -77,7 +87,7 @@ object Visit {
     suspend fun prepare(context: Context) {
         steps = Steps("stepping in")
         drop()
-        ready = prepareInside(context, game, models)
+        ready = prepareInside(context, game, models) { !tour.calledOff }
         steps.done("everything is ready")
     }
 
@@ -149,6 +159,9 @@ private const val IDLE = 5000L
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
 
+/** How long a stage that was allowed to open may take, in milliseconds. */
+private const val STAGE_COMES = 20_000L
+
 /**
  * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage
  * that takes the whole space, for the same garden at its true size.
@@ -174,6 +187,7 @@ private fun Table() {
     val navigator = LocalSpatialNavigator.current
     val scope = rememberCoroutineScope()
     val app = LocalContext.current.applicationContext
+    val me = remember { TableShown() }
     var opening by remember { mutableStateOf(false) }
     fun stepInside() {
         if (opening) return
@@ -182,25 +196,32 @@ private fun Table() {
         scope.launch {
             try {
                 Visit.prepare(app)
-                if (Visit.tour.calledOff) {
-                    Visit.drop()
-                    opening = false
-                    return@launch
+                if (!Visit.tour.calledOff) {
+                    val answer = navigator.openStage(GARDEN, Visit.style)
+                    if (answer is OpenStageResult.Allowed) {
+                        // As a rule this table closes now. If the stage goes first, or never comes, the way in is open again.
+                        withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.inside }.first { it } }
+                        snapshotFlow { Visit.inside }.first { !it }
+                    } else {
+                        Log.w(TAG, "the garden did not open: $answer")
+                    }
                 }
-                val answer = navigator.openStage(GARDEN, Visit.style)
-                if (answer is OpenStageResult.Allowed) return@launch
-                Log.w(TAG, "the garden did not open: $answer")
-                Visit.drop()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "the garden did not open", e)
-                Visit.drop()
             }
+            Visit.drop()
             opening = false
         }
     }
-    DisposableEffect(Unit) { onDispose { Visit.tableStands = false } }
+    fun goes() {
+        if (Visit.table === me) Visit.table = null
+    }
+    DisposableEffect(Unit) {
+        Visit.table = me
+        onDispose { goes() }
+    }
     LaunchedEffect(Unit) {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
         delay(IDLE)
@@ -211,6 +232,7 @@ private fun Table() {
     LaunchedEffect(Unit) {
         // The table goes only once the garden is there, and never leaves the player with neither.
         snapshotFlow { Visit.arrived }.first { it }
+        goes()
         navigator.closeWindowContainer()
     }
     LaunchedEffect(Unit) {
@@ -219,7 +241,7 @@ private fun Table() {
         delay(3000)
         stepInside()
     }
-    GardenTable(Visit.game, opening, onStepInside = ::stepInside)
+    GardenTable(Visit.game, opening, onStands = { me.stands = true }, onStepInside = ::stepInside)
 }
 
 @Composable
@@ -227,12 +249,13 @@ private fun Inside() {
     val navigator = LocalSpatialNavigator.current
     val app = LocalContext.current.applicationContext
     var returning by remember { mutableStateOf(false) }
+    var scene by remember { mutableStateOf(Visit.take()) }
     DisposableEffect(Unit) {
         Visit.inside = true
         onDispose {
             Visit.arrived = false
-            // Closed by the system, not by the button: the table is needed again.
-            val wanted = Visit.inside && !returning
+            // Closed by the system, not by the button: the table is needed again, unless it has not gone yet.
+            val wanted = Visit.inside && !returning && Visit.table == null
             Visit.inside = false
             if (wanted) {
                 try {
@@ -245,18 +268,34 @@ private fun Inside() {
     }
     LaunchedEffect(Unit) {
         snapshotFlow { Visit.inside }.first { !it }
+        // The app can also be opened again while the player stands in the garden. Then its table takes a moment.
+        withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
         navigator.closeStage()
     }
+    LaunchedEffect(Unit) {
+        // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
+        if (scene == null) scene = prepareInside(app, Visit.game, Visit.models) { !Visit.tour.calledOff }
+        if (scene == null) navigator.closeStage()
+    }
+    val made = scene ?: return
     InsideGarden(
         Visit.game,
+        made,
+        onShow = {
+            // Whoever stopped the tour in the meantime stays at the table.
+            if (Visit.tour.calledOff) navigator.closeStage() else Visit.arrived = true
+            Visit.arrived
+        },
         onBack = {
             returning = true
             // The table that opens now must not close at once, as the last one did.
             Visit.arrived = false
             try {
-                navigator.openWindowContainer(TABLE)
-                // Never without either of them, but nor does the player wait for a table that does not come.
-                withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
+                // Never without either of them. A table that does not come at all is asked for again.
+                while (!Visit.tableStands) {
+                    if (Visit.table == null) navigator.openWindowContainer(TABLE)
+                    withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
+                }
                 Visit.inside = false
             } catch (e: RuntimeException) {
                 if (e is CancellationException) throw e

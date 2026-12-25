@@ -45,7 +45,7 @@ const val SUN_NOTES = 8
 /**
  * The voice of one garden, on the table or at full size. Places are in the space of [garden], where one metre
  * of the simulation is [metre] long. The panel's page turns in [still], which does not turn with the garden.
- * [score] is where the music comes from, and only [effects] are loaded besides the loops.
+ * [score] is where the music comes from, and only [effects] are loaded besides the loops, once it is [calm].
  */
 class Sounds(
     private val garden: Entity,
@@ -53,6 +53,7 @@ class Sounds(
     private val metre: Float,
     private val score: Vector3 = Vector3.ZERO,
     private val effects: List<String> = EFFECTS,
+    private val calm: () -> Boolean = { true },
 ) {
     private class Voice(val source: Entity, val player: AudioPlayerController) {
         var volume = 0f
@@ -87,7 +88,7 @@ class Sounds(
     }
 
     private suspend fun loadTheRest() {
-        waitUntil { !Visit.models.busy }
+        waitUntil { !Visit.models.busy && calm() }
         // What the hand does comes first: the birds can wait, a silent knock cannot.
         fetch(effects + (LOOPS - SCORE))
         Log.i(TAG, "sounds ready: ${voices.size} of ${effects.size + LOOPS.size}")

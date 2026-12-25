@@ -163,7 +163,8 @@ class TourGuide(private val game: Game) {
             val (act, seconds) = TOUR[step]
             when (act) {
                 TourAct.WatchTheDay -> playDay()
-                TourAct.StepBack -> {}
+                // Time to read that it goes back. The rest of it is the garden getting smaller.
+                TourAct.StepBack -> during(seconds / 2)
                 else -> during(seconds)
             }
             step++

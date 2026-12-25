@@ -2,9 +2,6 @@ package com.erwannl.sixhours
 
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,9 +59,9 @@ import sixhours.Spot
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.canGoBackTo
 import sixhours.landingBeside
 import sixhours.leavesRoom
-import sixhours.standingSpot
 import sixhours.turningBeside
 import sixhours.until
 import sixhours.wayToSun
@@ -79,9 +76,6 @@ private const val DAY_IN_SECONDS = 24.0
 /** How far a hand that points from afar moves, in metres, to swing the sun through 45 degrees. */
 private const val ARM = 0.9f
 
-/** How long the eyes take to open, in milliseconds. */
-private const val WAKING = 900
-
 /** Until the table has closed. The small garden stands where it was, so nothing seems to change. */
 private const val TABLE_GOES = 500L
 
@@ -91,29 +85,30 @@ private const val GROW = 3.6
 private const val SHRINK = 2.2
 private const val LIE_BACK = 0.5
 
-/** The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too. */
+/**
+ * The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too.
+ * [made] was made ready while the table was on show. [onShow] is told that it can be seen, and says whether it is
+ * still wanted.
+ */
 @Composable
-fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
+fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onBack: suspend () -> Unit) {
     val context = LocalContext.current
-    // Made ready while the table was on show. Without it, the player waits behind the veil.
     val scene = remember {
-        Visit.take()?.also {
-            // Everything is there, so it can start as the model that stood on the table a moment ago.
-            it.showVeil(0f)
-            it.depart(game.tableTurn)
-            it.grow(0.0)
-            it.straighten(0.0)
-        } ?: InsideScene(game.garden, game.level.place, game.garden.standingSpot(game.sun, game.hour), Visit.models)
+        // Everything is there, so it can start as the model that stood on the table a moment ago.
+        made.apply {
+            depart(game.tableTurn)
+            grow(0.0)
+            straighten(0.0)
+        }
     }
     val spot = scene.spot
     var entered by remember { mutableStateOf(false) }
     val sounds = remember {
         // The music has no place of its own here, so it comes from above.
         val above = Vec(spot.x, 5.0, spot.z).metres()
-        Sounds(scene.land, still = scene.root, metre = 1f, score = above)
+        Sounds(scene.land, still = scene.root, metre = 1f, score = above, calm = { scene.atRest })
     }
     val hand = remember { InsideHand(game, scene, sounds) }
-    val veil = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -134,7 +129,7 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
             onBack()
         }
     }
-    TourInside(tour, playing, onPlay = { playing = true }, onLeave = ::leave)
+    TourInside(tour, playing, { scene.atRest }, onPlay = { playing = true }, onLeave = ::leave)
 
     DisposableEffect(Unit) {
         onDispose {
@@ -145,18 +140,15 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
         }
     }
     LaunchedEffect(Unit) {
-        if (scene.ready == null) scene.furnish(context, game, Visit.models)
         snapshotFlow { entered }.first { it }
         Visit.steps.done("the stage is open")
         // The first frame that shows everything takes longer than the others.
         repeat(2) { withFrameNanos {} }
         Visit.steps.done("the first frames are drawn")
-        Visit.arrived = true
-        if (!scene.atRest) {
-            delay(TABLE_GOES)
-            animate(STRAIGHTEN, scene::straighten)
-            animate(GROW, scene::grow)
-        }
+        if (!onShow()) return@LaunchedEffect
+        delay(TABLE_GOES)
+        animate(STRAIGHTEN, scene::straighten)
+        animate(GROW, scene::grow)
         scene.arrive()
         // Never while something moves: the garden does not wait for its bench, nor stumble over it.
         launch {
@@ -168,7 +160,6 @@ fun InsideGarden(game: Game, onBack: suspend () -> Unit) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
         }
-        if (scene.veiled > 0f) veil.animateTo(0f, tween(WAKING, easing = LinearOutSlowInEasing)) { scene.showVeil(value) }
         Visit.steps.done("inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
@@ -356,7 +347,7 @@ private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), onClick = onPlay)
-            Tool(UNDO, "Undo", Modifier.weight(1f), enabled = game.canUndo) { game.undo() }
+            Tool(UNDO, "Undo", Modifier.weight(1f), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
         }
         WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
         Words(howTo(game), 20, lines = 3, align = TextAlign.Center)
@@ -504,6 +495,8 @@ private class InsideHand(private val game: Game, private val scene: InsideScene,
                 foot = spot.toGarden(aim?.at(at) ?: return) + Vec(spot.x, 0.0, spot.z)
             }
         }
+        // The app was opened again in the middle of this, and the game went back to another garden.
+        if (game.garden.things.none { it.id == id }) return
         val landing = game.garden.landingBeside(spot, id, foot.x, foot.z)
         // On the table there is nobody in the way. Here the player is.
         if (landing.thing.leavesRoom(spot)) game.move(id, foot.x, foot.z)

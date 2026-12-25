@@ -56,8 +56,16 @@ class Models {
     val busy
         get() = coming.isNotEmpty()
 
-    /** A house that must stay, because the full-size garden shows it or is about to. */
-    var inUse: String? = null
+    /** The houses that must stay: each full-size garden that is there, or on its way in or out, keeps its own. */
+    private val inUse = mutableListOf<String>()
+
+    fun keep(name: String) {
+        inUse += name
+    }
+
+    fun release(name: String) {
+        inUse -= name
+    }
 
     val names
         get() = originals.keys.toList()
@@ -123,7 +131,7 @@ class Models {
 
     /** Gives the memory of [name] back. Its copies must be gone, because they share its pictures. */
     fun forget(name: String) {
-        if (name != inUse) originals.remove(name)?.close()
+        if (name !in inUse) originals.remove(name)?.close()
     }
 
     /** A copy of [name], one garden metre still being one metre. Nothing at all if it cannot be loaded. */

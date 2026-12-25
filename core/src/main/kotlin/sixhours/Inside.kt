@@ -341,3 +341,12 @@ class GroundAim(foot: Vec, private val grabbed: Vec) {
 
     private fun upOf(v: Vec) = atan2(v.y - EYE_HEIGHT, hypot(v.x, v.z))
 }
+
+/**
+ * Whether the garden may be put back to [before] while the player stands at [spot]: nothing may come down on them,
+ * and nothing may come or go, because only the table can build a garden.
+ */
+fun Garden.canGoBackTo(before: Garden, spot: Spot): Boolean {
+    if (before.things.map { it.id }.toSet() != things.map { it.id }.toSet()) return false
+    return before.things.all { it in things || it.leavesRoom(spot) }
+}
