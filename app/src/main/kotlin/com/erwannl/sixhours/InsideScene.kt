@@ -166,8 +166,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val hourSign = Entity()
 
     init {
-        hourSign.scale = Vector3(HOUR_SIZE, HOUR_SIZE, HOUR_SIZE)
-        hourSign.enabled = false
+        hourSign.shown(false)
         root.addChild(hourSign)
         root.addChild(land)
         root.addChild(pages)
@@ -210,8 +209,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Leaves its true size, for a way that begins or ends at a table turned by [tableTurn]. */
     fun depart(tableTurn: Float) {
         atRest = false
-        pages.enabled = false
-        hourSign.enabled = false
+        pages.shown(false)
+        hourSign.shown(false)
         way = Growing(garden, spot, tableTurn.toDouble())
     }
 
@@ -233,7 +232,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (way != null) grow(1.0)
         way = null
         atRest = true
-        pages.enabled = true
+        // What was made while the garden was small is still felt as small, although it is drawn at true size.
+        things.forEach { (id, it) -> garden.things.firstOrNull { it.id == id }?.let(it.entity::canBePinched) }
+        pages.shown(true)
     }
 
     private var seen = 1f
@@ -265,7 +266,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     fun showHour(on: Boolean) {
-        hourSign.enabled = on
+        hourSign.shown(on, HOUR_SIZE)
     }
 
     private fun placeHour(direction: Vec) {
@@ -439,9 +440,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         holder.shadows()
         // Back to garden metres.
         holder.scale = Vector3(SCALE, SCALE, SCALE)
-        // What cannot be moved can be pinched too, and then moves the sun: a hand never reaches through a wall.
-        holder.components.set(CollisionComponent(thing.shapes(), PhysicsMaterialResource(0.5f, 0.5f, 0f)))
-        holder.components.set(InteractableComponent())
+        holder.canBePinched(thing)
         if (thing.movable) holder.components.set(HoverEffectComponent())
         return Standing(holder, plants, crown)
     }
@@ -650,6 +649,18 @@ val Prop.model
     get() = name.lowercase()
 
 /** Where a pinch can take this, in garden metres around its foot. */
+/** What cannot be moved can be pinched too, and then moves the sun: a hand never reaches through a wall. */
+private fun Entity.canBePinched(thing: Thing) {
+    components.set(CollisionComponent(thing.shapes(), PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+    components.set(InteractableComponent())
+}
+
+/** For what carries a page of the interface. One that is not enabled when its stage opens never shows up again. */
+private fun Entity.shown(on: Boolean, size: Float = 1f) {
+    val now = if (on) size else 0.0001f
+    scale = Vector3(now, now, now)
+}
+
 private fun Thing.shapes(): List<ShapeResource> {
     fun box(w: Double, h: Double, d: Double, low: Double) =
         ShapeResource.createBox(Vec(w, h, d).metres()).offsetByTranslation(Vec(0.0, low + h / 2, 0.0).metres())

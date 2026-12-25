@@ -3,6 +3,12 @@ package com.erwannl.sixhours
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -10,6 +16,7 @@ import kotlin.math.sin
 import sixhours.Garden
 import sixhours.Kind
 import sixhours.PLOT
+import sixhours.Sun
 import sixhours.SunMap
 
 /** Half a centimetre to a dot: a blade of grass is one of them wide. */
@@ -69,16 +76,18 @@ class Sward(private val grass: IntArray, private val side: Int, private val map:
         }
     }
 
-    fun paint(): Bitmap {
-        val picture = Bitmap.createBitmap(DOTS, DOTS, Bitmap.Config.ARGB_8888)
+    /** Paints the rows [from] until [until] into [picture]. */
+    fun paint(picture: Bitmap, from: Int, until: Int) {
         val row = IntArray(DOTS)
-        for (y in 0 until DOTS) {
+        for (y in from until until) {
             row(y, row)
             picture.setPixels(row, 0, DOTS, 0, y, DOTS, 1)
         }
-        return picture
     }
 }
+
+/** As many strips of lawn are painted side by side. */
+private const val STRIPS = 4
 
 /** Paints the lawn of the full-size garden again and again, as things are moved on it. */
 class Greenkeeper(context: Context) {
@@ -88,10 +97,43 @@ class Greenkeeper(context: Context) {
     private val dots = IntArray(side * side).also { grass.getPixels(it, 0, side, 0, 0, side, side) }
 
     /** While a thing is in hand the lawn shows [plainly] where the light is: coarser, but ten times as fast. */
-    fun paint(garden: Garden, map: SunMap, plainly: Boolean) =
-        if (plainly) coarse.paint(map, plainly = true) else Sward(dots, side, map, garden).paint()
+    suspend fun paint(garden: Garden, map: SunMap, plainly: Boolean) =
+        if (plainly) coarse.paint(map, plainly = true) else finely(garden, map)
+
+    private suspend fun finely(garden: Garden, map: SunMap): Bitmap {
+        val picture = Bitmap.createBitmap(DOTS, DOTS, Bitmap.Config.ARGB_8888)
+        coroutineScope {
+            for (strip in 0 until STRIPS) {
+                launch(Dispatchers.Default) {
+                    Sward(dots, side, map, garden).paint(picture, DOTS * strip / STRIPS, DOTS * (strip + 1) / STRIPS)
+                }
+            }
+        }
+        return picture
+    }
 
     private fun Context.picture(name: String) = assets.open("models/$name").use { BitmapFactory.decodeStream(it) }
+}
+
+/** The lawn of the full-size garden, painted while the player is still busy at the table. Then the way in is short. */
+class LawnAhead {
+    private class Painted(val garden: Garden, val sun: Sun, val picture: Bitmap)
+
+    private val oneAtATime = Mutex()
+    private var keeper: Greenkeeper? = null
+    private var last: Painted? = null
+
+    suspend fun keeper(context: Context) = oneAtATime.withLock { withContext(Dispatchers.Default) { hire(context) } }
+
+    private fun hire(context: Context) = keeper ?: Greenkeeper(context).also { keeper = it }
+
+    /** The picture for [garden] on the day of [sun]: the last one, if nothing has changed since. */
+    suspend fun paint(context: Context, garden: Garden, sun: Sun): Bitmap =
+        oneAtATime.withLock {
+            last?.takeIf { it.garden == garden && it.sun === sun }?.let { return it.picture }
+            withContext(Dispatchers.Default) { hire(context).paint(garden, SunMap(garden, sun), plainly = false) }
+                .also { last = Painted(garden, sun, it) }
+        }
 }
 
 /** From 0, whole grass, to [WORN], where everybody treads: before the two doors of a house. */

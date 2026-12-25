@@ -31,6 +31,7 @@ import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,6 +77,9 @@ object Visit {
 
     /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
     val models by lazy { Models() }
+
+    /** Its lawn, painted before anybody asks for it. */
+    val lawn = LawnAhead()
 
     /** The full-size garden, made ready while the table is still on show. */
     private var ready: InsideScene? = null
@@ -156,6 +160,9 @@ private const val GARDEN = "inside"
 /** How long the table has the headset for itself, in milliseconds. */
 private const val IDLE = 5000L
 
+/** After so long without a change, the lawn for the full-size garden is painted, in milliseconds. */
+private const val RESTS = 1200L
+
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
 
@@ -228,6 +235,12 @@ private fun Table() {
         Visit.models.fetchQuietly(EXTRAS) { Visit.game.placing || opening }
         SkyDome.fetchPictures(app)
         Log.i(TAG, "everything for the full-size garden is loaded")
+        snapshotFlow { Triple(Visit.game.garden, Visit.game.sun, Visit.game.placing) }
+            .collectLatest { (garden, sun, placing) ->
+                // Only a garden that the player leaves as it is for a while is worth the work.
+                delay(RESTS)
+                if (!placing && !opening) Visit.lawn.paint(app, garden, sun)
+            }
     }
     LaunchedEffect(Unit) {
         // The table goes only once the garden is there, and never leaves the player with neither.

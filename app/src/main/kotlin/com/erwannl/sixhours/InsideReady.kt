@@ -9,7 +9,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import sixhours.Kind
 import sixhours.Prop
-import sixhours.SunMap
 import sixhours.eveningWalk
 import sixhours.propsAround
 import sixhours.standingSpot
@@ -57,9 +56,9 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             val lawn = async(Dispatchers.Default) { lawnModels(garden, spot) }
             val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
             val soil =
-                async(Dispatchers.Default) {
-                    val painter = Greenkeeper(context).also { painter = it }
-                    painter.paint(garden, SunMap(garden, sun), plainly = false)
+                async {
+                    painter = Visit.lawn.keeper(context)
+                    Visit.lawn.paint(context, garden, sun).also { steps.done("the lawn is painted") }
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
