@@ -358,6 +358,7 @@ private fun Table() {
                 }
         }
         Visit.models.fetchQuietly(listOf(MEADOW), ::notNow)
+        while (Memory.short) delay(1000)
         SkyDome.fetchPictures(app)
         launch {
             // Who comes late finds the garden anyway: see [InsideScene.decorate].

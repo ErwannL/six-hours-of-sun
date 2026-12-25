@@ -104,7 +104,7 @@ class Sounds(
     }
 
     private suspend fun loadTheRest() {
-        waitUntil { !Visit.models.busy && calm() }
+        waitUntil { !Visit.models.busy && calm() && !Memory.short }
         // What the hand does comes first: the birds can wait, a silent knock cannot.
         fetch(effects + (LOOPS - SCORE))
         Log.i(TAG, "sounds ready: ${voices.size} of ${effects.size + LOOPS.size}")

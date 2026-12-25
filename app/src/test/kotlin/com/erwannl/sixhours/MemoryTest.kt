@@ -2,6 +2,7 @@ package com.erwannl.sixhours
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import sixhours.LEVELS
@@ -25,6 +26,18 @@ class MemoryTest {
         assertTrue(isShort(threshold, threshold))
         assertTrue(isShort(threshold + ONE_MORE_MODEL - 1, threshold))
         assertFalse(isShort(threshold + ONE_MORE_MODEL, threshold))
+    }
+
+    @Test
+    fun `it waits before Android runs out of swap`() {
+        val lines = listOf("MemTotal:        4026532 kB", "SwapCached:         1200 kB", "SwapTotal:       3006364 kB", "SwapFree:         216012 kB")
+        val (all, free) = swapIn(lines)
+        assertEquals(3006364L to 216012L, all to free)
+        assertTrue(isSwapShort(all, free))
+        assertFalse(isSwapShort(all, all / 4))
+        // A headset without swap, or one that does not tell.
+        assertFalse(isSwapShort(0, 0))
+        assertEquals(0L to 0L, swapIn(emptyList()))
     }
 
     @Test

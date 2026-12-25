@@ -28,14 +28,15 @@ back as you left it.
   Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun. The sun's whole path is drawn
   across the sky there, golden where the bed has sun and blue where something takes it.
 - **The place of a bed.** In the full-size garden, "See it as the tomatoes do" makes the garden three times larger and
-  puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the roof. "Stand up again"
+  puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the house or the tree. "Stand up again"
   brings you back.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, before there is any page: it pulls the sun, then carries the
-bed, puts everything back and leaves the rest to you. Take something yourself and it is gone. The game saves itself and opens where you left it.
+bed, puts everything back and leaves the rest to you. Take something yourself and it lets go at once. The game saves itself and
+opens where you left it.
 
 ## The gardens
 
@@ -97,7 +98,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 241 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 242 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

@@ -3,6 +3,8 @@ package com.erwannl.sixhours
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
+import java.io.File
+import java.io.IOException
 
 /**
  * How much memory the headset has left. When there is none, Android closes the app without a word, most likely right
@@ -20,12 +22,35 @@ object Memory {
         get() {
             val now = ActivityManager.MemoryInfo()
             manager?.getMemoryInfo(now) ?: return false
-            val short = now.lowMemory || isShort(now.availMem, now.threshold)
-            if (short != last) Log.i("SixHours", "memory is ${if (short) "short" else "there again"}: ${now.availMem.mega} MB free, Android closes apps at ${now.threshold.mega} MB")
+            val (swap, free) = swap()
+            val short = now.lowMemory || isShort(now.availMem, now.threshold) || isSwapShort(swap, free)
+            if (short != last) {
+                val state = if (short) "short" else "there again"
+                Log.i("SixHours", "memory is $state: ${now.availMem.mega} MB free, Android closes apps at ${now.threshold.mega} MB; ${free / 1000} of ${swap / 1000} MB of swap free")
+            }
             last = short
             return short
         }
 }
+
+/** All the swap there is and how much of it is free, in kilobytes. Nothing, if the system does not tell. */
+private fun swap(): Pair<Long, Long> =
+    try {
+        swapIn(File("/proc/meminfo").readLines())
+    } catch (e: IOException) {
+        0L to 0L
+    }
+
+internal fun swapIn(lines: List<String>): Pair<Long, Long> {
+    fun of(name: String) = lines.firstOrNull { it.startsWith("$name:") }?.filter(Char::isDigit)?.toLongOrNull() ?: 0L
+    return of("SwapTotal") to of("SwapFree")
+}
+
+/**
+ * Android starts to close apps when less than a tenth of the swap is free, however much memory it says is available.
+ * In the emulator that is so for the first minute after it was started.
+ */
+internal fun isSwapShort(all: Long, free: Long) = all > 0 && free * 5 < all
 
 private val Long.mega
     get() = this / 1_000_000
