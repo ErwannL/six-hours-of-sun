@@ -81,34 +81,6 @@ class Growing(private val garden: Garden, private val spot: Spot, private val ta
     }
 }
 
-/** Where the player's head is on the stage, and by how many degrees it is turned to the left of the first look. */
-data class Head(val at: Vec, val turn: Double) {
-    /** Whether a head can be there: a place that nobody has filled in yet is on the floor. */
-    fun isTrue() = listOf(at.x, at.z, turn).all { it.isFinite() } && at.y in 0.5..2.3 && hypot(at.x, at.z) < 5
-}
-
-/**
- * How far the player has walked and turned inside. The next table opens before them as the first one did, so the garden
- * that gets small goes along: as far as it has to from the [first] place of the head to the [last].
- */
-class Walked(private val first: Head, private val last: Head) {
-    /** The same [pose] for a player who has walked. [part] goes from 0, as if they had not, to 1, all the way. */
-    fun along(pose: Pose, part: Double): Pose {
-        val done = softly(part)
-        val turned = (last.turn - first.turn).let { it - 360 * round(it / 360) } * done
-        val from = Vec(first.at.x, 0.0, first.at.z)
-        // Never up or down: whoever stoops to a bed does not want the table on the floor.
-        val to = from + Vec(last.at.x - first.at.x, 0.0, last.at.z - first.at.z) * done
-        return pose.copy(at = to + Stand(0.0, turned).toRoom(pose.at - from), turn = pose.turn + turned)
-    }
-
-    companion object {
-        /** None if one of the two places cannot be true. Then the garden goes back to where the first table was. */
-        fun between(first: Head?, last: Head?) =
-            if (first != null && last != null && first.isTrue() && last.isTrue()) Walked(first, last) else null
-    }
-}
-
 /** From [METRE_ON_TABLE] to 1, by the same part of itself in the same time, with soft ends. */
 fun scaleAt(part: Double) = METRE_ON_TABLE.pow(1 - softly(part))
 
