@@ -23,10 +23,15 @@ import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
+import sixhours.Garden
 import sixhours.Kind
+import sixhours.Landing
 import sixhours.METRE_ON_TABLE
 import sixhours.PLOT
 import sixhours.Place
@@ -34,6 +39,7 @@ import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.nearestRest
 
 /** Metres on the table for one metre of garden: a 10 m plot becomes 56 cm. */
 const val SCALE = METRE_ON_TABLE.toFloat()
@@ -55,6 +61,14 @@ fun Vec.onTable() = Vector3((x * SCALE).toFloat(), (y * SCALE).toFloat(), (z * S
 
 fun Vector3.inGarden() = Vec(x / SCALE.toDouble(), y / SCALE.toDouble(), z / SCALE.toDouble())
 
+/** The top of the wooden edge, in metres of garden beside the plot. */
+private const val EDGE = 0.3
+
+/** What stands on the table for one thing of a garden. */
+private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?) {
+    val mover = Mover(entity)
+}
+
 /** Every entity on the table. It only shows things: [Game] decides where they are. */
 class Scene {
     /** Stands still in the volume, garden on the left, panel on the right. */
@@ -64,17 +78,26 @@ class Scene {
     val table = Entity()
     private val easel = Entity()
     private var turned = 0.0
+    private var aimedTurn = 0.0
+    private var stand = Stand(TIP, 0.0)
+    private var swinging = false
 
     private val paint = Paint()
     private val models = Models()
 
     /** What stands in the garden now, by the id of the thing. */
-    private val things = mutableMapOf<String, Entity>()
+    private val things = mutableMapOf<String, Standing>()
 
     /** Everything ever built, to be used again: a garden often has the same shed as the last one. */
-    private val built = mutableMapOf<String, Entity>()
-    private val plants = mutableMapOf<String, Plants>()
+    private val built = mutableMapOf<String, Standing>()
+    private var garden = Garden(emptyList())
     private var happy = setOf<String>()
+
+    /** Where the happy beds are: what butterflies want to know. */
+    private var visits = listOf<Vector3>()
+    private var held: String? = null
+    private val marks = Marks(paint.guide, paint.stop, paint.light)
+    val signs = List(SIGNS) { BedSign(paint.dark, root, table) }
 
     private val turf = matt(BlendingMode.OPAQUE)
     private var turfTexture: TextureResource? = null
@@ -87,8 +110,19 @@ class Scene {
     private var path: Entity? = null
     private val hours = List(HOURS) { ball(if (it == 12) 0.0055f else 0.0032f, paint.brass) }
     private var label: Entity? = null
+    private var sunNow = Vec(0.0, 1.0, 0.0)
+    private val trail = SunTrail(paint.spark)
 
-    private val butterflies = List(4) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it) }
+    /** The brass trim of the tray. Whoever takes it turns the table. */
+    private val rim = Entity()
+
+    private val butterflies =
+        List(9) { Butterfly(paint.wings[it % paint.wings.size], paint.dark, it, guest = it >= 4) }
+    private val petals = Petals(paint.petals)
+
+    /** How much there is to celebrate, from 0 to 1. */
+    private var golden = 0f
+    private var goldenTime = 0f
     private var time = 0f
 
     init {
@@ -112,8 +146,36 @@ class Scene {
         sunLight.components.set(sunLamp)
         table.addChild(sunLight)
         butterflies.forEach { table.addChild(it.entity) }
+        buildRim()
         table.family().forEach { it.shadows() }
         (listOf(sunBall) + halo + hours).forEach { it.shadows(casts = false, receives = false) }
+        // These light up or guide: none of them has a shadow of its own.
+        listOf(marks.entity, trail.entity, petals.entity).forEach { table.addChild(it) }
+        faceMarks()
+    }
+
+    private fun buildRim() {
+        val out = (PLOT / 2 + EDGE).toFloat() * SCALE
+        val wide = 0.034f
+        val sides = listOf(0f to -out, 0f to out, -out to 0f, out to 0f)
+        for ((x, z) in sides) {
+            val along = 2 * out + 0.003f
+            val size = if (x == 0f) Vector3(along, 0.004f, 0.003f) else Vector3(0.003f, 0.004f, along)
+            rim.addChild(ModelEntity(MeshResource.createBox(size, 0f), paint.brass).at(x, -0.006f, z))
+        }
+        // Wider and deeper than the wood, for a hand that is not precise, but never over the lawn.
+        val shapes =
+            sides.map { (x, z) ->
+                val far = PLOT_ON_TABLE / 2 + wide / 2 + 0.001f
+                val length = PLOT_ON_TABLE + 2 * wide
+                val size = if (x == 0f) Vector3(length, 0.055f, wide) else Vector3(wide, 0.055f, length)
+                ShapeResource.createBox(size)
+                    .offsetByTranslation(Vector3(if (x == 0f) 0f else sign(x) * far, -0.022f, if (z == 0f) 0f else sign(z) * far))
+            }
+        rim.components.set(CollisionComponent(shapes, PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+        rim.components.set(InteractableComponent())
+        rim.components.set(HoverEffectComponent())
+        table.addChild(rim)
     }
 
     /** The parts that every garden shares. */
@@ -126,11 +188,18 @@ class Scene {
 
     /** The player's eye, in lengths of the sun's path. */
     val eyeOnSunPath
-        get() = Stand(TIP, turned).eye * (1 / ARC.toDouble())
+        get() = stand.eye * (1 / ARC.toDouble())
 
     /** Turns a movement in the volume into the same movement on the table. */
-    fun ontoTable(v: Vector3, pointing: Boolean): Vector3 {
-        val stand = Stand(TIP, turned)
+    fun ontoTable(v: Vector3, pointing: Boolean) = onto(stand, v, pointing)
+
+    /** The same for a table that is not turned: what counts for a hand that turns it. */
+    fun ontoEasel(v: Vector3, pointing: Boolean) = onto(Stand(TIP, 0.0), v, pointing)
+
+    /** A place in the volume, measured from the middle of the plot. */
+    fun fromMiddle(at: Vector3) = ontoEasel(at - EASEL, pointing = false)
+
+    private fun onto(stand: Stand, v: Vector3, pointing: Boolean): Vector3 {
         val inRoom = Vec(v.x.toDouble(), v.y.toDouble(), v.z.toDouble())
         val moved = if (pointing) stand.followPointer(inRoom) else stand.toGarden(inRoom)
         return Vector3(moved.x.toFloat(), moved.y.toFloat(), moved.z.toFloat())
@@ -138,15 +207,50 @@ class Scene {
 
     fun turnTable(degrees: Float) {
         turned = degrees.toDouble()
-        table.quaternion = aboutY(degrees)
-        placeLabel()
+        aimedTurn = turned
+        showTurn()
+        placeSigns()
     }
+
+    /** Turns the table there without haste. */
+    fun aimTable(degrees: Float) {
+        aimedTurn = degrees.toDouble()
+        placeSigns()
+    }
+
+    /** The table goes with the hand, by [degrees] at a time. */
+    fun swingTable(degrees: Double) {
+        swinging = true
+        turned += degrees
+        aimedTurn = turned
+        showTurn()
+    }
+
+    /** The hand is off the edge: the angle at which the table comes to rest. */
+    fun restTable(): Float {
+        swinging = false
+        aimTable(nearestRest(turned).toFloat())
+        return aimedTurn.toFloat()
+    }
+
+    private fun showTurn() {
+        stand = Stand(TIP, turned)
+        table.quaternion = aboutY(turned.toFloat())
+        placeLabel()
+        faceMarks()
+        signs.forEach { it.stale = true }
+    }
+
+    /** What stands on the table and has to look upright to the player. */
+    private fun faceMarks() = marks.face(aboutY(-turned.toFloat()) * aboutX(-TIP.toFloat()))
 
     /** The lawn moves the sun too: pinching anywhere on it is easier than reaching for the sun. */
     fun isSun(entity: Entity) = entity.id == sunBall.id || entity.id == ground.id
 
+    fun isEdge(entity: Entity) = entity.id == rim.id
+
     /** The id of the thing [entity] stands for, if it stands for one. */
-    fun thingAt(entity: Entity) = things.entries.firstOrNull { it.value.id == entity.id }?.key
+    fun thingAt(entity: Entity) = things.entries.firstOrNull { it.value.entity.id == entity.id }?.key
 
     fun positionOf(entity: Entity) = if (isSun(entity)) sunPosition else entity.position
 
@@ -155,25 +259,111 @@ class Scene {
 
     /** Puts the models of a new garden on the table. */
     suspend fun build(all: List<Thing>, place: Place) {
-        val next = all.associate { thing -> thing.id to built.getOrPut(keyOf(thing, place)) { make(thing, place) } }
-        things.values.forEach { it.removeFromParent() }
+        val next = mutableMapOf<String, Standing>()
+        val used = mutableSetOf<String>()
+        for (thing in all) {
+            // A garden with two sheds needs two of them.
+            val kind = keyOf(thing, place)
+            val key = generateSequence(1) { it + 1 }.map { "$kind $it" }.first { used.add(it) }
+            next[thing.id] = built.getOrPut(key) { make(thing, place) }
+        }
+        letGo()
+        things.values.forEach { it.entity.removeFromParent() }
         things.clear()
         things.putAll(next)
-        things.values.forEach { table.addChild(it) }
+        for (thing in all) next.getValue(thing.id).apply {
+            mover.jumpTo(thing)
+            plants?.feel(thing.id in happy)
+            table.addChild(entity)
+        }
     }
 
-    fun place(all: List<Thing>) =
-        all.forEach { thing ->
-            things[thing.id]?.let {
-                it.position = Vec(thing.x, 0.0, thing.z).onTable()
-                it.quaternion = if (thing.turned) QUARTER_TURN else NO_TURN
-            }
+    fun place(garden: Garden) {
+        this.garden = garden
+        garden.things.forEach { things[it.id]?.mover?.goTo(it) }
+        findVisits()
+        placeSigns()
+    }
+
+    private fun placeSigns() {
+        // The best place for a sign depends on where the table comes to rest, not on the way there.
+        val rest = Stand(TIP, aimedTurn)
+        signs.forEachIndexed { i, sign ->
+            val bed = garden.beds.getOrNull(i)?.id
+            sign.standBy(bed, garden, rest)
+            sign.hide(bed == held && held != null)
         }
+    }
+
+    private fun findVisits() {
+        visits = garden.beds.filter { it.id in happy }.map { Vec(it.x, 0.0, it.z).onTable() }
+    }
+
+    /** The hand has [thing]. It hangs over the garden until [letGo]. */
+    fun lift(thing: Thing) {
+        held = thing.id
+        things[thing.id]?.mover?.hold()
+        marks.show(thing, null)
+        placeSigns()
+    }
+
+    /** The hand is at ([x], [z]) and wants [landing]. The game has the thing [standing] there, or where it last fitted. */
+    fun carry(x: Double, z: Double, landing: Landing, standing: Thing) {
+        val thing = landing.thing
+        val roomX = PLOT / 2 - thing.halfX
+        val roomZ = PLOT / 2 - thing.halfZ
+        things[thing.id]?.mover?.follow(x.coerceIn(-roomX, roomX), z.coerceIn(-roomZ, roomZ))
+        marks.show(standing, thing.takeIf { !landing.free })
+    }
+
+    fun letGo() {
+        val id = held ?: return
+        held = null
+        garden.things.firstOrNull { it.id == id }?.let { things[id]?.mover?.letGo(it) }
+        marks.hide()
+        placeSigns()
+    }
+
+    /** The thing turns, or shakes its head when there is no room for [landing]. */
+    fun showTurnOf(id: String, landing: Landing) {
+        val mover = things[id]?.mover ?: return
+        if (landing.free) {
+            mover.hop()
+        } else {
+            mover.shake()
+            marks.refuseFor(0.9f, landing.thing)
+        }
+    }
+
+    /** Shows a move worth trying: the thing calls out, and its new place glows. */
+    fun showHint(there: Thing?) {
+        marks.hint(there)
+        things.forEach { (id, it) -> it.mover.callOut(id == there?.id) }
+    }
+
+    fun grabSun(held: Boolean) {
+        val size = if (held) 1.18f else 1f
+        sunBall.scale = Vector3(size, size, size)
+    }
+
+    /** [strength] goes from 0 to 1 and back while a solved garden has its golden day, [time] in seconds. */
+    fun celebrate(time: Float, strength: Float) {
+        golden = strength
+        goldenTime = time
+        shine()
+    }
+
+    /** Sparks ahead of the sun, for a player who has not found out that it moves. */
+    fun showTrail(on: Boolean, sun: Sun, hour: Double) {
+        trail.show(on)
+        if (on) trail.tick(time, sun, hour)
+    }
 
     /** The beds that get the light they ask for. */
     fun showHappy(ids: Set<String>) {
         happy = ids
-        plants.forEach { (id, them) -> them.feel(id in ids) }
+        things.forEach { (id, it) -> it.plants?.feel(id in ids) }
+        findVisits()
     }
 
     fun drawArc(sun: Sun) {
@@ -193,13 +383,19 @@ class Scene {
     fun moveSun(direction: Vec) {
         sunBall.position = direction.onArc()
         sunLight.quaternion = lightTowards(direction)
-        // Low sun shines through more air: it turns orange and weakens.
-        val height = direction.y.toFloat().coerceIn(0f, 1f)
-        val clear = (height / 0.5f).coerceAtMost(1f).let { it * (2 - it) }
-        sunLamp.color = Color4(1f, 0.52f + 0.41f * clear, 0.22f + 0.60f * clear, 1f)
-        sunLamp.intensity = SUNLIGHT * (0.3f + 0.7f * clear)
-        paint.showSun(clear)
+        sunNow = direction
+        shine()
         placeLabel()
+    }
+
+    private fun shine() {
+        // Low sun shines through more air: it turns orange and weakens.
+        val height = sunNow.y.toFloat().coerceIn(0f, 1f)
+        val clear = (height / 0.5f).coerceAtMost(1f).let { it * (2 - it) }
+        // A garden to celebrate has the light of the evening all day long.
+        sunLamp.color = Color4(1f, 0.52f + (0.41f - 0.2f * golden) * clear, 0.22f + (0.60f - 0.36f * golden) * clear, 1f)
+        sunLamp.intensity = SUNLIGHT * (0.3f + 0.7f * clear) * (1 + 0.25f * golden)
+        paint.showSun(clear * (1 - 0.4f * golden))
     }
 
     /** The little sign with the hour, which stays above the sun and upright. */
@@ -211,7 +407,7 @@ class Scene {
 
     private fun placeLabel() {
         val sun = sunBall.position
-        val at = Stand(TIP, turned).toRoom(Vec(sun.x.toDouble(), sun.y.toDouble(), sun.z.toDouble()))
+        val at = stand.toRoom(Vec(sun.x.toDouble(), sun.y.toDouble(), sun.z.toDouble()))
         label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + 0.06f, at.z.toFloat())
     }
 
@@ -225,13 +421,22 @@ class Scene {
     /** What moves by itself: leaves in the wind, plants that perk up, butterflies. */
     fun tick(seconds: Float) {
         time += seconds
-        plants.forEach { (id, them) -> if (id in things) them.tick(seconds, time) }
-        val beds = happy.mapNotNull { things[it]?.position }
-        butterflies.forEach { it.tick(seconds, time, beds) }
-        crown?.quaternion = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
+        if (!swinging && turned != aimedTurn) {
+            turned += (aimedTurn - turned) * (1 - exp(-seconds * 7.0))
+            if (abs(aimedTurn - turned) < 0.05) turned = aimedTurn
+            showTurn()
+        }
+        val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
+        for (it in things.values) {
+            it.mover.tick(seconds, time)
+            it.plants?.tick(seconds, time)
+            it.crown?.quaternion = wind
+        }
+        marks.tick(seconds, time)
+        for (it in signs) it.tick(seconds, stand, EASEL)
+        for (it in butterflies) it.tick(seconds, time, visits, golden)
+        petals.tick(goldenTime, golden)
     }
-
-    private var crown: Entity? = null
 
     private suspend fun model(name: String) =
         models.make(name).also { it.scale = Vector3(SCALE, SCALE, SCALE) }
@@ -239,12 +444,14 @@ class Scene {
     private fun keyOf(thing: Thing, place: Place) =
         when (thing.kind) {
             Kind.HOUSE -> place.house
-            Kind.BED -> "bed ${thing.id}"
+            Kind.BED -> "bed ${thing.crop}"
             else -> thing.kind.name.lowercase()
         } + if (thing.movable) " loose" else ""
 
-    private suspend fun make(thing: Thing, place: Place): Entity {
+    private suspend fun make(thing: Thing, place: Place): Standing {
         val holder = Entity()
+        var plants: Plants? = null
+        var crown: Entity? = null
         when (thing.kind) {
             Kind.HOUSE ->
                 holder.addChild(model(place.house).also { it.findEntity("glass")?.paint(paint.window) })
@@ -255,7 +462,7 @@ class Scene {
                 val (well, sad) = listOf(name, "${name}_sad").map { Entity().apply { addChild(model(it)) } }
                 holder.addChild(well)
                 holder.addChild(sad)
-                plants[thing.id] = Plants(well, sad).apply { feel(thing.id in happy) }
+                plants = Plants(well, sad)
             }
             Kind.TREE -> holder.addChild(model("tree").also { crown = it.findEntity("leaves") })
             else -> holder.addChild(model(thing.kind.name.lowercase()))
@@ -266,7 +473,7 @@ class Scene {
             val shape = ShapeResource.createBox(Vec(thing.kind.width, height, thing.kind.depth).onTable())
             holder.canBeGrabbed(shape.offsetByTranslation(Vec(0.0, height / 2, 0.0).onTable()))
         }
-        return holder
+        return Standing(holder, plants, crown)
     }
 
     /** A brass plate with an N, screwed to the north side of the tray. */
@@ -288,6 +495,16 @@ private class Paint {
     val halo = List(4) { glow(0xFFC45A, BlendingMode.ADD).apply { setOpacity(0.22f - 0.05f * it) } }
     val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.32f, metal = 1f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
+
+    /** Brass that can still be made out in the shade of a house. */
+    val guide =
+        matt(BlendingMode.OPAQUE, 0xE0A840, rough = 0.32f, metal = 0.6f).apply {
+            setEmissiveColor(Color4(0.5f, 0.32f, 0.08f, 1f))
+        }
+    val stop = glow(0xE2402C)
+    val light = glow(0xFFF3C4)
+    val spark = glow(0xFFC45A, BlendingMode.ADD).apply { setOpacity(0.8f) }
+    val petals = listOf(0xFFF4F0, 0xF7B9C6, 0xF9D77A).map { matt(BlendingMode.OPAQUE, it, rough = 0.8f) }
     val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
 
@@ -307,7 +524,7 @@ private class Paint {
         }
 }
 
-private fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, metal: Float = 0f) =
+internal fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, metal: Float = 0f) =
     PhysicallyBasedMaterial.create(mode).apply {
         setBaseColor(colour(hex))
         setRoughness(rough)
@@ -316,18 +533,18 @@ private fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, m
         toGlobal()
     }
 
-private fun colour(hex: Int) = Color4.fromSRGBHex("#%06X".format(hex))
+internal fun colour(hex: Int) = Color4.fromSRGBHex("#%06X".format(hex))
 
-private fun box(w: Float, h: Float, d: Float, material: Material) =
+internal fun box(w: Float, h: Float, d: Float, material: Material) =
     ModelEntity(MeshResource.createBox(Vector3(w, h, d), 0f), material)
 
-private fun ball(radius: Float, material: Material) =
+internal fun ball(radius: Float, material: Material) =
     ModelEntity(MeshResource.createSphere(radius), material)
 
-private fun Entity.at(x: Float, y: Float, z: Float) = apply { position = Vector3(x, y, z) }
+internal fun Entity.at(x: Float, y: Float, z: Float) = apply { position = Vector3(x, y, z) }
 
 /** An entity can be dragged only with both of these. */
-private fun Entity.canBeDragged(shape: ShapeResource) {
+internal fun Entity.canBeDragged(shape: ShapeResource) {
     components.set(CollisionComponent(listOf(shape), PhysicsMaterialResource(0.5f, 0.5f, 0f)))
     components.set(InteractableComponent())
 }
@@ -410,10 +627,9 @@ private fun pathMesh(sun: Sun): MeshResource {
 
 fun Vector3.onSunPath() = Vec(x / ARC.toDouble(), y / ARC.toDouble(), z / ARC.toDouble())
 
-private fun Vec.onArc() = Vector3((x * ARC).toFloat(), (y * ARC).toFloat(), (z * ARC).toFloat())
+internal fun Vec.onArc() = Vector3((x * ARC).toFloat(), (y * ARC).toFloat(), (z * ARC).toFloat())
 
 private val NO_TURN = Quat(0f, 0f, 0f, 1f)
-private val QUARTER_TURN = aboutY(90f)
 
 private fun sine(degrees: Float) = sin(Math.toRadians(degrees / 2.0)).toFloat()
 

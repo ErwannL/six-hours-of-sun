@@ -2,19 +2,25 @@ package com.erwannl.sixhours
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.Log
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -28,6 +34,7 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.geometry.Offset3D
+import com.pico.spatial.ui.platform.metersToDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -36,9 +43,14 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.hypot
+import sixhours.Celebrations
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.landing
+import sixhours.swing
+import sixhours.turning
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
@@ -52,7 +64,18 @@ fun GardenTable() {
     }
     val scene = remember { Scene() }
     val sounds = remember { Sounds(scene) }
-    val hand = remember { Hand(game, scene, sounds) }
+    val moment = remember { SolvedMoment(game, scene) }
+    // Once the player has moved the sun, nobody has to show how.
+    var knowsSun by remember { mutableStateOf(save.getBoolean(KNOWS_SUN, false)) }
+    val hand = remember {
+        Hand(game, scene, sounds, moment) {
+            if (!knowsSun) {
+                knowsSun = true
+                save.edit().putBoolean(KNOWS_SUN, true).apply()
+            }
+        }
+    }
+    val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp }
 
     LaunchedEffect(Unit) {
         scene.load()
@@ -61,14 +84,24 @@ fun GardenTable() {
             .collect { (level, garden) ->
                 if (level != built) scene.build(garden.things, game.level.place)
                 built = level
-                scene.place(garden.things)
+                scene.place(garden)
             }
     }
-    val turn = remember { Animatable(game.tableTurn) }
     LaunchedEffect(Unit) {
-        scene.turnTable(turn.value)
-        snapshotFlow { game.tableTurn }
-            .collectLatest { turn.animateTo(it, tween(700)) { scene.turnTable(value) } }
+        scene.turnTable(game.tableTurn)
+        snapshotFlow { game.tableTurn }.collect { scene.aimTable(it) }
+    }
+    LaunchedEffect(Unit) {
+        val celebrations = Celebrations()
+        // A thing still in hand has not solved anything: it may only be passing by.
+        snapshotFlow { Triple(game.levelIndex, game.solved && !game.placing, game.garden == game.level.garden) }
+            .collectLatest { (level, solved, untouched) ->
+                if (celebrations.due(level, solved, untouched)) moment.play()
+            }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { hinted(game) to game.levelIndex }
+            .collect { (there, _) -> scene.showHint(there) }
     }
     LaunchedEffect(Unit) { snapshotFlow { game.sun }.collect { scene.drawArc(it) } }
     LaunchedEffect(Unit) {
@@ -112,6 +145,7 @@ fun GardenTable() {
             val now = withFrameNanos { it }
             // After a pause, life goes on from where it stopped.
             scene.tick(((now - last) / 1e9f).coerceAtMost(0.1f))
+            scene.showTrail(!knowsSun && game.levelIndex == 0, game.sun, game.hour)
             last = now
         }
     }
@@ -123,9 +157,9 @@ fun GardenTable() {
                     detectSpatialDragGesture(
                         context = context,
                         targetedToEntity = TargetEntity.any(),
-                        onDragStart = { _, value ->
+                        onDragStart = { at, value ->
                             Log.i(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
-                            hand.grab(value.targetEntity)
+                            hand.grab(value.targetEntity, at)
                         },
                         onDragEnd = { hand.release() },
                         onDragCancel = { hand.release() },
@@ -157,10 +191,14 @@ fun GardenTable() {
                 scene.root.addChild(panel)
             }
             attachments.entity(HOUR)?.let(scene::carryLabel)
+            scene.signs.forEachIndexed { i, sign -> attachments.entity("$BED_SIGN $i")?.let(sign::carry) }
         },
         attachments = {
-            AttachmentPanel(PANEL) { Panel(game) }
+            AttachmentPanel(PANEL) { Box(Modifier.onAnyTouch { moment.skip() }) { Panel(game) } }
             AttachmentPanel(HOUR) { HourSign(game) }
+            scene.signs.forEachIndexed { i, sign ->
+                AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) }
+            }
         },
     )
 }
@@ -168,7 +206,25 @@ fun GardenTable() {
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
 private const val HOUR = "hour"
+private const val BED_SIGN = "sign"
 private const val LAST_GARDEN = "last garden"
+private const val KNOWS_SUN = "knows the sun"
+
+/** The thing of the hint, where the hint wants it. */
+private fun hinted(game: Game): Thing? {
+    val hint = game.hint ?: return null
+    return game.garden.things.firstOrNull { it.id == hint.thingId }?.copy(x = hint.x, z = hint.z, turned = hint.turned)
+}
+
+/** Tells of every press, and leaves it to whatever was pressed. */
+private fun Modifier.onAnyTouch(action: () -> Unit) =
+    pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) action()
+            }
+        }
+    }
 
 /** The sounds that follow the garden itself. The hand plays its own. */
 @Composable
@@ -220,28 +276,59 @@ private fun PlaySounds(game: Game, sounds: Sounds) {
 
 private fun Thing.spot() = Vec(x, 0.0, z).onTable()
 
+/** A drag shorter than this, in metres, is a tap that trembled. */
+private const val TREMBLE = 0.006f
+
+/** How long after a drag a tap still belongs to it, in milliseconds. */
+private const val AFTER_DRAG = 300L
+
 /** Turns a drag, which arrives as small steps in pixels, into a place in the garden. */
 private class Hand(
     private val game: Game,
     private val scene: Scene,
     private val sounds: Sounds,
+    private val moment: SolvedMoment,
+    private val onSunMoved: () -> Unit,
 ) {
     var content: SpatialViewContent? = null
     private var held: Entity? = null
     private var at = Vector3.ZERO
+    private var travel = 0f
+    private var releasedAt = 0L
 
-    fun grab(entity: Entity?) {
+    fun grab(entity: Entity?, start: Offset3D) {
+        // A second hand does not take the first one's thing away unfinished.
+        if (held != null) release()
         held = entity
-        game.grab(placing = entity != null && scene.thingAt(entity) != null)
-        // The hand keeps its own position, so that snapping to the grid never eats small moves.
-        if (entity != null) at = scene.positionOf(entity)
-        entity?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PICK, at) }
+        travel = 0f
+        val thing = entity?.let(::thingOf)
+        val sun = entity != null && scene.isSun(entity)
+        moment.skip(takesSun = sun)
+        game.grab(placing = thing != null)
+        when {
+            // The hand keeps its own position, so that snapping to the grid never eats small moves.
+            thing != null -> {
+                at = thing.spot()
+                scene.lift(thing)
+                sounds.play(Sound.PICK, at)
+            }
+            sun -> {
+                at = scene.sunPosition
+                scene.grabSun(true)
+            }
+            entity != null && scene.isEdge(entity) -> at = onEdge(start)
+        }
     }
 
     fun tap(entity: Entity) {
-        val id = scene.thingAt(entity) ?: return
+        // The end of a drag can look like a tap, and must not turn what was just put down.
+        if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
+        moment.skip()
+        val id = thingOf(entity)?.id ?: return
+        val landing = game.garden.turning(id)
         val before = game.garden
         game.turn(id)
+        scene.showTurnOf(id, landing)
         if (game.garden != before) sounds.play(Sound.TURN, scene.positionOf(entity))
     }
 
@@ -250,25 +337,67 @@ private class Hand(
         val sun = scene.isSun(entity)
         // A thing held in the fingers goes where they go; one held by a glance or a ray follows the aim.
         val pointing = !sun && kind != InteractionKind.DirectPinch && kind != InteractionKind.Poke
-        at += onTable(step, pointing) ?: return
+        val moved = inVolume(step) ?: return
+        travel += moved.length()
+        if (scene.isEdge(entity)) {
+            val next = at + scene.ontoEasel(moved, pointing)
+            scene.swingTable(swing(at.asVec(), next.asVec(), TOO_CLOSE))
+            at = next
+            return
+        }
+        at += scene.ontoTable(moved, pointing)
         if (sun) {
             game.dragSun(at.onSunPath(), scene.eyeOnSunPath)
+            if (travel > TREMBLE) onSunMoved()
         } else {
+            val id = thingOf(entity)?.id ?: return
             val spot = at.inGarden()
-            scene.thingAt(entity)?.let { game.move(it, spot.x, spot.z) }
+            val landing = game.garden.landing(id, spot.x, spot.z)
+            game.move(id, spot.x, spot.z)
+            scene.carry(spot.x, spot.z, landing, game.garden[id])
         }
     }
 
     fun release() {
-        held?.takeIf { scene.thingAt(it) != null }?.let { sounds.play(Sound.PUT, scene.positionOf(it)) }
+        val entity = held ?: return
         held = null
+        releasedAt = SystemClock.uptimeMillis()
         game.release()
+        val thing = thingOf(entity)
+        when {
+            thing != null -> {
+                // The scene hears of the last move a moment later, and the thing must not fall back first.
+                scene.place(game.garden)
+                scene.letGo()
+                sounds.play(Sound.PUT, thing.spot())
+            }
+            scene.isSun(entity) -> scene.grabSun(false)
+            scene.isEdge(entity) -> game.turnTableTo(scene.restTable())
+        }
     }
 
-    private fun onTable(step: Offset3D, pointing: Boolean): Vector3? {
+    /** Nothing while a garden opens: what stands there is then still from the last one. */
+    private fun thingOf(entity: Entity): Thing? {
+        val id = scene.thingAt(entity) ?: return null
+        return game.garden.things.firstOrNull { it.id == id }
+    }
+
+    /** Where the hand took the edge. If that is unclear, it took the side in front of the player. */
+    private fun onEdge(start: Offset3D): Vector3 {
+        val place = content?.convertPosition(Vector3(start.x, start.y, start.z), ViewCoordinateSpace.Local, scene.root)
+        val from = place?.let(scene::fromMiddle)
+        return from?.takeIf { hypot(it.x, it.z) in 0.2f..0.55f } ?: Vector3(0f, 0f, 0.3f)
+    }
+
+    /** The conversion gives sizes in metres but leaves out how the table is turned. */
+    private fun inVolume(step: Offset3D): Vector3? {
         val view = content ?: return null
         fun convert(v: Vector3) = view.convertPosition(v, ViewCoordinateSpace.Local, scene.root)
-        // The conversion gives sizes in metres but leaves out how the table is turned.
-        return scene.ontoTable(convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO), pointing)
+        return convert(Vector3(step.x, step.y, step.z)) - convert(Vector3.ZERO)
     }
 }
+
+/** How near the middle of the table a hand cannot turn it, in metres. */
+private const val TOO_CLOSE = 0.06
+
+private fun Vector3.asVec() = Vec(x.toDouble(), y.toDouble(), z.toDouble())
