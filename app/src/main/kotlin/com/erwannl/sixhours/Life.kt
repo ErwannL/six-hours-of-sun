@@ -1,6 +1,5 @@
 package com.erwannl.sixhours
 
-import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.resource.Material
@@ -125,7 +124,7 @@ private fun wingMesh(side: Float): MeshResource {
             tangents = emptyList(),
             uv0 = (points + points).map { Vector2(0f, 0f) },
         ),
-        BoundingBox(Vector3(-0.011f, -0.001f, -0.01f), Vector3(0.011f, 0.001f, 0.01f)),
+        boxBetween(Vector3(-0.011f, -0.001f, -0.01f), Vector3(0.011f, 0.001f, 0.01f)),
         "wing$side",
     )
 }

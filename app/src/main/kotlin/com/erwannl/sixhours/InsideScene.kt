@@ -389,7 +389,7 @@ private fun groundMesh(): MeshResource {
             tangents = emptyList(),
             uv0 = corners.map { (x, z) -> Vector2((x + 1) / 2, (1 - z) / 2) },
         ),
-        BoundingBox(Vector3(-half, -0.01f, -half), Vector3(half, 0.01f, half)),
+        boxBetween(Vector3(-half, -0.01f, -half), Vector3(half, 0.01f, half)),
         "ground",
     )
 }

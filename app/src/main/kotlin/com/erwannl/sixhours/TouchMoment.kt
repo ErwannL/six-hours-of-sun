@@ -1,7 +1,6 @@
 package com.erwannl.sixhours
 
 import androidx.compose.runtime.withFrameNanos
-import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.resource.Material
@@ -125,7 +124,7 @@ private fun petalMesh(): MeshResource {
             tangents = emptyList(),
             uv0 = (rim + rim).map { Vector2(0f, 0f) },
         ),
-        BoundingBox(Vector3(-0.004f, -0.001f, -0.006f), Vector3(0.004f, 0.001f, 0.006f)),
+        boxBetween(Vector3(-0.004f, -0.001f, -0.006f), Vector3(0.004f, 0.001f, 0.006f)),
         "petal",
     )
 }

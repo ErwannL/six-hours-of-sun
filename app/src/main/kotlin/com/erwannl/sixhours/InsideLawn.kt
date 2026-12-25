@@ -124,6 +124,6 @@ private class Turf {
         val south = positions.maxOf { it.z }
         val wide = HALF.toFloat() + 0.1f
         return MeshModel(positions, triangles, normals, emptyList(), uv) to
-            BoundingBox(Vector3(-wide, 0f, north), Vector3(wide, 0.1f, south))
+            boxBetween(Vector3(-wide, 0f, north), Vector3(wide, 0.1f, south))
     }
 }

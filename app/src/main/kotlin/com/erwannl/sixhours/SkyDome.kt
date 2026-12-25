@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
-import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ImageBasedLightSource
@@ -259,7 +258,7 @@ fun domeMesh(radius: Float, name: String, lowest: Int = -12): MeshResource {
                     )
                 },
         ),
-        BoundingBox(Vector3(-radius, -radius, -radius), Vector3(radius, radius, radius)),
+        boxBetween(Vector3(-radius, -radius, -radius), Vector3(radius, radius, radius)),
         name,
     )
 }
@@ -276,7 +275,7 @@ internal fun squareMesh(size: Float): MeshResource {
             tangents = emptyList(),
             uv0 = corners.map { (x, y) -> Vector2((x + 1) / 2, (y + 1) / 2) },
         ),
-        BoundingBox(Vector3(-half, -half, -0.01f), Vector3(half, half, 0.01f)),
+        boxBetween(Vector3(-half, -half, -0.01f), Vector3(half, half, 0.01f)),
         "glow",
     )
 }

@@ -1,6 +1,5 @@
 package com.erwannl.sixhours
 
-import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.resource.BlendingMode
@@ -121,7 +120,7 @@ private fun veilMesh(): MeshResource {
             tangents = emptyList(),
             uv0 = points.map { Vector2(0f, 0f) },
         ),
-        BoundingBox(Vector3(-GLOW, -GLOW, -0.01f), Vector3(GLOW, GLOW, 0.01f)),
+        boxBetween(Vector3(-GLOW, -GLOW, -0.01f), Vector3(GLOW, GLOW, 0.01f)),
         "veil",
     )
 }

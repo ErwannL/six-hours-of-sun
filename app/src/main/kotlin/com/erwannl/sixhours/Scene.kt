@@ -712,7 +712,7 @@ private fun plotMesh(): MeshResource {
             tangents = emptyList(),
             uv0 = corners.map { (x, z) -> Vector2((x + 1) / 2, (1 - z) / 2) },
         ),
-        BoundingBox(Vector3(-half, -0.001f, -half), Vector3(half, 0.001f, half)),
+        boxBetween(Vector3(-half, -0.001f, -half), Vector3(half, 0.001f, half)),
         "plot",
     )
 }
@@ -748,7 +748,7 @@ private fun pathMesh(sun: Sun): MeshResource {
             tangents = emptyList(),
             uv0 = normals.map { Vector2(0f, 0f) },
         ),
-        BoundingBox(Vector3(-reach, -reach, -reach), Vector3(reach, reach, reach)),
+        boxBetween(Vector3(-reach, -reach, -reach), Vector3(reach, reach, reach)),
         "path",
     )
 }
@@ -777,3 +777,9 @@ fun lightTowards(sun: Vec): Quat {
     val length = sqrt(sun.y * sun.y + sun.x * sun.x + w * w)
     return Quat((-sun.y / length).toFloat(), (sun.x / length).toFloat(), 0f, (w / length).toFloat())
 }
+
+/**
+ * The box from its lowest to its highest corner. The box of the SDK takes its centre and half its size, and a mesh
+ * with a wrong box is left out as soon as the player turns away from where the SDK believes it is.
+ */
+fun boxBetween(low: Vector3, high: Vector3) = BoundingBox((low + high) * 0.5f, (high - low) * 0.5f)
