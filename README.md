@@ -43,8 +43,11 @@ Close the game whenever you like: it opens again on the same garden, with everyt
 ## Sound
 
 Every sound comes from the thing that makes it: the sun plays one note for each step of its climb, a
-bed chimes when it gets the hours it wants, wood knocks where you put it down. All of them are made
-from scratch by `tools/make_sounds.py`, so there is nothing to license.
+bed chimes when it gets the hours it wants, a shed lands with the knock of wood and a tree with a
+rustle. A quiet score follows the day, from a dawn pad to a thumb piano at noon and a warm dusk, and
+gains a voice as the beds become happy. Birds sing in the tree at dawn, bees visit the beds at
+midday, and crickets wake in the lawn at sunset. All of it is made from scratch by
+`tools/make_sounds.py`, so there is nothing to license.
 
 ## AI
 
