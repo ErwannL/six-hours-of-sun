@@ -51,7 +51,7 @@ class Animals(private val models: Models, private val sizes: Sizes) {
             List(BEES) { models.find("bee") }.filterNotNull().mapIndexed { i, model ->
                 Bee(model, sizes.bee, i).also { entity.addChild(it.entity.shadows(casts = false)) }
             }
-        cat = models.find("cat")?.also { entity.addChild(it.shadows()) }
+        cat = models.find("cat")?.also { entity.addChild(it.shadows().apply { enabled = false }) }
         hedgehog = models.find("hedgehog")?.let { Hedgehog(it, sizes.hedgehog) }?.also { entity.addChild(it.entity.shadows()) }
         bed?.let { (at, turn) -> sleepAt(at, turn) }
         walk?.let { (from, to) -> walkAlong(from, to) }
@@ -63,7 +63,7 @@ class Animals(private val models: Models, private val sizes: Sizes) {
         cat?.apply {
             position = at.metres()
             quaternion = aboutY(degrees)
-            scale = Vector3(sizes.cat, sizes.cat, sizes.cat)
+            enabled = true
         }
     }
 

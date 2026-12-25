@@ -61,7 +61,7 @@ fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
     val scene = remember { Scene() }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
     DisposableEffect(Unit) { onDispose { scene.close() } }
-    val sounds = remember { Sounds(scene) }
+    val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
     var knowsSun by remember { mutableStateOf(save.getBoolean(KNOWS_SUN, false)) }
@@ -243,14 +243,7 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
     }
     DisposableEffect(Unit) { onDispose { sounds.close() } }
     LaunchedEffect(Unit) { snapshotFlow { game.garden }.collect { sounds.settle(it.things) } }
-    LaunchedEffect(Unit) {
-        snapshotFlow {
-                val day = if (game.sun.dayLength > 0) (game.hour - game.sun.sunrise) / game.sun.dayLength else 0.5
-                val wishes = game.garden.beds.size * game.level.seasons.size
-                day.toFloat() to if (wishes > 0) game.happy.size.toFloat() / wishes else 0f
-            }
-            .collect { (day, happyShare) -> sounds.follow(day, happyShare) }
-    }
+    LaunchedEffect(Unit) { sounds.follow(game) }
     LaunchedEffect(Unit) {
         // A tick each time the sun passes a full hour. A leap is a new garden, not a hand on the sun.
         snapshotFlow { game.levelIndex to floor(game.hour).toInt() }
@@ -271,18 +264,7 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
         sounds.turn(game.soundOn)
         onStopOrDispose { sounds.turn(false) }
     }
-    LaunchedEffect(Unit) {
-        var last = game.hour
-        snapshotFlow { game.sun.step(game.hour, SUN_NOTES) }
-            .drop(1)
-            .collect { step ->
-                // A hand that trembles between two notes plays only one.
-                if (abs(game.hour - last) > 0.1) {
-                    sounds.playSun(step)
-                    last = game.hour
-                }
-            }
-    }
+    LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunPosition } }
     LaunchedEffect(Unit) {
         snapshotFlow { game.tableTurn to game.levelIndex }
             .runningReduce { before, now ->

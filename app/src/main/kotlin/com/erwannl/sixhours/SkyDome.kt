@@ -20,6 +20,7 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -106,14 +107,19 @@ class SkyDome {
         }
     }
 
+    private var shown = Vec(0.0, -1.0, 0.0)
+
     /** Everything about the sun that costs next to nothing: done on every step. */
     fun moveSun(direction: Vec) {
         sun.position = (direction * SUN_AWAY).metres()
-        // Its glow is a flat picture that faces the player.
-        sun.quaternion = lightTowards(direction * -1.0)
         lamp.position = (direction * LAMP_AWAY).metres()
         lamp.quaternion = lightTowards(direction)
+        // Its glow is a flat picture that faces the player.
+        sun.quaternion = lightTowards(direction * -1.0)
 
+        // Each of the rest waits for the render thread, so only a change that shows is worth it.
+        if (abs(direction.y - shown.y) < 0.004) return
+        shown = direction
         // The same colours as on the table: low sun shines through more air, turns orange and weakens.
         val clear = clearness(direction)
         sunlight.color = Color4(1f, 0.52f + 0.41f * clear, 0.22f + 0.60f * clear, 1f)

@@ -4,16 +4,18 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,13 +25,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -37,21 +37,16 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.ViewCoordinateSpace
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
-import com.pico.spatial.ui.design.Button
-import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
 import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.geometry.Offset3D
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BedDay
@@ -59,6 +54,8 @@ import sixhours.Spot
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.eveningWalk
+import sixhours.propsAround
 import sixhours.standingSpot
 
 private const val TAG = "SixHours"
@@ -70,11 +67,8 @@ private const val DAY_IN_SECONDS = 24.0
 /** How far a hand that points from afar moves, in metres, to swing the sun through 45 degrees. */
 private const val ARM = 0.9f
 
-private val Moss = Color(0xF016302F)
-private val Cream = Color(0xFFF6EFE0)
-private val Mist = Color(0xFFD3DCD2)
-private val Gold = Color(0xFFF0B541)
-private val Fresh = Color(0xFF9CCB5A)
+/** The eyes open slowly on the garden. */
+private const val WAKING = 3000
 
 /** The garden from inside, exactly as it was left on the table. Only the sun can be moved here. */
 @Composable
@@ -82,7 +76,11 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
     val context = LocalContext.current
     val spot = remember { game.garden.standingSpot(game.level.place.latitude) }
     val scene = remember { InsideScene(game.garden, game.level.place, spot) }
-    val sounds = remember { InsideSounds(scene.land) }
+    val sounds = remember {
+        // The music has no place of its own here, so it comes from above.
+        val above = Vec(spot.x, 5.0, spot.z).metres()
+        Sounds(scene.land, still = scene.root, metre = 1f, score = above, effects = EFFECTS_INSIDE)
+    }
     val hand = remember { SunHand(game, spot, scene.root) }
     val veil = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
@@ -118,7 +116,22 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         // Everything is in memory now, but the first frame that shows it takes longer than the others.
         repeat(3) { withFrameNanos {} }
         scene.showHappy(game.happyNow)
-        veil.animateTo(0f, tween(1200)) { scene.showVeil(value) }
+        // Beside the fade, not before it: the garden never waits for its bench. The robin comes first, and is
+        // there before the veil is thin enough to see it arrive.
+        launch {
+            try {
+                val (props, walk) =
+                    withContext(Dispatchers.Default) {
+                        game.garden.propsAround(spot, game.sun).let { it to game.garden.eveningWalk(spot, it) }
+                    }
+                scene.decorate(props, walk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "the garden stays without its decorations", e)
+            }
+        }
+        veil.animateTo(0f, tween(WAKING)) { scene.showVeil(value) }
         Log.i(TAG, "inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
@@ -149,24 +162,18 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         } while (hour < sun.sunset)
         playing = false
     }
-    LaunchedEffect(Unit) { sounds.load() }
+    LaunchedEffect(Unit) {
+        scene.onTakeOff = sounds::rustle
+        sounds.settle(game.garden.things)
+        sounds.load()
+        sounds.glide()
+    }
+    LaunchedEffect(Unit) { sounds.follow(game) }
+    LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunNearby } }
     LifecycleStartEffect(game.soundOn) {
         sounds.turn(game.soundOn)
         onStopOrDispose { sounds.turn(false) }
     }
-    LaunchedEffect(Unit) {
-        var last = game.hour
-        snapshotFlow { game.sun.step(game.hour, SUN_NOTES) }
-            .drop(1)
-            .collect { step ->
-                // A hand that trembles between two notes plays only one.
-                if (abs(game.hour - last) > 0.1) {
-                    sounds.playSun(step, scene.sunNearby)
-                    last = game.hour
-                }
-            }
-    }
-
     SpatialView(
         modifier =
             Modifier.fillMaxSize().pointerInput(Unit) {
@@ -235,25 +242,27 @@ private fun Entity.show(panel: Entity, at: Vector3, size: Float) {
     addChild(panel)
 }
 
+/** A page of the almanac to hold on to: the hour, the day as a film, and the way back. */
 @Composable
 private fun Control(game: Game, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
     Column(
-        Modifier.clip(RoundedCornerShape(24.dp)).background(Moss).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.width(384.dp).page().padding(horizontal = 30.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(clock(game.hour), color = Gold, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "${game.level.place.label.substringBefore(',')}, ${game.season.label}",
-            color = Mist,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onPlay) { Text(if (playing) "Stop" else "Play the day") }
-            Button(onClick = onBack) { Text("Back to the table") }
-        }
-        Text("Pinch anywhere and drag to move the sun", color = Cream, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+        Hour(game)
+        Words("${game.level.place.label.substringBefore(',')}, ${game.season.label}", 22, color = InkSoft)
+        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.fillMaxWidth(), onClick = onPlay)
+        WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
+        Words("Pinch anywhere and drag to move the sun", 22, lines = 2, align = TextAlign.Center)
+    }
+
+/** On its own, so that the rest of the page is not drawn again for every step of the sun. */
+@Composable
+private fun Hour(game: Game) =
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Sketch(SUN, Modifier.size(44.dp), BrassInk)
+        Words(clock(game.hour), 46, weight = FontWeight.Bold, book = true)
     }
 
 /** What the bed gets in the whole day, and whether the sun is on it now. */
@@ -261,20 +270,23 @@ private fun Control(game: Game, playing: Boolean, onPlay: () -> Unit, onBack: ()
 private fun BedSign(game: Game, bed: Thing) {
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
-    val lit = game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour))
-    val happy = day.hours in crop.hours
-    Column(
-        Modifier.clip(RoundedCornerShape(18.dp)).background(Moss).padding(horizontal = 18.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val lit by remember { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour)) } }
+    val mood = Mood.of(crop, day.hours)
+    val happy = mood == Mood.HAPPY
+    Row(
+        Modifier.card(Paper, edge = if (happy) Leaf else Brass, edgeWidth = 3.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("${crop.label}: ${crop.wish}", color = Cream, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-        Text(
-            String.format(Locale.ROOT, "%.1f h of sun today", day.hours),
-            color = if (happy) Fresh else Gold,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(if (lit) "In the sun now" else "In the shade now", color = if (lit) Gold else Mist, fontSize = 20.sp)
+        Sketch(drawingOf(crop), Modifier.size(72.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Words("${crop.label}: ${crop.wish}", 24, weight = FontWeight.Bold, book = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words("${oneDigit(day.hours)} h today", 26, color = mood.color, weight = FontWeight.Bold)
+                MoodWords(mood, 22)
+            }
+            Words(if (lit) "In the sun now" else "In the shade now", 22, color = if (lit) BrassInk else Night)
+        }
     }
 }
 
