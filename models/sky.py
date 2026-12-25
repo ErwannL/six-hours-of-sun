@@ -1,0 +1,340 @@
+"""What lies around the full-size garden: clouds, a meadow, hedges and hills. Run: python3 sky.py [names].
+
+Makes meadow.glb, clouds.png and skylight.png. One unit is one metre; the plot is the 10 m square in the middle.
+"""
+import math
+import os
+import random
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bpy
+import numpy as np
+from mathutils import Vector
+from PIL import Image
+
+import plants
+from build import OUT
+from kit import clear, export, finish, linear, picture
+
+EDGE = 5.0
+NEAR = 17.0
+FAR = 78.0
+
+
+def srgb(px):
+    px = np.clip(px, 0, 1)
+    return np.where(px <= 0.0031308, px * 12.92, 1.055 * px ** (1 / 2.4) - 0.055)
+
+
+class Noise:
+    """Soft random hills over an endless plane."""
+
+    def __init__(self, seed):
+        self.grid = np.random.default_rng(seed).random((256, 256)).astype(np.float32)
+
+    def at(self, x, y):
+        x, y = np.asarray(x, np.float64), np.asarray(y, np.float64)
+        i, j = np.floor(x).astype(int), np.floor(y).astype(int)
+        u, v = x - i, y - j
+        u, v = u * u * u * (u * (u * 6 - 15) + 10), v * v * v * (v * (v * 6 - 15) + 10)
+        g = self.grid
+        a = g[j % 256, i % 256] * (1 - u) + g[j % 256, (i + 1) % 256] * u
+        b = g[(j + 1) % 256, i % 256] * (1 - u) + g[(j + 1) % 256, (i + 1) % 256] * u
+        return a * (1 - v) + b * v
+
+    def rough(self, x, y, octaves=5, fall=0.5):
+        total, size, sum_ = 0, 1.0, 0
+        for k in range(octaves):
+            total = total + size * self.at(np.asarray(x) * 2**k + 17.3 * k, np.asarray(y) * 2**k + 9.1 * k)
+            sum_ += size
+            size *= fall
+        return total / sum_
+
+
+HILLS = Noise(21)
+
+
+def ground(x, y):
+    """Flat around the garden, then rolling, low enough to leave the sun its whole day but the first minutes."""
+    r = math.hypot(x, y)
+    rise = min(max((r - 14) / (FAR - 14), 0), 1)
+    rise = rise * rise * (3 - 2 * rise)
+    return -0.02 + rise * (0.4 + 5.2 * float(HILLS.rough(x / 34 + 50, y / 34 + 50, 3)) ** 1.6) - 0.02 * rise
+
+
+# ---------------------------------------------------------------- pictures
+
+
+def clouds(width=2048, height=512):
+    """Seen from below: left to right all around, bottom to top from the horizon to straight up.
+
+    White on black, because the game adds this picture to the sky: no edges to go grey.
+    """
+    n = Noise(5)
+    a = (np.arange(width) + 0.5) / width * 2 * math.pi
+    e = (np.arange(height) + 0.5) / height * math.pi / 2
+    a, e = np.meshgrid(a, e)
+    # A flat layer of cloud, which draws together towards the horizon like the real one.
+    reach = np.cos(e) / (np.sin(e) + 0.13)
+    x, y = np.sin(a) * reach * 1.25 + 80, np.cos(a) * reach * 1.25 + 80
+    bend = n.rough(x * 1.1 + 31, y * 1.1, 3)
+    x, y = x + bend * 0.7, y + bend * 0.5
+    cover = n.rough(x * 0.55 + 3, y * 0.55 + 90, 3)
+    puff = n.rough(x * 1.5, y * 1.5, 7, 0.55)
+    thick = np.clip((puff * 0.62 + cover * 0.62 - 0.66) * 4.2, 0, 1)
+    thick = thick * thick * (3 - 2 * thick)
+    # The same cloud a little further along: where that is thinner, light comes through the edge.
+    beside = np.clip((n.rough((x + 0.12) * 1.5, (y + 0.09) * 1.5, 5, 0.55) * 0.62 + cover * 0.62 - 0.66) * 4.2, 0, 1)
+    light = 0.62 + 0.38 * np.clip(0.5 + (thick - beside) * 1.6, 0, 1)
+    haze = np.clip(e / 0.13, 0, 1) ** 1.5
+    veil = np.clip(n.rough(x * 0.35 + 7, y * 1.3 + 40, 5, 0.6) - 0.5, 0, 1) * 0.5
+    px = np.clip(thick * light * 0.82 + veil * (1 - thick), 0, 1) * haze
+    Image.fromarray((px[::-1] * 255).astype("uint8")).convert("RGB").save(os.path.join(OUT, "clouds.png"), optimize=True)
+
+
+def skylight(width=256):
+    """The light that comes from everywhere but the sun: blue from above, green from the grass."""
+    height = width // 2
+    e = (0.5 - (np.arange(height) + 0.5) / height) * math.pi
+    up = np.clip(np.sin(e), -1, 1)[:, None]
+    top, low, grass = (np.array(linear(c)[:3]) for c in ("#6FA3DC", "#DCEAF2", "#6E7F45"))
+    above = low + (top - low) * np.clip(up, 0, 1) ** 0.6
+    px = np.where(up > 0, above, grass * (0.75 + 0.25 * (1 + up)))
+    px = np.repeat(px[:, None, :], width, 1)
+    Image.fromarray((srgb(px) * 255).astype("uint8")).save(os.path.join(OUT, "skylight.png"))
+
+
+def country(size=1024):
+    """The land from above, from the meadow to the hills: fields that pale and turn blue with distance."""
+    n = Noise(33)
+    c = ((np.arange(size) + 0.5) / size * 2 - 1) * FAR
+    x, y = np.meshgrid(c, c)
+    r = np.hypot(x, y)
+    wx, wy = x + 7 * n.rough(x / 20, y / 20, 3), y + 7 * n.rough(x / 20 + 40, y / 20, 3)
+    fields = np.array([linear(h)[:3] for h in ("#6F8C3C", "#8FA04A", "#5F7F38", "#B9A95C", "#7C9A44", "#A3A852")])
+    which = (np.floor(wx / 23).astype(int) * 7 + np.floor(wy / 17).astype(int) * 13) % len(fields)
+    px = fields[which]
+    line = np.minimum(np.abs((wx / 23) % 1 - 0.5), np.abs((wy / 17) % 1 - 0.5))
+    line = np.minimum(np.minimum((wx / 23) % 1, 1 - (wx / 23) % 1) * 23, np.minimum((wy / 17) % 1, 1 - (wy / 17) % 1) * 17)
+    px = np.where((line < 0.8)[..., None], np.array(linear("#3F5A2A")[:3]), px)
+    meadow = np.array(linear("#6B8B38")[:3])
+    part = np.clip((r - NEAR) / 9, 0, 1)[..., None]
+    px = meadow * (1 - part) + px * part
+    px = px * (0.72 + 0.56 * n.rough(x * 0.9, y * 0.9, 5, 0.65))[..., None]
+    far = np.clip((r - 26) / (FAR - 26), 0, 1)[..., None] ** 0.9 * 0.62
+    px = px * (1 - far) + np.array(linear("#8FA9BC")[:3]) * far
+    return picture("country", srgb(px), (size, size), False)
+
+
+def turf():
+    return picture("turf", srgb(plants.turf_picture()), (512, 512), False)
+
+
+# ---------------------------------------------------------------- shapes
+
+
+def patch(name, verts, faces, uv, image, rough, normals=None):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    layer = mesh.uv_layers.new(name="UVMap")
+    for loop in mesh.loops:
+        layer.data[loop.index].uv = uv[loop.vertex_index]
+    mesh.shade_smooth()
+    if normals:
+        mesh.normals_split_custom_set_from_vertices(normals)
+    ob = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(ob)
+    return finish(ob, {"colour": image, "roughness": rough})
+
+
+def rings(radii, sides):
+    v = [(math.cos(2 * math.pi * s / sides) * r, math.sin(2 * math.pi * s / sides) * r) for r in radii for s in range(sides)]
+    f = []
+    for k in range(len(radii) - 1):
+        for s in range(sides):
+            t = (s + 1) % sides
+            f.append((k * sides + s, (k + 1) * sides + s, (k + 1) * sides + t, k * sides + t))
+    return [(x, y, ground(x, y)) for x, y in v], f
+
+
+def meadow(image):
+    # The middle is left open under the plot, which has a lawn of its own.
+    v, f = rings([4.6, 8, 12, NEAR + 1], 48)
+    near = patch("meadow", v, f, [(x / 4.2, y / 4.2) for x, y, _ in v], turf(), 0.95)
+    v, f = rings([NEAR, 20, 24, 28, 33, 38, 44, 50, 56, 62, 68, 73, FAR], 72)
+    land = patch("country", [(x, y, z - (0.03 if math.hypot(x, y) < NEAR + 0.5 else 0)) for x, y, z in v], f, [(x / FAR / 2 + 0.5, y / FAR / 2 + 0.5) for x, y, _ in v], country(), 1.0)
+    return [near, land, edging(), tufts(image), hedges(image)]
+
+
+def edging():
+    """A line of bricks set in the ground between the mown lawn and the meadow."""
+    rng = np.random.default_rng(3)
+    tones = [linear(c)[:3] for c in ("#8C5A44", "#A06A4E", "#7A4C3C", "#B08468", "#94664F", "#6F5A4E", "#A97A5E", "#86604C")]
+    px = np.zeros((64, 512, 3))
+    for i, tone in enumerate(tones):
+        speck = rng.normal(1, 0.10, (64, 64, 1)) * (0.9 + 0.2 * rng.random((8, 8)).repeat(8, 0).repeat(8, 1)[..., None])
+        px[:, i * 64 : (i + 1) * 64] = np.array(tone) * speck
+    image = picture("bricks", srgb(px), (512, 64), False)
+    v, f, uv, n = [], [], [], []
+    count = 46
+    for side in range(4):
+        turn = side * math.pi / 2
+        for i in range(count):
+            along = -EDGE + (i + 0.5) * (2 * EDGE + 0.12) / count
+            long, wide = (2 * EDGE + 0.12) / count / 2 - 0.006, 0.055
+            high, lean = random.uniform(0.022, 0.05), random.uniform(-0.05, 0.05)
+            tone = random.randrange(len(tones))
+            foot = [(-long, -wide), (long, -wide), (long, wide), (-long, wide)]
+            slim = [(x * 0.94, y * 0.88) for x, y in foot]
+            corners = [(x, y, -0.06) for x, y in foot] + [(x, y, high - 0.008) for x, y in foot] + [(x, y, high) for x, y in slim]
+            quads = [(a + k, b + k, b + k + 4, a + k + 4) for k in (0, 4) for a, b in ((0, 1), (1, 2), (2, 3), (3, 0))] + [(8, 9, 10, 11)]
+            for quad in quads:
+                start = len(v)
+                p = [Vector(corners[q]) for q in quad]
+                p = [Vector((q.x * math.cos(lean) - q.y * math.sin(lean) + along, q.x * math.sin(lean) + q.y * math.cos(lean) - EDGE - wide, q.z)) for q in p]
+                p = [Vector((q.x * math.cos(turn) - q.y * math.sin(turn), q.x * math.sin(turn) + q.y * math.cos(turn), q.z)) for q in p]
+                up = (p[1] - p[0]).cross(p[2] - p[0]).normalized()
+                v += [tuple(q) for q in p]
+                n += [tuple(up)] * 4
+                uv += [((tone + 0.08 + 0.84 * a) / len(tones), 0.05 + 0.9 * b) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+                f.append((start, start + 1, start + 2, start + 3))
+    return patch("edging", v, f, uv, image, 0.9, n)
+
+
+def outside(reach):
+    """A random place in the meadow, nearer places more often."""
+    while True:
+        r = EDGE + 0.25 + (reach - EDGE) * random.random() ** 1.9
+        x, y = random.uniform(-r, r), random.choice((-r, r))
+        if random.random() < 0.5:
+            x, y = y, x
+        if math.hypot(x, y) < reach:
+            return x, y
+
+
+def tufts(image):
+    """Grass nobody mows, with poppies, daisies and dry stalks."""
+    p = plants.Plant()
+    patches = Noise(8)
+    for _ in range(850):
+        cx, cy = outside(NEAR)
+        lush = float(patches.rough(cx / 3 + 20, cy / 3 + 20, 3))
+        kind = random.choices(("stem", "lettuce", "sad", "tomato"), (5, 1.2, 1.6 * lush, 2))[0]
+        for _ in range(7):
+            x, y = cx + random.gauss(0, 0.09), cy + random.gauss(0, 0.09)
+            if max(abs(x), abs(y)) < EDGE + 0.15:
+                continue
+            tall = random.uniform(0.12, 0.26) + 0.24 * lush
+            a, b, w = random.uniform(0, 2 * math.pi), random.uniform(0, 2 * math.pi), random.uniform(0.005, 0.009)
+            lean = tall * random.uniform(0.1, 0.5)
+            s = len(p.v)
+            z = ground(x, y)
+            foot, top = Vector((math.cos(a) * w, math.sin(a) * w, 0)), Vector((math.cos(b) * lean, math.sin(b) * lean, tall))
+            at = Vector((x, y, z))
+            mid = at + top * 0.55 + Vector((-top.x * 0.2, -top.y * 0.2, tall * 0.06))
+            p.v += [at - foot, at + foot, mid - foot * 0.75, mid + foot * 0.75, at + top]
+            dim = random.uniform(-0.1, 0.1)
+            p.uv += [p.cell(kind, 0.3, 0.3, 0.1), p.cell(kind, 0.3, 0.7, 0.1), p.cell(kind, 0.62 + dim, 0.3, 0.6), p.cell(kind, 0.62 + dim, 0.7, 0.6), p.cell(kind, 0.85, 0.5, 0.9)]
+            p.n += [Vector((top.x, top.y, tall * 2)).normalized()] * 5
+            p.thin += [(s, s + 1, s + 3, s + 2), (s + 2, s + 3, s + 4)]
+    for _ in range(46):
+        cx, cy = outside(13)
+        kind = random.choices(("fruit", "flower", "bloom"), (4, 4, 1))[0]
+        for _ in range(random.randint(3, 8)):
+            x, y = cx + random.gauss(0, 0.35), cy + random.gauss(0, 0.35)
+            if max(abs(x), abs(y)) < EDGE + 0.2:
+                continue
+            z = ground(x, y)
+            tall = random.uniform(0.3, 0.52)
+            sway = Vector((random.gauss(0, 0.05), random.gauss(0, 0.05), 0))
+            head = Vector((x, y, z + tall)) + sway
+            p.stem([(x, y, z), tuple(head)], [0.003, 0.002], "stem", 0.6, 3)
+            petals, long, wide = (5, 0.034, 0.042) if kind == "fruit" else (8, 0.026, 0.013)
+            for k in range(petals):
+                a = k * 2 * math.pi / petals + sway.x * 9
+                p.leaf(head, (math.cos(a), math.sin(a), 0.55 if kind == "fruit" else 0.2), (0, 0, 1), long, wide, kind, 0.92, 0, 0, 1, tip=0.8)
+            p.ball(head + Vector((0, 0, 0.005)), 0.007, "stem" if kind == "fruit" else "sad", 0.9, 3, 5)
+    return p.done("tufts", image, 0.8)
+
+
+def hedge_clump(p, lumps, c, r, middle, size):
+    """One round clump, and leaves that lie on it like scales, so that its outline is ragged and its face is not."""
+
+    def bump(n):
+        return r * (0.8 + 0.4 * float(lumps.rough(n.x * 2.2 + c.x * 3 + 60, n.y * 2.2 + n.z * 2.7 + c.y * 3 + 60, 2)))
+
+    def tone(at, n):
+        return 0.34 + 0.34 * (at.z - middle.z) / size + 0.2 * n.z + random.uniform(-0.07, 0.07)
+
+    rows, sides = 5, 8
+    start = len(p.v)
+    for i in range(rows + 1):
+        for s in range(sides + 1):
+            e, a = math.pi * i / rows, 2 * math.pi * (s % sides) / sides
+            n = Vector((math.sin(e) * math.cos(a), math.sin(e) * math.sin(a), math.cos(e)))
+            at = c + n * bump(n)
+            p.v.append(at)
+            p.n.append(((at - middle).normalized() + n).normalized())
+            p.uv.append(p.cell("tree", tone(at, n) - 0.08, 0.4, 0.5))
+    for i in range(rows):
+        for s in range(sides):
+            b = start + i * (sides + 1) + s
+            p.f.append((b, b + sides + 1, b + sides + 2, b + 1))
+    for _ in range(34):
+        d = plants.rand_dir()
+        if d.z < -0.6:
+            continue
+        at = c + d * bump(d) * 0.96
+        flat = d.cross(plants.rand_dir()).normalized()
+        side = d.cross(flat) * r * 0.2
+        s = len(p.v)
+        p.v += [at - flat * r * 0.2 - side, at - flat * r * 0.2 + side, at + flat * r * 0.3 + d * r * 0.2]
+        p.n += [((at - middle).normalized() + d).normalized()] * 3
+        light = tone(at, d) + 0.05
+        p.uv += [p.cell("tree", light, 0.25, 0.2), p.cell("tree", light, 0.75, 0.2), p.cell("tree", light, 0.5, 0.9)]
+        up = (p.v[s + 1] - p.v[s]).cross(p.v[s + 2] - p.v[s])
+        p.f.append((s, s + 1, s + 2) if up.dot(d) > 0 else (s, s + 2, s + 1))
+
+
+def hedges(image):
+    """Bushes and round trees in lines between the fields. Far away, so a rough shape and big leaves will do."""
+    p = plants.Plant()
+    lumps = Noise(14)
+    places = []
+    for a, r, bend, length in ((0.2, 33, 0.10, 11), (1.5, 38, -0.08, 9), (2.5, 31, 0.06, 10), (3.6, 40, 0.09, 12), (4.7, 34, -0.05, 9), (5.5, 43, 0.05, 11)):
+        for i in range(length):
+            t = a + (i - length / 2) * 2.3 / r
+            q = r + bend * r * math.sin(i * 0.8) + random.uniform(-0.6, 0.6)
+            tree = random.random() < 0.18
+            places.append((math.cos(t) * q, math.sin(t) * q, random.uniform(2.0, 3.0) if tree else random.uniform(1.0, 1.7), tree))
+    for _ in range(26):
+        t, q = random.uniform(0, 2 * math.pi), random.uniform(42, 66)
+        places.append((math.cos(t) * q, math.sin(t) * q, random.uniform(2.0, 3.6), True))
+    for x, y, size, tree in places:
+        foot = ground(x, y)
+        if tree:
+            p.stem([(x, y, foot - 0.2), (x, y, foot + size * 0.9)], [size * 0.08, size * 0.05], "sad", 0.15, 5)
+        middle = Vector((x, y, foot + size * (1.35 if tree else 0.4)))
+        # A crown is a few round clumps grown into each other.
+        clumps = [(middle, size * 0.72)]
+        for k in range(5 if tree else 3):
+            t = k * 2.4 + random.uniform(-0.5, 0.5)
+            out = size * random.uniform(0.4, 0.62)
+            high = size * (random.uniform(-0.25, 0.6) if tree else random.uniform(-0.1, 0.3))
+            clumps.append((middle + Vector((math.cos(t) * out, math.sin(t) * out, high)), size * random.uniform(0.36, 0.52)))
+        for c, r in clumps:
+            hedge_clump(p, lumps, c, r, middle, size)
+    return p.done("hedges", image, 0.95)
+
+
+if __name__ == "__main__":
+    wanted = sys.argv[1:] or ["clouds", "skylight", "meadow"]
+    random.seed("meadow")
+    if "clouds" in wanted:
+        clouds()
+    if "skylight" in wanted:
+        skylight()
+    if "meadow" in wanted:
+        clear()
+        export(meadow(plants.foliage_picture()), os.path.join(OUT, "meadow.glb"))

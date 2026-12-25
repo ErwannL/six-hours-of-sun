@@ -1,0 +1,117 @@
+package com.erwannl.sixhours
+
+import com.pico.spatial.core.ecs.BoundingBox
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.math.Vector2
+import com.pico.spatial.core.math.Vector3
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.random.Random
+import sixhours.Garden
+import sixhours.Kind
+import sixhours.PLOT
+import sixhours.Spot
+import sixhours.distance
+
+private const val CELL = 0.25
+private const val HALF = PLOT / 2
+
+/** A mesh may have more, but smaller ones are left out when they are behind the player. */
+private const val MOST_POINTS = 30_000
+
+/** How the grass grows at one distance: blades on a square of [CELL], half their width, and whether they bend. */
+private enum class Grass(val until: Double, val blades: Int, val half: Double, val bends: Boolean) {
+    AT_ONES_FEET(1.7, 100, 0.0028, true),
+    NEAR(3.4, 34, 0.0045, false),
+    FAR(Double.MAX_VALUE, 12, 0.0075, false),
+}
+
+/**
+ * The lawn for someone who stands in it. The one on the table has a blade every 5 cm: fine from above,
+ * coarse at one's feet. This one is dense around [spot] and thins out where the eye cannot tell.
+ *
+ * Every blade takes its colour from the ground it stands on, through the same picture.
+ */
+fun lawnModels(garden: Garden, spot: Spot): List<Pair<MeshModel, BoundingBox>> {
+    val random = Random(6)
+    val solid = garden.things.filter { it.kind != Kind.TREE && it.kind != Kind.FENCE }
+    val cells = (PLOT / CELL).toInt()
+    val done = mutableListOf<Pair<MeshModel, BoundingBox>>()
+    var turf = Turf()
+    for (row in 0 until cells) {
+        for (column in 0 until cells) {
+            val west = column * CELL - HALF
+            val north = row * CELL - HALF
+            val far = hypot(west + CELL / 2 - spot.x, north + CELL / 2 - spot.z)
+            val grass = Grass.entries.first { far < it.until }
+            repeat(grass.blades) {
+                val x = west + random.nextDouble() * CELL
+                val z = north + random.nextDouble() * CELL
+                if (solid.none { it.distance(x, z) == 0.0 }) turf.blade(x, z, grass, random)
+            }
+            if (turf.positions.size > MOST_POINTS) {
+                done += turf.model()
+                turf = Turf()
+            }
+        }
+    }
+    if (turf.positions.isNotEmpty()) done += turf.model()
+    return done
+}
+
+fun Pair<MeshModel, BoundingBox>.mesh() = MeshResource.createWithMeshModel(first, second, "lawn")
+
+private class Turf {
+    val positions = ArrayList<Vector3>(MOST_POINTS + 600)
+    private val normals = ArrayList<Vector3>(MOST_POINTS + 600)
+    private val uv = ArrayList<Vector2>(MOST_POINTS + 600)
+    private val triangles = ArrayList<Int>(MOST_POINTS * 4)
+
+    fun blade(x: Double, z: Double, grass: Grass, random: Random) {
+        val tall = random.nextDouble(0.035, 0.075)
+        val lean = tall * random.nextDouble(0.15, 0.7)
+        val half = grass.half * random.nextDouble(0.8, 1.3)
+        val a = random.nextDouble(2 * PI)
+        val b = random.nextDouble(2 * PI)
+        val (sideX, sideZ) = cos(a) * half to sin(a) * half
+        val (tipX, tipZ) = cos(b) * lean to sin(b) * lean
+        val first = positions.size
+        point(x - sideX, 0.0, z - sideZ)
+        point(x + sideX, 0.0, z + sideZ)
+        if (grass.bends) {
+            point(x + tipX * 0.35 - sideX * 0.8, tall * 0.6, z + tipZ * 0.35 - sideZ * 0.8)
+            point(x + tipX * 0.35 + sideX * 0.8, tall * 0.6, z + tipZ * 0.35 + sideZ * 0.8)
+        }
+        point(x + tipX, tall, z + tipZ)
+        val count = positions.size - first
+        // Each triangle twice, once for either side. One drawn from both sides would turn its light round.
+        for (i in 0 until count - 2) {
+            val (p, q, r) = Triple(first + i, first + i + 1, first + i + 2)
+            triangles.addAll(listOf(p, q, r, p, r, q))
+        }
+        // Blades share the light of the ground, or the lawn sparkles like broken glass.
+        val normal = Vector3((tipX * 4).toFloat(), 1f, (tipZ * 4).toFloat()).normalize()
+        val u = ((x + (random.nextDouble() - 0.5) * 0.1) / PLOT + 0.5).coerceIn(0.002, 0.998)
+        val v = (0.5 - (z + (random.nextDouble() - 0.5) * 0.1) / PLOT).coerceIn(0.002, 0.998)
+        val spot = Vector2(u.toFloat(), v.toFloat())
+        repeat(count) {
+            normals += normal
+            uv += spot
+        }
+    }
+
+    private fun point(x: Double, y: Double, z: Double) {
+        positions += Vector3(x.toFloat(), y.toFloat(), z.toFloat())
+    }
+
+    fun model(): Pair<MeshModel, BoundingBox> {
+        val north = positions.minOf { it.z }
+        val south = positions.maxOf { it.z }
+        val wide = HALF.toFloat() + 0.1f
+        return MeshModel(positions, triangles, normals, emptyList(), uv) to
+            BoundingBox(Vector3(-wide, 0f, north), Vector3(wide, 0.1f, south))
+    }
+}

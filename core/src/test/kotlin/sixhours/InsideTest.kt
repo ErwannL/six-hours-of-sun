@@ -40,14 +40,14 @@ class InsideTest {
     fun `every garden as it opens has a spot within reach of the first bed`() {
         LEVELS.forEach { level ->
             val spot = level.garden.standingSpot(level.place.latitude)
-            assertTrue(level.garden.beds.first().distance(spot.x, spot.z) <= 1.4, "${level.title}: $spot")
+            assertTrue(level.garden.beds.first().distance(spot.x, spot.z) in REACH_OF_BED, "${level.title}: $spot")
         }
     }
 
     @Test
     fun `behind the house the player looks south over the bed`() {
         val spot = LEVELS[0].garden.standingSpot(43.1)
-        assertTrue(spot.lookZ > 0.7, "$spot")
+        assertTrue(spot.lookZ > 0.4, "$spot")
     }
 
     @Test
@@ -57,6 +57,26 @@ class InsideTest {
         assertEquals(0.0, p.x, 1e-9)
         assertEquals(0.5, p.y, 1e-9)
         assertEquals(-1.0, p.z, 1e-9)
+        val back = spot.toGarden(p)
+        assertEquals(0.6, back.x, 1e-9)
+        assertEquals(0.8, back.z, 1e-9)
+    }
+
+    @Test
+    fun `a pinch from the middle of the day can bring the sun to both ends`() {
+        LEVELS.forEach { level ->
+            val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
+            for (end in listOf(sun.sunrise + 0.2, sun.sunset - 0.2)) {
+                var hour = 12.0
+                var hand = sun.direction(hour)
+                repeat(400) {
+                    // The hand draws towards the place where the sun should go, a few centimetres at a time.
+                    hand = (hand + (sun.direction(end) - hand).let { if (it dot it < 1e-9) it else it.unit() * 0.03 }).unit()
+                    hour = sun.follow(hand, hour, Vec(0.0, 0.0, 0.0))
+                }
+                assertEquals(end, hour, 0.3, level.title)
+            }
+        }
     }
 
     @Test

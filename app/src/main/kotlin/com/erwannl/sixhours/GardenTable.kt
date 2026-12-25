@@ -1,6 +1,5 @@
 package com.erwannl.sixhours
 
-import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.animation.core.Animatable
@@ -42,15 +41,10 @@ import sixhours.Vec
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable() {
+fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val save = remember { context.getSharedPreferences("game", Context.MODE_PRIVATE) }
-    val game = remember {
-        Game().apply {
-            LaunchActivity.levelToTest?.let { open(it) } ?: resume(save.getString(LAST_GARDEN, null))
-        }
-    }
     val scene = remember { Scene() }
+    DisposableEffect(Unit) { onDispose { scene.close() } }
     val sounds = remember { Sounds(scene) }
     val hand = remember { Hand(game, scene, sounds) }
 
@@ -79,7 +73,7 @@ fun GardenTable() {
         snapshotFlow { game.saved() }
             .collectLatest {
                 delay(300)
-                save.edit().putString(LAST_GARDEN, it).apply()
+                saveGarden(context, it)
             }
     }
     PlaySounds(game, sounds)
@@ -159,7 +153,7 @@ fun GardenTable() {
             attachments.entity(HOUR)?.let(scene::carryLabel)
         },
         attachments = {
-            AttachmentPanel(PANEL) { Panel(game) }
+            AttachmentPanel(PANEL) { Panel(game, onStepInside) }
             AttachmentPanel(HOUR) { HourSign(game) }
         },
     )
@@ -168,7 +162,6 @@ fun GardenTable() {
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
 private const val HOUR = "hour"
-private const val LAST_GARDEN = "last garden"
 
 /** The sounds that follow the garden itself. The hand plays its own. */
 @Composable

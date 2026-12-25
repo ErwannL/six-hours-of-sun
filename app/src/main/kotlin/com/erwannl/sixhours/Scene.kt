@@ -231,6 +231,12 @@ class Scene {
         crown?.quaternion = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
     }
 
+    /** Frees every model: the full-size garden is about to load its own. */
+    fun close() {
+        (listOf(root) + built.values).forEach { if (it.valid) it.destroy(true) }
+        models.close()
+    }
+
     private var crown: Entity? = null
 
     private suspend fun model(name: String) =
@@ -307,7 +313,7 @@ private class Paint {
         }
 }
 
-private fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, metal: Float = 0f) =
+fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, metal: Float = 0f) =
     PhysicallyBasedMaterial.create(mode).apply {
         setBaseColor(colour(hex))
         setRoughness(rough)
@@ -316,7 +322,7 @@ private fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, m
         toGlobal()
     }
 
-private fun colour(hex: Int) = Color4.fromSRGBHex("#%06X".format(hex))
+fun colour(hex: Int) = Color4.fromSRGBHex("#%06X".format(hex))
 
 private fun box(w: Float, h: Float, d: Float, material: Material) =
     ModelEntity(MeshResource.createBox(Vector3(w, h, d), 0f), material)
@@ -426,7 +432,7 @@ fun aboutY(degrees: Float) = Quat(0f, sine(degrees), 0f, cosine(degrees))
 fun aboutZ(degrees: Float) = Quat(0f, 0f, sine(degrees), cosine(degrees))
 
 /** A light shines along its own -z axis: this turns -z to point away from the sun. */
-private fun lightTowards(sun: Vec): Quat {
+fun lightTowards(sun: Vec): Quat {
     // Shortest turn from (0, 0, -1) to -sun: axis = from × to, w = 1 + from · to.
     val w = 1 + sun.z
     if (w < 1e-6) return aboutY(180f)

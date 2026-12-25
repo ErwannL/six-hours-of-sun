@@ -38,7 +38,7 @@ private val Good = Color(0xFF9CCB5A)
 private const val DAY_IN_SECONDS = 9.0
 
 @Composable
-fun Panel(game: Game) {
+fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
     var playing by remember { mutableStateOf(false) }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
@@ -111,6 +111,7 @@ fun Panel(game: Game) {
             Button(onClick = { game.soundOn = !game.soundOn }) {
                 Text(if (game.soundOn) "Sound: on" else "Sound: off")
             }
+            onStepInside?.let { Button(onClick = it) { Text("Step inside") } }
         }
     }
 }
