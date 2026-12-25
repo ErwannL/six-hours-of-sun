@@ -296,7 +296,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      * a breath between two things: the table is still on show.
      */
     suspend fun build(lawn: List<Pair<MeshModel, BoundingBox>>, steps: Steps) {
-        land.addChild(ModelEntity(groundMesh().mine(), turf).shadows(casts = false))
+        land.addChild(ModelEntity(kept("ground") { groundMesh() }, turf).shadows(casts = false))
         for (thing in garden.things) {
             val standing = make(thing)
             standing.mover.jumpTo(thing)

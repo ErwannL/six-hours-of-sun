@@ -49,9 +49,9 @@ class Plants(private val well: Entity, private val sad: Entity) {
 
 /** What a swarm of butterflies has in common: each mesh is made on the main thread, while the table is not there yet. */
 class ButterflyShape {
-    val left = wingMesh(-1f)
-    val right = wingMesh(1f)
-    val body = MeshResource.createSphere(0.0008f)
+    val left = kept("left wing") { wingMesh(-1f) }
+    val right = kept("right wing") { wingMesh(1f) }
+    val body = kept("butterfly") { MeshResource.createSphere(0.0008f) }
 }
 
 /**

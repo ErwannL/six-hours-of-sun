@@ -75,8 +75,8 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
     private val spark = shining(0xFFF0B4)
     private val entity = Entity()
 
-    private val open = rayMesh(towardsTheSky = true)
-    private val stopped = rayMesh(towardsTheSky = false)
+    private val open = kept("open ray") { rayMesh(towardsTheSky = true) }
+    private val stopped = kept("stopped ray") { rayMesh(towardsTheSky = false) }
     private val sunny = List(STRANDS) { Strand(ModelEntity(open, gold)) }
     private val shady = List(STRANDS) { Strand(ModelEntity(stopped, cool)) }
 
@@ -84,10 +84,9 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
     private val nowLight = Strand(ModelEntity(open, bright))
     private val nowShade = Strand(ModelEntity(stopped, cool))
     private val strands = sunny + shady + nowLight + nowShade
-    private val drop = MeshResource.createSphere(look.spark * DRAWN)
+    private val drop = (look.spark * DRAWN).let { size -> kept("ball $size") { MeshResource.createSphere(size) } }
     private val sparks = List(look.sparks) { ModelEntity(drop, spark) }
 
-    private val glows = mutableMapOf<Kind, MeshResource>()
     private val glowing = List(THIEVES) { Glow() }
 
     private var thieves: Thieves? = null
@@ -320,7 +319,7 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
         }
 
         private fun body(kind: Kind) =
-            ModelEntity(glows.getOrPut(kind) { glowMesh(kind) }, cool).also {
+            ModelEntity(kept("glow of $kind") { glowMesh(kind) }, cool).also {
                 it.shadows(casts = false, receives = false)
                 it.enabled = false
                 entity.addChild(it)

@@ -72,7 +72,7 @@ private const val PETALS = 26
 /** Petals that drift down over the garden while the golden day goes by. */
 class Petals(materials: List<Material>) {
     val entity = Entity()
-    private val petals = petalMesh().let { mesh -> List(PETALS) { ModelEntity(mesh, materials[it % materials.size]) } }
+    private val petals = kept("petal") { petalMesh() }.let { mesh -> List(PETALS) { ModelEntity(mesh, materials[it % materials.size]) } }
 
     init {
         petals.forEach { entity.addChild(it) }

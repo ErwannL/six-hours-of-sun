@@ -32,7 +32,7 @@ class LittleSun {
         shining(0xFFC24A, BlendingMode.ADD).apply {
             // It must not hide what is behind it.
             setDepthWrite(false)
-            setBaseColorTexture(TextureResource.create(glowPicture { far -> glare(far).pow(1 / 2.2) }))
+            setBaseColorTexture(kept("glare") { TextureResource.create(glowPicture { far -> glare(far).pow(1 / 2.2) }) })
         }
 
     /** Against a white wall added light is lost. This is a veil of plain gold, which shows on anything. */
@@ -53,8 +53,8 @@ class LittleSun {
 
     init {
         // In front of the ball, so that the glare lies over it too. The veil is behind.
-        halo.addChild(ModelEntity(squareMesh(2 * GLOW), light).at(0f, 0f, RADIUS * 1.04f))
-        halo.addChild(ModelEntity(veilMesh(), veil))
+        halo.addChild(ModelEntity(kept("glow") { squareMesh(2 * GLOW) }, light).at(0f, 0f, RADIUS * 1.04f))
+        halo.addChild(ModelEntity(kept("veil") { veilMesh() }, veil))
         ball.addChild(halo)
     }
 

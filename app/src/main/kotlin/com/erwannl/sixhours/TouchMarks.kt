@@ -63,7 +63,7 @@ class Outline(material: Material, private val cross: Boolean = false) {
     }
 }
 
-private fun bar(material: Material) = ModelEntity(MeshResource.createBox(Vector3(1f, 1f, 1f), 0f), material)
+private fun bar(material: Material) = ModelEntity(kept("bar") { MeshResource.createBox(Vector3(1f, 1f, 1f), 0f) }, material)
 
 /** Where the thing in hand will stand, and a cross where it cannot. */
 class Marks(brass: Material, red: Material, light: Material) {

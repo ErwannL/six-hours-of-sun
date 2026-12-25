@@ -69,7 +69,7 @@ class BedSign(wire: Material, private val room: Entity, table: Entity) {
         private set
 
     private var plate: Entity? = null
-    private val stem = ModelEntity(MeshResource.createBox(Vector3(0.0022f * DRAWN, 1f, 0.0022f * DRAWN), 0f), wire)
+    private val stem = ModelEntity(kept("stem") { MeshResource.createBox(Vector3(0.0022f * DRAWN, 1f, 0.0022f * DRAWN), 0f) }, wire)
     private var foot = Vector3.ZERO
     private var aim = Vector3.ZERO
     private var height = 0f

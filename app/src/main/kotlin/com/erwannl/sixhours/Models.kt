@@ -30,6 +30,19 @@ class Steps(private val what: String) {
     }
 }
 
+private val kept = mutableMapOf<String, Resource>()
+
+/**
+ * A shape or a picture that every table and every visit has in common. Each one made costs the main thread a moment,
+ * and a table has dozens of them: so [make] runs once for each [name], and nobody closes it. Main thread only.
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Resource> kept(name: String, make: () -> T): T =
+    kept[name]?.takeIf { it.valid } as T? ?: make().also {
+        it.toGlobal()
+        kept[name] = it
+    }
+
 /**
  * The models made by the scripts in models/. Each is loaded once for as long as the app runs, then copied
  * wherever it is needed: on the table, and in the full-size garden. Main thread only.

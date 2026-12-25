@@ -97,7 +97,7 @@ class Scene(private val models: Models) {
 
     private var swinging = false
 
-    private val paint = Paint()
+    private val paint = PAINT
 
     /** What stands in the garden now, by the id of the thing. */
     private val things = mutableMapOf<String, Standing>()
@@ -124,7 +124,7 @@ class Scene(private val models: Models) {
 
     private val turf = matt(BlendingMode.OPAQUE)
     private var turfTexture: TextureResource? = null
-    private val ground = ModelEntity(plotMesh(), turf)
+    private val ground = ModelEntity(kept("plot") { plotMesh() }, turf)
 
     private val littleSun = LittleSun()
     private val sunBall = littleSun.ball
@@ -200,7 +200,7 @@ class Scene(private val models: Models) {
             val high = 0.004f * DRAWN
             val along = 2 * out + thin
             val size = if (x == 0f) Vector3(along, high, thin) else Vector3(thin, high, along)
-            rim.addChild(ModelEntity(MeshResource.createBox(size, 0f), paint.brass).at(x, WOOD.toFloat() * SCALE + 0.0005f * DRAWN, z))
+            rim.addChild(ModelEntity(kept("rim ${size.x} ${size.z}") { MeshResource.createBox(size, 0f) }, paint.brass).at(x, WOOD.toFloat() * SCALE + 0.0005f * DRAWN, z))
         }
         // Wider and deeper than the wood, for a hand that is not precise, but never over the lawn.
         val shapes =
@@ -592,7 +592,7 @@ class Scene(private val models: Models) {
         closed = true
         (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
         // These were made to outlive the things they are on, and every new table makes its own.
-        (paint.all + littleSun.materials + turf).forEach { if (it.valid) it.close() }
+        (littleSun.materials + turf).forEach { if (it.valid) it.close() }
         turfTexture?.takeIf { it.valid }?.close()
     }
 
@@ -637,7 +637,7 @@ class Scene(private val models: Models) {
     /** A brass plate with an N, screwed to the north side of the tray. */
     private fun north(): Entity {
         val plate = Entity()
-        plate.addChild(ModelEntity(MeshResource.createCylinder(0.004f, 0.017f), paint.brass))
+        plate.addChild(ModelEntity(kept("plate") { MeshResource.createCylinder(0.004f, 0.017f) }, paint.brass))
         for (x in listOf(-0.0055f, 0.0055f)) {
             plate.addChild(box(0.003f, 0.002f, 0.017f, paint.dark).at(x, 0.003f, 0f))
         }
@@ -658,6 +658,9 @@ private const val SUNLIGHT = 2900f
 /** How far from the middle of the garden its light stands, in metres. */
 private const val SHADOW_FROM = 0.7f * DRAWN
 
+/** The colours of every table: made with the first one, like the shapes that are [kept]. */
+private val PAINT by lazy { Paint() }
+
 private class Paint {
     val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.5f, metal = 0.6f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
@@ -673,9 +676,6 @@ private class Paint {
     val petals = listOf(0xFFF4F0, 0xF7B9C6, 0xF9D77A).map { matt(BlendingMode.OPAQUE, it, rough = 0.8f) }
     val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
-
-    val all
-        get() = listOf(brass, dark, guide, stop, light, spark, window) + petals + wings
 
     /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. */
     fun showSun(clear: Float) {
@@ -705,10 +705,10 @@ internal fun matt(mode: BlendingMode, hex: Int = 0xFFFFFF, rough: Float = 0.9f, 
 internal fun colour(hex: Int) = Color4.fromSRGBHex("#%06X".format(hex))
 
 internal fun box(w: Float, h: Float, d: Float, material: Material) =
-    ModelEntity(MeshResource.createBox(Vector3(w, h, d), 0f), material)
+    ModelEntity(kept("box $w $h $d") { MeshResource.createBox(Vector3(w, h, d), 0f) }, material)
 
 internal fun ball(radius: Float, material: Material) =
-    ModelEntity(MeshResource.createSphere(radius), material)
+    ModelEntity(kept("ball $radius") { MeshResource.createSphere(radius) }, material)
 
 internal fun Entity.at(x: Float, y: Float, z: Float) = apply { position = Vector3(x, y, z) }
 

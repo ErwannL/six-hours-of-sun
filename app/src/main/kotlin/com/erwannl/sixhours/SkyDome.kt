@@ -75,7 +75,13 @@ class SkyDome {
     private val clouds = unlit(BlendingMode.ADD)
     private val disc = unlit(BlendingMode.OPAQUE)
     private val glow = unlit(BlendingMode.ADD)
-    private val meshes = listOf(domeMesh(CLOUDS, "clouds"), domeMesh(SKY, "sky", lowest = -90), MeshResource.createSphere(SUN_SIZE), squareMesh(GLOW_SIZE))
+    private val meshes =
+        listOf(
+            kept("clouds") { domeMesh(CLOUDS, "clouds") },
+            kept("sky") { domeMesh(SKY, "sky", lowest = -90) },
+            kept("sun") { MeshResource.createSphere(SUN_SIZE) },
+            kept("light around the sun") { squareMesh(GLOW_SIZE) },
+        )
     private val airDome = ModelEntity(meshes[1], air)
     private val hazeDome = ModelEntity(meshes[1], haze)
     private val cloudDome = ModelEntity(meshes[0], clouds)
@@ -94,7 +100,7 @@ class SkyDome {
         sun.addChild(ball)
         sun.addChild(ModelEntity(meshes[3], glow))
         glow.setBaseColorTexture(
-            TextureResource.create(glowPicture { far -> (0.5 * exp(-far * 12) + 0.4 * exp(-far * 4.5)) * (1 - far) })
+            kept("sunshine") { TextureResource.create(glowPicture { far -> (0.5 * exp(-far * 12) + 0.4 * exp(-far * 4.5)) * (1 - far) }) }
         )
         entity.addChild(sun)
         entity.shadows(casts = false, receives = false)
@@ -207,7 +213,7 @@ class SkyDome {
 
     /** Comes after the entities are gone. */
     fun close() {
-        (meshes + listOf(air, haze, clouds, disc, glow) + listOfNotNull(picture)).forEach { if (it.valid) it.close() }
+        (listOf(air, haze, clouds, disc, glow) + listOfNotNull(picture)).forEach { if (it.valid) it.close() }
     }
 
     companion object {

@@ -66,7 +66,8 @@ import sixhours.turning
 @Composable
 fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val scene = remember { Scene(Visit.models) }
+    val steps = remember { Steps("table") }
+    val scene = remember { Scene(Visit.models).also { steps.done("scene") } }
     val thieves = remember { SunThieves(game, scene) }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
     val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
@@ -100,7 +101,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 
     LaunchedEffect(Unit) {
+        steps.done("first frame")
         scene.load(game.garden.things, game.level.place)
+        steps.done("tray and lawn")
         var built: Any? = null
         snapshotFlow { game.garden to game.level.place }
             .collect { (garden, place) ->
@@ -119,6 +122,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         // Once the light lies on the lawn too, and two frames have shown it. A hidden volume may have no frames.
         snapshotFlow { standing >= 0 && painted }.first { it }
         withTimeoutOrNull(1000) { repeat(2) { withFrameNanos {} } }
+        steps.done("it stands")
         onStands()
     }
     LaunchedEffect(Unit) { snapshotFlow { Visit.shrinking }.collect { scene.root.shown(!it) } }
