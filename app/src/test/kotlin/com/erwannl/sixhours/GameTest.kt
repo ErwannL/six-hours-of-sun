@@ -1,0 +1,213 @@
+package com.erwannl.sixhours
+
+import kotlinx.coroutines.runBlocking
+import sixhours.Crop
+import sixhours.Kind
+import sixhours.LEVELS
+import sixhours.OWN_START
+import sixhours.Progress
+import sixhours.save
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class GameTest {
+    private fun Game.drag(id: String, x: Double, z: Double) {
+        grab(placing = true)
+        move(id, x, z)
+        release()
+    }
+
+    /** Does what the hints say until the garden is solved. */
+    private fun Game.solve() {
+        var asked = 0
+        while (!solved) {
+            assertTrue(asked++ < 10)
+            runBlocking { hint() }
+            val hint = assertNotNull(hint)
+            drag(hint.thingId, hint.x, hint.z)
+            if (garden[hint.thingId].turned != hint.turned) turn(hint.thingId)
+            // A spot that is only free for a turned thing.
+            drag(hint.thingId, hint.x, hint.z)
+        }
+    }
+
+    @Test
+    fun `a garden is only solved once the thing is let go`() {
+        val game = Game()
+        runBlocking { game.hint() }
+        val hint = game.hint!!
+        game.grab(placing = true)
+        game.move(hint.thingId, hint.x, hint.z)
+        assertFalse(game.solved)
+        assertEquals(0, game.stars(0))
+        assertEquals(0, game.moves)
+        game.release()
+        assertTrue(game.solved)
+        assertEquals(listOf(3, 1, 1), listOf(game.stars(0), game.best(0), game.moves))
+        assertNull(game.hint)
+    }
+
+    @Test
+    fun `dragging the sun is not a move and does not take the victory back`() {
+        val game = Game().apply { solve() }
+        game.grab(placing = false)
+        assertTrue(game.solved)
+        game.release()
+        assertEquals(1, game.moves)
+    }
+
+    @Test
+    fun `following the hints solves every garden, and opens them one after the other`() {
+        val game = Game()
+        for (i in LEVELS.indices) {
+            assertTrue(game.unlocked(i))
+            game.open(i)
+            game.solve()
+            assertTrue(game.stars(i) >= 2, "${LEVELS[i].title}: ${game.moves} moves")
+            assertEquals(i == LEVELS.lastIndex, game.isLast)
+        }
+        assertFalse(game.unlocked(LEVELS.size))
+        assertEquals(0, game.stars(99))
+    }
+
+    @Test
+    fun `a hint goes away when something else is done`() {
+        val game = Game().apply { open(1) }
+        runBlocking { game.hint() }
+        assertEquals("fern", game.hint?.thingId)
+        game.drag("tomato", -3.0, -1.0)
+        assertNull(game.hint)
+        runBlocking { game.hint() }
+        game.clearHint()
+        assertNull(game.hint)
+    }
+
+    @Test
+    fun `putting it back starts the count again and can be undone`() {
+        val game = Game().apply { open(1) }
+        game.drag("tomato", -3.0, -1.0)
+        game.turn("fence")
+        assertEquals(2, game.moves)
+        game.restart()
+        assertEquals(0, game.moves)
+        assertEquals(LEVELS[1].garden, game.garden)
+        game.undo()
+        assertEquals(2, game.moves)
+    }
+
+    @Test
+    fun `a new game takes up where the old one was, whichever text comes first`() {
+        val old = Game().apply { solve() }
+        old.open(1)
+        repeat(3) { old.drag("tomato", if (it % 2 == 0) -3.0 else -2.0, -1.0) }
+        val (saved, progress) = old.saved() to old.progress()
+        for (progressFirst in listOf(false, true)) {
+            val new = Game()
+            if (progressFirst) new.resumeProgress(progress)
+            new.resume(saved)
+            if (!progressFirst) new.resumeProgress(progress)
+            assertEquals(old.garden, new.garden)
+            assertEquals(listOf(1, 3, 3, 1), listOf(new.levelIndex, new.moves, new.stars(0), new.best(0)))
+            assertEquals(progress, new.progress())
+        }
+    }
+
+    @Test
+    fun `starting the game again does not make a clumsy victory a good one`() {
+        val old = Game()
+        repeat(4) { old.drag("tomato", if (it % 2 == 0) -1.0 else -1.5, 0.5) }
+        old.solve()
+        assertEquals(1, old.stars(0))
+        val new = Game().apply { resumeProgress(old.progress()); resume(old.saved()) }
+        assertTrue(new.solved)
+        assertEquals(1, new.stars(0))
+    }
+
+    @Test
+    fun `a save from before there was progress still opens, and keeps its gardens open`() {
+        val game = Game()
+        game.resume(save(LEVELS[5], LEVELS[5].garden.move("lettuce", 1.0, 0.0)))
+        game.resumeProgress(null)
+        assertEquals(5, game.levelIndex)
+        assertEquals(1, game.moves)
+        assertTrue(game.unlocked(5) && game.unlocked(2) && !game.unlocked(6))
+        game.resume("nonsense")
+        assertEquals(0, game.levelIndex)
+    }
+
+    @Test
+    fun `a solved save from before there was progress counts`() {
+        val solved = Game().apply { solve() }.saved()
+        val game = Game().apply { resume(solved); resumeProgress(null) }
+        assertEquals(3, game.stars(0))
+    }
+
+    @Test
+    fun `the player's own garden has no goal, any place and any day`() {
+        val game = Game().apply { openOwn() }
+        assertTrue(game.own && game.canAdd)
+        assertEquals(OWN_START, game.garden)
+        for (latitude in listOf(-80.0, 0.0, 69.6, 80.0)) for (day in listOf(1, 172, 355)) {
+            game.setLatitude(latitude)
+            game.setDay(day)
+            assertEquals(day, game.season.dayOfYear)
+            assertEquals(latitude, game.level.place.latitude)
+            assertTrue(game.days.getValue(game.season).isNotEmpty())
+            assertFalse(game.solved)
+        }
+        runBlocking { game.hint() }
+        assertNull(game.hint)
+        assertTrue(game.add(Kind.BED, Crop.FERN))
+        game.remove("house")
+        assertEquals(listOf("tomato", "tree", "fern"), game.garden.things.map { it.id })
+        game.undo()
+        assertEquals(4, game.garden.things.size)
+        while (game.canAdd) assertTrue(game.add(Kind.FENCE))
+        assertFalse(game.add(Kind.FENCE))
+    }
+
+    @Test
+    fun `the player's own garden is kept, when leaving it and when closing the game`() {
+        val game = Game().apply { openOwn() }
+        game.setLatitude(-33.9)
+        game.setDay(100)
+        game.remove("tree")
+        val made = game.garden
+        val closed = Game().apply { resume(game.saved()); resumeProgress(game.progress()) }
+        assertTrue(closed.own)
+        assertEquals(made, closed.garden)
+        assertEquals(-33.9, closed.level.place.latitude)
+        game.open(2)
+        val later = Game().apply { resume(game.saved()); resumeProgress(game.progress()) }
+        assertEquals(2, later.levelIndex)
+        later.openOwn()
+        assertEquals(made, later.garden)
+        assertEquals("10 April", later.season.label)
+    }
+
+    @Test
+    fun `things can only be added to one's own garden`() {
+        val game = Game()
+        assertFalse(game.canAdd || game.add(Kind.SHED))
+        game.remove("tree")
+        assertEquals(LEVELS[0].garden, game.garden)
+    }
+
+    @Test
+    fun `the hour goes round the clock where the sun never sets`() {
+        val game = Game().apply { open(LEVELS.indexOfFirst { it.title == "The sun that never sets" }) }
+        game.showHour(24.5)
+        assertEquals(0.5, game.hour, 1e-9)
+        game.open(0)
+        game.showHour(24.5)
+        assertEquals(game.sun.sunset, game.hour)
+    }
+
+    @Test
+    fun `a fresh game has nothing to tell`() =
+        assertEquals(Progress(reached = LEVELS[0].title, playing = LEVELS[0].title to 0), Progress.restore(Game().apply { resume(null) }.progress()))
+}

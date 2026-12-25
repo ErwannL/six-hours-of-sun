@@ -44,6 +44,14 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
     val sunset = 12 + halfDay
     val dayLength = 2 * halfDay
 
+    /** Under the midnight sun one day runs into the next, and so does a drag. */
+    val neverSets = dayLength >= 24
+
+    fun isUp(hour: Double) = neverSets || hour > sunrise && hour < sunset
+
+    /** The hour to show when somebody asks for [hour]: within the day, or round the clock if the sun never sets. */
+    fun within(hour: Double) = if (neverSets) hour.mod(24.0) else hour.coerceIn(sunrise, sunset)
+
     /** Unit vector from the garden towards the sun. */
     fun direction(hour: Double): Vec {
         val h = (hour - 12) * PI / 12
@@ -67,12 +75,15 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
      * guesswork. All three are measured from the middle of the plot, in lengths of the sun's path. The
      * sun never moves more than [REACH] hours at once, or it would jump across the day where its path
      * crosses itself in the player's view.
+     *
+     * Under the midnight sun the answer may lie a little before 0 or after 24: see [within].
      */
     fun follow(hand: Vec, hour: Double, eye: Vec): Double {
         if (dayLength == 0.0) return 12.0
         val aim = (hand - eye).unit()
         return (-REACH_STEPS..REACH_STEPS)
-            .map { (hour + REACH * it / REACH_STEPS).coerceIn(sunrise, sunset) }
+            .map { hour + REACH * it / REACH_STEPS }
+            .map { if (neverSets) it else it.coerceIn(sunrise, sunset) }
             .maxBy { (direction(it) - eye).unit() dot aim }
     }
 }

@@ -31,6 +31,8 @@ private fun Garden.arranged(lines: List<String>): Garden? {
                 turned = place.getOrNull(3)?.toBooleanStrictOrNull() ?: return null,
             )
         }
-    val legal = moved.all { it.fits() } && moved.none { a -> moved.any { b -> a !== b && a.overlaps(b) } }
-    return if (legal) Garden(moved) else null
+    return Garden(moved).takeIf { it.isLegal() }
 }
+
+/** Whether everything is on the plot and nothing stands in anything else. */
+internal fun Garden.isLegal() = things.all { it.fits() } && things.none { a -> things.any { b -> a !== b && a.overlaps(b) } }

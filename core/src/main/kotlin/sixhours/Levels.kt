@@ -5,8 +5,29 @@ data class Season(val label: String, val dayOfYear: Int)
 val APRIL = Season("1 April", 91)
 val JUNE = Season("21 June", 172)
 val SEPTEMBER = Season("21 September", 264)
+val DECEMBER = Season("21 December", 355)
 
-data class Place(val label: String, val latitude: Double)
+/** The three houses there are models for, each built the way of the town it is named after. */
+enum class Style {
+    TOULON,
+    EDINBURGH,
+    MELBOURNE;
+
+    companion object {
+        /**
+         * The house that would look at home at [latitude]: a verandah in the south and in the tropics,
+         * dark stone where the winters are long, and pale walls in between.
+         */
+        fun at(latitude: Double) =
+            when {
+                latitude < 25 -> MELBOURNE
+                latitude < 50 -> TOULON
+                else -> EDINBURGH
+            }
+    }
+}
+
+data class Place(val label: String, val latitude: Double, val style: Style = Style.at(latitude))
 
 /** A garden to fix. Every bed must be happy on every one of [seasons]. */
 data class Level(
@@ -15,7 +36,16 @@ data class Level(
     val place: Place,
     val seasons: List<Season>,
     val garden: Garden,
+    /** The fewest moves that solve it, as the solver found out. */
+    val par: Int = 1,
+    /** One true thing about the sun that this garden has just shown, for when it is solved. */
+    val fact: String = "",
 ) {
+    /** Solving it in this many moves is still worth a second star. */
+    val good = maxOf(par + 2, par * 2)
+
+    fun starsFor(moves: Int) = if (moves <= par) 3 else if (moves <= good) 2 else 1
+
     fun solvedBy(garden: Garden) = seasons.all { happyOn(garden, it) }
 
     fun happyOn(garden: Garden, season: Season): Boolean {
@@ -27,12 +57,26 @@ data class Level(
 private val TOULON = Place("Toulon, 43° N", 43.1)
 private val EDINBURGH = Place("Edinburgh, 56° N", 55.9)
 private val MELBOURNE = Place("Melbourne, 38° S", -37.8)
+private val QUITO = Place("Quito, on the equator", -0.2)
+private val RIO = Place("Rio de Janeiro, 23° S", -22.9)
+private val TROMSO = Place("Tromsø, 70° N", 69.6)
 
 private fun house(x: Double, z: Double) = Thing("house", Kind.HOUSE, x, z)
 
-private fun bed(crop: Crop, x: Double, z: Double, movable: Boolean) =
-    Thing(crop.name.lowercase(), Kind.BED, x, z, movable = movable, crop = crop)
+private fun shed(x: Double, z: Double, turned: Boolean = false, movable: Boolean = true) =
+    Thing("shed", Kind.SHED, x, z, turned, movable)
 
+private fun tree(x: Double, z: Double, movable: Boolean = true) = Thing("tree", Kind.TREE, x, z, movable = movable)
+
+private fun fence(x: Double, z: Double) = Thing("fence", Kind.FENCE, x, z, movable = true)
+
+private fun bed(crop: Crop, x: Double, z: Double, movable: Boolean, turned: Boolean = false, id: String = crop.name.lowercase()) =
+    Thing(id, Kind.BED, x, z, turned, movable, crop)
+
+/**
+ * The gardens, in the order in which they are played. The places were found with [Solver]: from one
+ * garden to the next, fewer and fewer of all the ways to arrange it make everybody happy.
+ */
 val LEVELS =
     listOf(
         Level(
@@ -40,7 +84,17 @@ val LEVELS =
             brief = "The tomatoes were planted where there was room, not where there was light. Move the bed.",
             place = TOULON,
             seasons = listOf(APRIL),
-            garden = Garden(listOf(house(0.0, 1.0), bed(Crop.TOMATO, 0.0, -1.75, true))),
+            garden =
+                Garden(
+                    listOf(
+                        house(-1.0, 2.25),
+                        bed(Crop.TOMATO, -1.5, 0.5, true),
+                        shed(-3.5, 0.0, turned = true, movable = false),
+                        tree(0.5, -3.5, movable = false),
+                    )
+                ),
+            par = 1,
+            fact = "At noon the sun over Toulon is always in the south. The north side of a house is its shady side, all year.",
         ),
         Level(
             title = "North of here",
@@ -53,10 +107,12 @@ val LEVELS =
                         house(-1.5, 3.0),
                         bed(Crop.TOMATO, -2.0, -1.0, true),
                         bed(Crop.FERN, 2.5, -2.0, true),
-                        Thing("tree", Kind.TREE, 3.0, 0.5),
-                        Thing("fence", Kind.FENCE, -2.0, -4.0, movable = true),
+                        tree(3.0, 0.5, movable = false),
+                        fence(-2.0, -4.0),
                     )
                 ),
+            par = 1,
+            fact = "In late September the sun over Edinburgh climbs to 34 degrees and no higher. Even at noon, your shadow is longer than you are.",
         ),
         Level(
             title = "The shed in the way",
@@ -66,13 +122,15 @@ val LEVELS =
             garden =
                 Garden(
                     listOf(
-                        house(-2.0, -3.75),
-                        bed(Crop.TOMATO, 1.0, 0.0, false),
-                        bed(Crop.LETTUCE, 3.5, -1.0, false),
-                        Thing("shed", Kind.SHED, 1.0, 1.5, movable = true),
-                        Thing("tree", Kind.TREE, -3.0, 2.0),
+                        house(1.0, 3.25),
+                        bed(Crop.TOMATO, 0.5, -1.5, false, turned = true),
+                        bed(Crop.LETTUCE, 1.0, -3.0, false),
+                        shed(-1.0, -0.5, turned = true),
+                        tree(2.0, -3.5),
                     )
                 ),
+            par = 2,
+            fact = "Shade is a visitor. It comes from the west in the morning, and by evening it has crossed over to the east.",
         ),
         Level(
             title = "Upside down",
@@ -82,12 +140,15 @@ val LEVELS =
             garden =
                 Garden(
                     listOf(
-                        house(0.0, -1.0),
-                        bed(Crop.TOMATO, 0.0, 1.5, true),
-                        bed(Crop.FERN, 0.0, -3.5, true),
-                        Thing("shed", Kind.SHED, 3.5, 3.5, movable = true),
+                        house(-1.5, -1.25),
+                        bed(Crop.TOMATO, 0.5, 1.5, true),
+                        bed(Crop.FERN, 2.0, -3.0, true),
+                        shed(-1.5, 1.0, movable = false),
+                        tree(1.5, 3.5, movable = false),
                     )
                 ),
+            par = 2,
+            fact = "In Melbourne the noon sun stands in the north. Turn to face it and it crosses the sky from right to left.",
         ),
         Level(
             title = "Company for the ferns",
@@ -97,13 +158,15 @@ val LEVELS =
             garden =
                 Garden(
                     listOf(
-                        bed(Crop.FERN, -1.0, -0.5, false),
-                        bed(Crop.TOMATO, 2.75, -0.5, false),
-                        Thing("tree", Kind.TREE, -1.0, 1.0, movable = true),
-                        Thing("shed", Kind.SHED, 3.0, 1.5, movable = true),
-                        Thing("fence", Kind.FENCE, 0.0, 4.0, movable = true),
+                        bed(Crop.FERN, 0.5, -2.5, false, turned = true),
+                        bed(Crop.TOMATO, 0.0, 0.5, false),
+                        tree(1.0, 2.0),
+                        shed(2.5, -4.0, turned = true),
+                        fence(-0.5, 3.0),
                     )
                 ),
+            par = 2,
+            fact = "Around 21 September day and night are equally long, twelve hours or so, wherever on earth your garden is.",
         ),
         Level(
             title = "Spring and summer",
@@ -113,10 +176,122 @@ val LEVELS =
             garden =
                 Garden(
                     listOf(
-                        house(0.0, 3.5),
-                        bed(Crop.LETTUCE, 0.0, 0.0, true),
-                        Thing("shed", Kind.SHED, -3.0, -1.0, movable = true),
+                        house(-1.25, 3.25),
+                        bed(Crop.LETTUCE, -0.5, 0.0, true),
+                        shed(-4.0, -4.0),
+                        tree(3.0, -2.5),
                     )
                 ),
+            par = 2,
+            fact = "From 1 April to 21 June the day in Toulon grows by two and a half hours. The lettuce notices before you do.",
+        ),
+        Level(
+            title = "The shortest day",
+            brief = "Toulon at Christmas: the sun gets up late, stays low and goes home early. The tomatoes were not our idea.",
+            place = TOULON,
+            seasons = listOf(DECEMBER),
+            garden =
+                Garden(
+                    listOf(
+                        house(-1.25, 3.0),
+                        bed(Crop.TOMATO, -1.5, 1.0, true),
+                        bed(Crop.LETTUCE, 0.0, -0.5, true, turned = true),
+                        shed(4.0, 3.0, movable = false),
+                        tree(1.0, -3.0, movable = false),
+                    )
+                ),
+            par = 2,
+            fact = "On 21 December in Toulon a shadow at noon is more than twice as long as the thing that throws it. In winter, light is found south of the house or not at all.",
+        ),
+        Level(
+            title = "One tree, two beds",
+            brief = "Two beds of lettuce are burning and there is one tree, but its shadow has all day to get around.",
+            place = TOULON,
+            seasons = listOf(SEPTEMBER),
+            garden =
+                Garden(
+                    listOf(
+                        house(1.75, -3.25),
+                        bed(Crop.LETTUCE, -3.0, -3.5, false),
+                        bed(Crop.LETTUCE, 4.0, -1.5, false, id = "lettuce-2"),
+                        tree(3.0, -0.5),
+                        shed(1.5, 2.5),
+                    )
+                ),
+            par = 2,
+            fact = "Every shadow points west in the morning and east in the evening. A tree between two beds can serve them both in one day.",
+        ),
+        Level(
+            title = "No shade at noon",
+            brief = "Rio at Christmas is midsummer: the sun goes straight overhead, and walls are no help at noon.",
+            place = RIO,
+            seasons = listOf(DECEMBER),
+            garden =
+                Garden(
+                    listOf(
+                        bed(Crop.FERN, -1.5, -1.0, false, turned = true),
+                        bed(Crop.TOMATO, -1.0, -4.0, false),
+                        tree(0.0, 0.5),
+                        shed(2.0, 3.5),
+                        fence(1.0, 1.0),
+                    )
+                ),
+            par = 2,
+            fact = "On 21 December the noon sun is within a degree of straight above Rio. A wall loses its shadow then. A tree keeps it, right under itself.",
+        ),
+        Level(
+            title = "Both sides of the house",
+            brief = "The ferns behind the house are fine in December and burn in June. On the equator, shade changes sides.",
+            place = QUITO,
+            seasons = listOf(JUNE, DECEMBER),
+            garden =
+                Garden(
+                    listOf(
+                        house(0.5, -0.5),
+                        bed(Crop.FERN, 0.5, -3.0, true, turned = true),
+                        bed(Crop.TOMATO, 1.0, 4.5, false),
+                        tree(-2.0, -3.5, movable = false),
+                        fence(-2.0, 4.5),
+                    )
+                ),
+            par = 2,
+            fact = "In Quito the noon sun stands in the north from March to September and in the south for the rest of the year. The day lasts twelve hours whatever it does.",
+        ),
+        Level(
+            title = "The sun that never sets",
+            brief = "Tromsø in June, where the sun looks behind everything sooner or later. The ferns ask for one dark corner.",
+            place = TROMSO,
+            seasons = listOf(JUNE),
+            garden =
+                Garden(
+                    listOf(
+                        house(0.25, -2.25),
+                        bed(Crop.FERN, 2.5, -4.0, true),
+                        shed(-2.0, 1.0, turned = true),
+                        fence(2.0, 2.0),
+                        tree(0.5, 3.5, movable = false),
+                    )
+                ),
+            par = 2,
+            fact = "From late May to late July the sun over Tromsø does not set. At midnight it stands due north, and shines on the walls nobody thought to shade.",
+        ),
+        Level(
+            title = "Home for the winter",
+            brief = "Toulon again, in September and December: three beds, three wishes, and you know the sun by now.",
+            place = TOULON,
+            seasons = listOf(SEPTEMBER, DECEMBER),
+            garden =
+                Garden(
+                    listOf(
+                        house(-0.75, 3.5),
+                        bed(Crop.TOMATO, 3.0, -2.5, true),
+                        bed(Crop.LETTUCE, -3.0, -0.5, true),
+                        bed(Crop.FERN, 3.0, -4.0, true, turned = true),
+                        tree(-1.5, -1.0),
+                        shed(-3.0, -3.0),
+                    )
+                ),
+            par = 3,
+            fact = "From one solstice to the other the noon sun moves by 47 degrees, over Toulon as over Edinburgh and Melbourne. Every garden is really two.",
         ),
     )

@@ -53,4 +53,23 @@ class HistoryTest {
         repeat(50) { h = h.undo() }
         assertFalse(h.canUndo)
     }
+
+    @Test
+    fun `a move is a drag that changed something, or a turn`() {
+        val dragged = History(start).dragged(1.0, 2.0)
+        assertEquals(1, dragged.moves)
+        assertEquals(1, dragged.dragged(3.0, 2.0).moves)
+        assertEquals(2, dragged.change(dragged.garden.turn("shed")).moves)
+        assertEquals(0, dragged.grab().change(start).undo().moves)
+    }
+
+    @Test
+    fun `putting it back counts from zero again, and undoing that brings the moves back`() {
+        val moved = History(start).dragged(1.0).dragged(2.0)
+        val back = moved.restart(start)
+        assertEquals(0, back.moves)
+        assertEquals(start, back.garden)
+        assertEquals(2, back.undo().moves)
+        assertEquals(moved.garden, back.undo().garden)
+    }
 }

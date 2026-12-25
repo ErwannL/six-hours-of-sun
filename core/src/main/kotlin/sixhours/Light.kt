@@ -1,9 +1,10 @@
 package sixhours
 
-private const val STEP = 1.0 / 6
+private const val STEPS_AN_HOUR = 6
+private const val STEP = 1.0 / STEPS_AN_HOUR
 
 /** Every ten minutes of daylight, with the sun already worked out. */
-private fun Sun.moments(): List<Pair<Double, Vec>> =
+internal fun Sun.moments(): List<Pair<Double, Vec>> =
     generateSequence(sunrise + STEP / 2) { it + STEP }
         .takeWhile { it < sunset }
         .map { it to direction(it) }
@@ -37,6 +38,15 @@ class SunMap(garden: Garden, sun: Sun, val size: Int = 40) {
 fun pointAt(column: Int, row: Int, size: Int) =
     Vec((column + 0.5) / size * PLOT - PLOT / 2, 0.0, (row + 0.5) / size * PLOT - PLOT / 2)
 
+/** The spots of a bed where its light is measured. */
+internal const val BED_POINTS = 6
+
+internal fun Thing.bedPoints() =
+    listOf(-0.6, 0.0, 0.6).flatMap { u -> listOf(-0.5, 0.5).map { v -> Vec(x + u * halfX, 0.0, z + v * halfZ) } }
+
+/** [lit] counts one for each spot of a bed and each moment that it is in the sun. */
+internal fun hoursOf(lit: Int) = lit / (STEPS_AN_HOUR * BED_POINTS).toDouble()
+
 /** The day of one bed: how much light it got, and when. */
 class BedDay(garden: Garden, bed: Thing, sun: Sun) {
     /** The share of the bed in the sun, for each hour of the day from midnight. */
@@ -46,16 +56,13 @@ class BedDay(garden: Garden, bed: Thing, sun: Sun) {
     val hours: Double
 
     init {
-        val points =
-            listOf(-0.6, 0.0, 0.6).flatMap { u ->
-                listOf(-0.5, 0.5).map { v -> Vec(bed.x + u * bed.halfX, 0.0, bed.z + v * bed.halfZ) }
-            }
-        val lit = DoubleArray(24)
+        val points = bed.bedPoints()
+        // Whole numbers, because a bed that gets exactly six hours must not end up a hair under.
+        val lit = IntArray(24)
         for ((hour, direction) in sun.moments()) {
-            lit[hour.toInt().coerceIn(0, 23)] +=
-                points.count { garden.isLit(it, direction) } * STEP / points.size
+            lit[hour.toInt().coerceIn(0, 23)] += points.count { garden.isLit(it, direction) }
         }
-        byHour = lit.map { it.coerceAtMost(1.0) }
-        hours = lit.sum()
+        byHour = lit.map { hoursOf(it).coerceAtMost(1.0) }
+        hours = hoursOf(lit.sum())
     }
 }
