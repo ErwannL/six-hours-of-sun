@@ -21,6 +21,9 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -44,6 +47,11 @@ const val PINCH_AWAY = 3f
 
 /** Butterflies are drawn for the table, where they are as big as a bed. Here one is four centimetres wide. */
 private const val BUTTERFLY = 4f
+
+/** The sign with the hour: how far away, how many times its size on the table, and how far above the sun in radians. */
+private const val HOUR_AWAY = 8.0
+private const val HOUR_SIZE = 8f
+private const val HOUR_ABOVE = 0.1
 
 /** The mown path around the plot lies a little lower than the lawn. */
 private val PATH = Vec(0.0, -0.02, 0.0)
@@ -90,7 +98,13 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
     var sunNearby = Vector3.ZERO
         private set
 
+    /** The hour, just above the sun while a hand moves it. In its direction, but not as far away. */
+    private val hourSign = Entity()
+
     init {
+        hourSign.scale = Vector3(HOUR_SIZE, HOUR_SIZE, HOUR_SIZE)
+        hourSign.enabled = false
+        root.addChild(hourSign)
         land.quaternion = aboutY(spot.turn.toFloat())
         land.position = spot.around(Vec(0.0, 0.0, 0.0)).metres()
         root.addChild(land)
@@ -120,6 +134,23 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
                 content.addEntity(it)
             }
         showVeil(veiled)
+    }
+
+    fun carryHour(panel: Entity) {
+        hourSign.addChild(panel)
+    }
+
+    fun showHour(on: Boolean) {
+        hourSign.enabled = on
+    }
+
+    private fun placeHour(direction: Vec) {
+        val sun = spot.around(direction + Vec(spot.x, 0.0, spot.z))
+        val up = (asin(sun.y.coerceIn(-1.0, 1.0)) + HOUR_ABOVE).coerceAtMost(1.45)
+        val side = atan2(sun.x, -sun.z)
+        hourSign.position = (Vec(sin(side) * cos(up), sin(up), -cos(side) * cos(up)) * HOUR_AWAY + Vec(0.0, EYE_HEIGHT, 0.0)).metres()
+        // Its face to the player.
+        hourSign.quaternion = aboutY(-Math.toDegrees(side).toFloat()) * aboutX(Math.toDegrees(up).toFloat())
     }
 
     /** [part] goes from 0, nothing before the eyes, to 1, black. */
@@ -286,6 +317,7 @@ class InsideScene(val garden: Garden, val place: Place, val spot: Spot, private 
         sky.moveSun(direction)
         sunNearby = (Vec(spot.x, EYE_HEIGHT, spot.z) + direction * 2.0).metres()
         animals.showSun(direction)
+        placeHour(direction)
         // Somebody turns the lamps on at the ends of the day.
         val lamps = (1 - clearness(direction) * 2.2f).coerceIn(0f, 1f)
         if (lamps == this.lamps || abs(lamps - this.lamps) < 0.01f) return

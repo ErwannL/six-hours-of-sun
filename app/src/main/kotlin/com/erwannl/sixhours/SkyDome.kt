@@ -41,15 +41,17 @@ private const val SKY = 100f
 private const val CLOUDS = 98f
 private const val SUN_AWAY = 94.0
 
-/** Three times as wide as the real sun. At its true half degree it looks like a dot in a headset. */
-private const val SUN_SIZE = 1.3f
-private const val GLOW_SIZE = 38f
+/** Five times as wide as the real sun. At its true half degree it looks like a dot in a headset. */
+private const val SUN_SIZE = 2.1f
+
+/** The light around it is some thirty degrees wide, and as good as gone long before its edge. */
+private const val GLOW_SIZE = 54f
 
 /** The picture of the sky is small: it holds only soft colours, and is painted again as the sun moves. */
-private const val ACROSS = 96
-private const val UP = 64
+private const val ACROSS = 144
+private const val UP = 96
 
-private const val SUNLIGHT = 2200f
+private const val SUNLIGHT = 3000f
 
 /** From where the light shines, and the square it covers: the whole plot with the house and the tree. */
 private const val LAMP_AWAY = 30.0
@@ -73,7 +75,7 @@ class SkyDome {
     private val cloudDome = ModelEntity(meshes[0], clouds)
     private val sun = Entity()
     private val lamp = Entity()
-    private val sunlight = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true)
+    private val sunlight = DirectionalLightComponent(Color4(1f, 0.91f, 0.74f, 1f), SUNLIGHT, true)
     private var picture: TextureResource? = null
     private var everywhere: StageEnvironmentLightingComponent? = null
 
@@ -83,7 +85,7 @@ class SkyDome {
         sun.addChild(ModelEntity(meshes[2], disc))
         sun.addChild(ModelEntity(meshes[3], glow))
         glow.setBaseColorTexture(
-            TextureResource.create(glowPicture { far -> (0.75 * exp(-far * 11) + 0.35 * exp(-far * 4)) * (1 - far) })
+            TextureResource.create(glowPicture { far -> (0.5 * exp(-far * 12) + 0.4 * exp(-far * 4.5)) * (1 - far) })
         )
         entity.addChild(sun)
         entity.shadows(casts = false, receives = false)
@@ -126,14 +128,15 @@ class SkyDome {
         shown = direction
         // The same colours as on the table: low sun shines through more air, turns orange and weakens.
         val clear = clearness(direction)
-        sunlight.color = Color4(1f, 0.52f + 0.41f * clear, 0.22f + 0.60f * clear, 1f)
-        sunlight.intensity = SUNLIGHT * (0.3f + 0.7f * clear)
-        disc.setBaseColor(Color4(1f, 0.80f + 0.18f * clear, 0.5f + 0.42f * clear, 1f))
-        glow.setBaseColor(Color4(1f, 0.55f + 0.37f * clear, 0.22f + 0.56f * clear, 1f))
+        sunlight.color = Color4(1f, 0.46f + 0.45f * clear, 0.16f + 0.58f * clear, 1f)
+        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
+        // The brightest thing there is, in a golden light that no sky swallows.
+        disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
+        glow.setBaseColor(Color4(0.8f + 0.2f * clear, 0.32f + 0.38f * clear, 0.06f + 0.16f * clear, 1f))
         val day = daylight(direction).toFloat()
         val bright = 0.72f + 0.1f * day
-        clouds.setBaseColor(Color4(bright, bright * (0.6f + 0.4f * day), bright * (0.46f + 0.54f * day), 1f))
-        softness = SOFT_LIGHT - 1.6f * (1 - day)
+        clouds.setBaseColor(Color4(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day), 1f))
+        softness = SOFT_LIGHT - 1.5f * (1 - day)
         everywhere?.intensityExponent = softness
     }
 
@@ -187,8 +190,8 @@ class SkyDome {
             }
         }
 
-        /** A power of two. Eight is what PICO's own sample room uses. */
-        private const val SOFT_LIGHT = 8f
+        /** A power of two. Eight is what PICO's own sample room uses, but shade out of doors is brighter. */
+        private const val SOFT_LIGHT = 8.4f
 
         /** Slow enough for a frame to be missed: call it away from the main thread. */
         fun paintAir(sun: Vec): TextureResource {

@@ -16,11 +16,14 @@ private fun tint(hex: Int) = Tint((hex shr 16 and 0xFF) / 255.0, (hex shr 8 and 
 
 private val DAY_TOP = tint(0x2C6CB5)
 private val DAY_LOW = tint(0xB9D8EE)
-private val DAWN_TOP = tint(0x3E5488)
-private val DAWN_MIDDLE = tint(0xB393AE)
-private val DAWN_LOW = tint(0xE9B08A)
-private val EMBER = tint(0xFF9A45)
-private val GLARE = tint(0xFFF3D6)
+private val DAWN_TOP = tint(0x37509A)
+private val DAWN_MIDDLE = tint(0xCB88A4)
+private val DAWN_LOW = tint(0xF6AC72)
+private val EMBER = tint(0xFF8226)
+
+/** The light around the sun itself: wide and golden, then a small part that is brighter still. */
+private val GOLD = tint(0xFFD27A)
+private val GLARE = tint(0xFFE9AC)
 
 /** 0 when the sun touches the horizon, 1 when it stands high enough for a plain blue day. */
 fun daylight(sun: Vec) = smooth((sun.y / 0.42).coerceIn(0.0, 1.0))
@@ -39,7 +42,9 @@ fun skyColour(look: Vec, sun: Vec): Tint {
     val dawn = low.to(DAWN_TOP, smooth(((up - 0.12) / 0.6).coerceIn(0.0, 1.0)))
     val near = (look dot sun).coerceIn(-1.0, 1.0)
     // How much this part of the sky lies on the sun's side, and how close to the ground it is.
-    val ember = ((near + 1) / 2).pow(4) * exp(-up * 4.5) * (1 - day) * 0.85
-    val glare = near.coerceAtLeast(0.0).pow(24) * (0.22 + 0.25 * (1 - day)) + near.coerceAtLeast(0.0).pow(220) * 0.45
-    return dawn.to(blue, day).to(EMBER, ember).to(GLARE, glare.coerceAtMost(0.8))
+    val ember = ((near + 1) / 2).pow(3) * exp(-up * 3.6) * (1 - day) * 0.95
+    val ahead = near.coerceAtLeast(0.0)
+    val gold = ahead.pow(10) * (0.16 + 0.2 * (1 - day)) + ahead.pow(50) * 0.55
+    val glare = ahead.pow(300) * 0.6
+    return dawn.to(blue, day).to(EMBER, ember).to(GOLD, gold.coerceAtMost(0.75)).to(GLARE, glare)
 }

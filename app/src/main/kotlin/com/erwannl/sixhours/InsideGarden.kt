@@ -48,6 +48,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -61,9 +62,12 @@ import sixhours.Vec
 import sixhours.controlLook
 import sixhours.signPlaces
 import sixhours.standingSpot
+import sixhours.until
+import sixhours.wayToSun
 
 private const val TAG = "SixHours"
 private const val CONTROL = "control"
+private const val HOUR = "hour"
 
 /** Slower than on the table: around oneself, a shadow that sweeps too fast is unpleasant. */
 private const val DAY_IN_SECONDS = 24.0
@@ -94,6 +98,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var holding by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -137,6 +142,11 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             last = now
         }
     }
+    LaunchedEffect(holding || playing) {
+        // It stays a moment, to be read once the hand is still.
+        if (!holding && !playing) delay(1500)
+        scene.showHour(holding || playing)
+    }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         val sun = game.sun
@@ -170,10 +180,11 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     onDragStart = { _, value ->
                         Log.i(TAG, "inside: grab ${value.interactionKind}")
                         playing = false
+                        holding = true
                         hand.grab()
                     },
-                    onDragEnd = {},
-                    onDragCancel = {},
+                    onDragEnd = { holding = false },
+                    onDragCancel = { holding = false },
                     onDrag = {
                         hand.drag(it.dragAmount, it.interactionKind)
                     },
@@ -183,6 +194,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             hand.content = content
             scene.enter(content)
             entered = true
+            attachments.entity(HOUR)?.let(scene::carryHour)
             val control = game.garden.controlLook(spot, game.sun.direction(game.hour))
             attachments.entity(CONTROL)?.let { scene.root.show(it, reach(control), 0.95f) }
             val signs = game.garden.signPlaces(spot, control)
@@ -196,6 +208,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             AttachmentPanel(CONTROL) {
                 Control(
                     game = game,
+                    spot = spot,
                     playing = playing,
                     onPlay = { playing = !playing },
                     onBack = {
@@ -210,6 +223,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     },
                 )
             }
+            AttachmentPanel(HOUR) { HourSign(game) }
             game.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed) } }
         },
     )
@@ -235,13 +249,14 @@ private fun Entity.show(panel: Entity, at: Vector3, size: Float) {
 
 /** A page of the almanac to hold on to: the hour, the day as a film, and the way back. */
 @Composable
-private fun Control(game: Game, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
+private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
     Column(
         Modifier.width(384.dp).page().padding(horizontal = 30.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Hour(game)
+        WayToSun(game, spot)
         Words("${game.level.place.label.substringBefore(',')}, ${game.season.label}", 22, color = InkSoft)
         Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.fillMaxWidth(), onClick = onPlay)
         WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
@@ -256,11 +271,20 @@ private fun Hour(game: Game) =
         Words(clock(game.hour), 46, weight = FontWeight.Bold, book = true)
     }
 
-/** What the bed gets in the whole day, and whether the sun is on it now. */
+/** For whoever does not see the sun from here. The line stays when they do, so that nothing jumps. */
+@Composable
+private fun WayToSun(game: Game, spot: Spot) {
+    val way by remember { derivedStateOf { spot.wayToSun(game.sun.direction(game.hour)) } }
+    Words(way ?: "The sun is before you", 22, color = BrassInk, weight = FontWeight.SemiBold)
+}
+
+/** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */
 @Composable
 private fun BedSign(game: Game, bed: Thing) {
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
+    // In tenths of an hour: the sign is only drawn again when a number on it changes.
+    val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, game.sun)) } }
     val lit by remember { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour)) } }
     val mood = Mood.of(crop, day.hours)
     val happy = mood == Mood.HAPPY
@@ -273,10 +297,13 @@ private fun BedSign(game: Game, bed: Thing) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words("${crop.label}: ${crop.wish}", 24, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("${oneDigit(day.hours)} h today", 26, color = mood.color, weight = FontWeight.Bold)
+                Words("$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
+                Words(if (lit) "in the sun now" else "in the shade now", 20, color = if (lit) BrassInk else Night)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words("${oneDigit(day.hours)} h in the whole day", 22, color = mood.color, weight = FontWeight.Bold)
                 MoodWords(mood, 22)
             }
-            Words(if (lit) "In the sun now" else "In the shade now", 22, color = if (lit) BrassInk else Night)
         }
     }
 }

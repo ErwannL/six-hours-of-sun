@@ -207,13 +207,13 @@ fun Spot.patchOf(bed: Thing): Patch {
 }
 
 /** The half width and half height of the sign of a bed, as the player sees it, in radians. */
-const val SIGN_HALF_WIDE = 0.15
+const val SIGN_HALF_WIDE = 0.165
 const val SIGN_HALF_HIGH = 0.055
 
 /** The page with the hour is within reach of a hand, below the eyes. */
 const val CONTROL_AWAY = 0.85
 const val CONTROL_HALF_WIDE = 0.18
-const val CONTROL_HALF_HIGH = 0.17
+const val CONTROL_HALF_HIGH = 0.2
 
 /** Where the page with the hour goes: to the right, or wherever it hides neither a bed nor the sun of [light]. */
 fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
@@ -221,7 +221,7 @@ fun Garden.controlLook(spot: Spot, light: Vec): Pair<Double, Double> {
     val toSun = spot.around(light + Vec(spot.x, 0.0, spot.z))
     val sun = atan2(toSun.x, -toSun.z) to asin(toSun.y.coerceIn(-1.0, 1.0))
     return listOf(37, -37, 42, -42, 48, -48, 54, -54, 62, -62)
-        .flatMap { side -> listOf(-31, -22).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
+        .flatMap { side -> listOf(-32, -22).map { Math.toRadians(side.toDouble()) to Math.toRadians(it.toDouble()) } }
         .minBy { (side, up) ->
             val page = Patch(side - CONTROL_HALF_WIDE, side + CONTROL_HALF_WIDE, up - CONTROL_HALF_HIGH, up + CONTROL_HALF_HIGH)
             val glare = abs(sun.first - side) < CONTROL_HALF_WIDE + 0.1 && abs(sun.second - up) < CONTROL_HALF_HIGH + 0.1
