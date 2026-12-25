@@ -1,4 +1,5 @@
-"""Builds every model of the game: python3 -m pip install bpy pillow, then python3 build.py [names]."""
+"""Builds every model of the game: python3 -m pip install bpy pillow, then python3 build.py [names].
+DRAFT=1 before it bakes small textures: good enough to look at a shape, and much faster."""
 import os
 import random
 import sys
@@ -33,6 +34,13 @@ MODELS = {
     "lettuce_sad": crop(plants.lettuces, True),
     "fern": crop(plants.ferns, False),
     "fern_sad": crop(plants.ferns, True),
+    "strawberry": crop(plants.strawberries, False),
+    "strawberry_sad": crop(plants.strawberries, True),
+    "sunflower": crop(plants.sunflowers, False),
+    "sunflower_sad": crop(plants.sunflowers, True),
+    "mint": crop(plants.mints, False),
+    "mint_sad": crop(plants.mints, True),
+    "hedge": lambda: plants.hedge(plants.foliage_picture()),
     "lawn": lambda: plants.lawn(plants.foliage_picture()),
 }
 

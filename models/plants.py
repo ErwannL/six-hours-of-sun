@@ -9,38 +9,44 @@ from mathutils import Matrix, Quaternion, Vector
 from kit import *
 
 # One shared picture: a column for each kind of leaf, and in each column four rows, from deep shade to light.
-COLUMNS = ["tree", "tomato", "lettuce", "fern", "sad", "stem", "fruit", "flower", "bloom"]
-ROWS = 4
-CELL = 128
+TONES = {
+    "tree": ("#4C7C2A", "#A6CC55"), "tomato": ("#33702F", "#7DB24B"), "lettuce": ("#74B034", "#D6EE86"),
+    "fern": ("#2C7A3C", "#86C65C"), "sad": ("#857634", "#C9B25A"), "stem": ("#5C7A32", "#8CA64C"),
+    "fruit": ("#C01A0E", "#F2452B"), "flower": ("#EDE7DA", "#FFFFFF"), "bloom": ("#B01663", "#F761A6"),
+    "sun": ("#EE8E00", "#FFCB12"), "seed": ("#2E1A0E", "#6E4522"), "lilac": ("#8E6BC2", "#D0B4F2"),
+    "straw": ("#B08D3E", "#F0D994"), "grape": ("#3A1D4E", "#7E4C96"), "red": ("#6E1F2C", "#B4473F"),
+    "hedge": ("#2F6130", "#6FA548"),
+}
+COLUMNS = list(TONES)
+GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge")
+ROWS, CELL = 4, 64
 
 
 def foliage_picture():
     rng = np.random.default_rng(4)
-    tones = {
-        "tree": ("#3A6426", "#86AC48"), "tomato": ("#33632C", "#6F9F46"), "lettuce": ("#6FA535", "#C8E07C"),
-        "fern": ("#2B6632", "#6CA84E"), "sad": ("#7E7434", "#B9A552"), "stem": ("#56702F", "#7C9345"),
-        "fruit": ("#B3190F", "#E8402A"), "flower": ("#EDE7DA", "#FFFFFF"), "bloom": ("#A8155F", "#F0559B"),
-    }
     px = np.zeros((ROWS * CELL, len(COLUMNS) * CELL, 3), np.float32)
     v, u = np.mgrid[0:CELL, 0:CELL] / (CELL - 1)
     side = np.abs(u - 0.5) * 2
-    veins = np.clip(1 - np.abs(((v * 7 - side * 1.6) % 1) - 0.5) * 7, 0, 1) * (1 - side * 0.6)
-    rib = np.clip(1 - side * 9, 0, 1)
+    veins = np.clip(1 - np.abs(((v * 6 - side * 1.6) % 1) - 0.5) * 6, 0, 1) * (1 - side * 0.6)
+    rib = np.clip(1 - side * 8, 0, 1)
     for c, name in enumerate(COLUMNS):
-        dark, light = (np.array(linear(t)[:3]) for t in tones[name])
+        dark, light = (np.array(linear(t)[:3]) for t in TONES[name])
         for row in range(ROWS):
             speck = rng.normal(0, 0.05, (CELL // 4, CELL // 4)).repeat(4, 0).repeat(4, 1)
             mix = 0.45 + 0.25 * v - 0.2 * side + speck
-            if name in ("tree", "tomato", "lettuce", "fern", "sad"):
+            if name in GREEN:
                 mix = mix + 0.3 * rib + 0.16 * veins
-            if name == "lettuce":
+            if name in ("lettuce", "red"):
                 mix = mix + 0.35 * side - 0.1
             if name == "sad":
                 mix = mix - 0.5 * np.clip(side + speck * 5 - 0.7, 0, 1)
-            shade = (0.34, 0.58, 0.82, 1.05)[row]
+            if name in ("sun", "bloom"):
+                mix = 0.1 + 0.8 * v + 0.2 * side + speck
+            if name == "seed":
+                mix = mix + 0.35 * np.sin(u * 40) * np.sin(v * 40)
+            shade = (0.36, 0.60, 0.82, 1.0)[row]
             cell = (dark + (light - dark) * np.clip(mix, 0, 1)[..., None]) * shade
             px[row * CELL : (row + 1) * CELL, c * CELL : (c + 1) * CELL] = cell
-    px = np.clip(px, 0, 1)
     px = np.where(px <= 0.0031308, px * 12.92, 1.055 * px ** (1 / 2.4) - 0.055)
     return picture("foliage", px, (len(COLUMNS) * CELL, ROWS * CELL), False)
 
@@ -51,6 +57,15 @@ class Plant:
     def __init__(self):
         self.v, self.f, self.uv, self.n = [], [], [], []
         self.thin = []
+        # Leaves lie down on what is under them: (half width, half depth, height of the soil).
+        self.soil = None
+
+    def rest(self, p):
+        if self.soil and p.z < self.soil[2] + 0.05:
+            p.x = min(max(p.x, 0.02 - self.soil[0]), self.soil[0] - 0.02)
+            p.y = min(max(p.y, 0.02 - self.soil[1]), self.soil[1] - 0.02)
+            p.z = max(p.z, self.soil[2] + random.uniform(0.012, 0.024))
+        return p
 
     def cell(self, kind, light, u, v):
         row = min(int(max(light, 0) * ROWS), ROWS - 1)
@@ -64,6 +79,21 @@ class Plant:
         across = way.cross(Vector(face)).normalized()
         up = across.cross(way).normalized()
         start = len(self.v)
+        if steps == 1:
+            # The cheapest leaf that still looks like one: two triangles, folded along the middle.
+            hang = Vector((0, 0, -bend * long))
+            for u, v, p in (
+                (0.5, 0, Vector()),
+                (1, 0.45, way * long * 0.42 + across * wide / 2 + up * fold * wide + hang * 0.2),
+                (0.5, 1, way * long + hang),
+                (0, 0.45, way * long * 0.42 - across * wide / 2 + up * fold * wide + hang * 0.2),
+            ):
+                p = self.rest(Vector(at) + p)
+                self.v.append(p)
+                self.uv.append(self.cell(kind, light, u, v))
+                self.n.append(((p - Vector(round_from)).normalized() * 0.7 + up * 0.3 if round_from else up + Vector((0, 0, 0.6))).normalized())
+            self.thin += [(start, start + 1, start + 2), (start, start + 2, start + 3)]
+            return
         for i in range(steps + 1):
             t = i / steps
             half = wide / 2 * (math.sin(math.pi * min(t * 0.86 + 0.09, 1)) ** 0.8 if i < steps else tip)
@@ -71,6 +101,7 @@ class Plant:
             for s in (-1, 0, 1):
                 wave = frill * random.uniform(-1, 1) * long if s else 0
                 p = mid + across * half * s + up * (abs(s) * half * fold * 2 + wave)
+                p = self.rest(p)
                 self.v.append(p)
                 self.uv.append(self.cell(kind, light, (s + 1) / 2, t))
                 # Leaves of one crown share its round light, or it sparkles like broken glass.
@@ -98,14 +129,14 @@ class Plant:
                 n = (s + 1) % sides
                 self.f.append((start + i * sides + s, start + i * sides + n, start + (i + 1) * sides + n, start + (i + 1) * sides + s))
 
-    def ball(self, at, r, kind, light=0.9, rings=6, sides=9, flat=0.9):
+    def ball(self, at, r, kind, light=0.9, rings=6, sides=9, tall=0.9):
         start = len(self.v)
         for i in range(rings + 1):
             t = math.pi * i / rings
             for s in range(sides + 1):
                 p = 2 * math.pi * s / sides
                 n = Vector((math.sin(t) * math.cos(p), math.sin(t) * math.sin(p), math.cos(t)))
-                self.v.append(Vector(at) + Vector((n.x * r, n.y * r, n.z * r * flat)))
+                self.v.append(Vector(at) + Vector((n.x * r, n.y * r, n.z * r * tall)))
                 self.n.append(n)
                 self.uv.append(self.cell(kind, light, s / sides, 1 - i / rings))
         for i in range(rings):
@@ -143,42 +174,52 @@ def tree(image):
     """The crown fills the ball that casts the shade in the rules: 1.5 m around a point 3.5 m up."""
     centre, size = Vector((0, 0, 3.5)), 1.5
     mat = bark()
-    limbs = [tube([(0, 0, -0.05), (0.02, 0.01, 0.25), (0.05, -0.02, 1.0), (0.0, 0.03, 1.9), (0.03, 0, 2.9), (0, 0, 3.9)], [0.27, 0.17, 0.14, 0.125, 0.085, 0.03], mat, 12)]
-    ends = []
-    for i in range(16):
+    limbs = [tube([(0, 0, -0.05), (0.02, 0.01, 0.12), (0.03, 0.01, 0.35), (0.06, -0.03, 1.0), (0.0, 0.03, 1.9), (0.03, 0, 2.9), (0, 0, 3.9)], [0.27, 0.2, 0.155, 0.135, 0.125, 0.085, 0.03], mat, 12)]
+    for i in range(5):
+        a = i * 1.26 + random.uniform(-0.2, 0.2)
+        limbs.append(tube([(math.cos(a) * 0.1, math.sin(a) * 0.1, 0.3), (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.09), (math.cos(a) * 0.36, math.sin(a) * 0.36, -0.03)], [0.07, 0.07, 0.03], mat, 7))
+    for i in range(14):
         a = i * 2.4 + random.uniform(-0.3, 0.3)
-        low = 1.75 + 1.7 * i / 16
-        out = random.uniform(0.75, 1.15) * (1 if 2 < i < 13 else 0.8)
-        end = Vector((math.cos(a) * out, math.sin(a) * out, low + random.uniform(0.55, 1.1)))
+        low = 1.75 + 1.7 * i / 14
+        out = random.uniform(0.8, 1.15) * (1 if 2 < i < 11 else 0.8)
+        end = Vector((math.cos(a) * out, math.sin(a) * out, low + random.uniform(0.6, 1.1)))
         start = Vector((0.02, 0, low))
         mid = start.lerp(end, 0.5) + Vector((0, 0, -0.08))
         limbs.append(tube([start, mid, end], [0.06, 0.042, 0.014], mat, 7))
-        ends.append((start, mid, end))
-        for _ in range(3):
-            t = random.uniform(0.4, 0.95)
-            p = mid.lerp(end, t)
-            e = p + (rand_dir() + Vector((0, 0, 0.4))) * 0.4
-            limbs.append(tube([p, e], [0.018, 0.006], mat, 5))
-    wood_ob = bake(join(limbs, "trunk"), 512, 32)
+    # Somebody has hung a box for the robin.
+    front, boards = Vector((0.03, -0.24, 1.55)), wood("#D9B27C", "#94683C", "Z", 0.1)
+    limbs.append(box((0.2, 0.16, 0.3), front, boards))
+    limbs.append(box((0.27, 0.25, 0.03), front + Vector((0, -0.02, 0.17)), painted("#4E7F86"), turn=Matrix.Rotation(0.25, 3, "X")))
+    limbs.append(lathe([(0.032, 0), (0.032, 0.012)], front + Vector((0, -0.075, 0.05)), plain("#1A120C", 0.9), 10, Matrix.Rotation(math.pi / 2, 3, "X")))
+    limbs.append(tube([front + Vector((0, -0.07, -0.03)), front + Vector((0, -0.15, -0.03))], [0.009, 0.009], boards, 5))
+    wood_ob = bake(join(limbs, "trunk"), 1024, 32)
+
     p = Plant()
-    clumps = []
-    while len(clumps) < 85:
+    # The dark heart of the crown: where leaves would hide one another, and no light comes through.
+    for _ in range(9):
         d = rand_dir()
-        r = size * random.uniform(0.45, 0.88)
-        clumps.append(centre + Vector((d.x * r, d.y * r, d.z * r * 0.93)))
-    for c in clumps:
-        radius = random.uniform(0.28, 0.42)
-        for _ in range(48):
+        p.ball(centre + d * 0.42, random.uniform(0.5, 0.62), "tree", 0.1, 6, 9)
+    # Leaves sit in clumps like small clouds, and the clumps cover the ball evenly.
+    clumps = []
+    for i in range(62):
+        z = 1 - 2 * (i + 0.5) / 62
+        r = math.sqrt(1 - z * z)
+        d = (Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)) + rand_dir() * 0.16).normalized()
+        clumps.append((centre + d * size * random.uniform(0.66, 0.86), random.uniform(0.28, 0.42)))
+    for c, radius in clumps:
+        for _ in range(150):
             d = rand_dir()
-            at = c + d * radius * random.random() ** 0.4
+            at = c + d * radius * random.random() ** 0.35
             off = at - centre
             far = off.length / size
-            if far > 1.03:
+            if far > 0.97 or far < 0.5:
                 continue
-            way = (d + off.normalized() * 0.6 + Vector((0, 0, -0.25))).normalized()
-            light = 0.12 + 0.62 * far**2 + 0.22 * off.z / size + 0.12 * d.z + random.uniform(-0.08, 0.1)
-            long = random.uniform(0.13, 0.2)
-            p.leaf(at, way, off.normalized() + Vector((0, 0, 0.5)) + rand_dir() * 0.5, long, long * 0.58, "tree", light, 0.25, 0.12, 2, round_from=centre)
+            up = (at.z - c.z) / radius
+            light = -0.06 + 0.52 * far**3 + 0.32 * up + 0.12 * off.z / size + random.uniform(-0.12, 0.18)
+            way = (d + off.normalized() * 0.5 + Vector((0, 0, -0.3))).normalized()
+            long = random.uniform(0.14, 0.21)
+            # The clump has its own roundness, and the crown lends it some of hers.
+            p.leaf(at, way, off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.5, long, long * 0.62, "tree", max(light, 0.02), 0.2, 0.12, 1, round_from=c.lerp(centre, 0.45))
     return [wood_ob, p.done("leaves", image, 0.55)]
 
 
@@ -186,136 +227,314 @@ SPOTS = [(x, y) for x in (-0.48, 0.0, 0.48) for y in (-0.23, 0.23)]
 GROUND = 0.215
 
 
-def tomatoes(image, sad):
+def bedding():
+    """A plant that keeps its leaves between the boards of the bed."""
     p = Plant()
+    p.soil = (0.7, 0.45, GROUND)
+    return p
+
+
+def flat(a, rise=0.0):
+    return Vector((math.cos(a), math.sin(a), rise))
+
+
+def tomatoes(image, sad):
+    p = bedding()
     green = "sad" if sad else "tomato"
     for x, y in SPOTS:
         lean = 0.12 if sad else 0.02
         tall = random.uniform(0.62, 0.72) if sad else random.uniform(0.95, 1.1)
-        p.stem([(x + 0.03, y, GROUND - 0.05), (x + 0.03, y, GROUND + 1.18)], [0.013, 0.011], "stem", 0.3)
+        p.stem([(x + 0.03, y, GROUND - 0.05), (x + 0.03, y, GROUND + 1.18)], [0.014, 0.012], "straw", 0.6)
         a0 = random.uniform(0, 6)
         spine = [Vector((x + lean * t * t * math.cos(a0), y + lean * t * t * math.sin(a0), GROUND + tall * t)) for t in np.linspace(0, 1, 6)]
         p.stem(spine, [0.016, 0.014, 0.012, 0.01, 0.007, 0.004], "stem", 0.55)
-        whorls = 7 if sad else 11
+        whorls = 7 if sad else 12
         for i in range(whorls):
             t = 0.12 + 0.88 * i / (whorls - 1)
-            base = spine[0].lerp(spine[-1], t) if t < 1 else spine[-1]
+            base = spine[0].lerp(spine[-1], t)
             a = a0 + i * 2.4
-            out = Vector((math.cos(a), math.sin(a), -0.35 if sad else 0.35))
-            long = (0.27 if sad else 0.33) * (1 - 0.5 * t)
+            out = flat(a, -0.35 if sad else 0.35)
+            long = (0.25 if sad else 0.31) * (1 - 0.5 * t)
             tip = base + out.normalized() * long + Vector((0, 0, -0.12 if sad else -0.03))
             p.stem([base, base.lerp(tip, 0.5) + Vector((0, 0, 0.03)), tip], [0.006, 0.005, 0.003], "stem", 0.5, 4)
-            light = 0.3 + 0.6 * t
+            light = 0.35 + 0.6 * t
             droop = 1.3 if sad else 0.35
             for k in (0.4, 0.7):
                 at = base.lerp(tip, k)
                 cross = out.cross(Vector((0, 0, 1))).normalized()
                 for s in (-1, 1):
-                    p.leaf(at, cross * s + out * 0.6, (0, 0, 1), long * 0.55, long * 0.34, green, light + random.uniform(-0.1, 0.1), droop, 0.2, 3, frill=0.03)
-            p.leaf(tip, out, (0, 0, 1), long * 0.7, long * 0.45, green, light + 0.1, droop, 0.2, 3, frill=0.03)
-        if not sad:
-            for i in range(4):
-                a = a0 + 1.2 + i * 1.75
-                z = GROUND + 0.2 + 0.17 * i
-                hub = Vector((x + math.cos(a) * 0.075, y + math.sin(a) * 0.075, z))
-                for k in range(3):
-                    r = random.uniform(0.034, 0.05)
-                    at = hub + Vector((math.cos(a + k - 1) * 0.05, math.sin(a + k - 1) * 0.05, -0.05 * k))
-                    p.ball(at, r, "fruit", 0.95 if k else 0.7)
-                    for q in range(5):
-                        b = q * 1.257
-                        p.leaf(at + Vector((0, 0, r * 0.88)), (math.cos(b), math.sin(b), 0.1), (0, 0, 1), r * 0.8, r * 0.3, "stem", 0.7, 0.3, 0, 1)
-    return [p.done("plants", image, 0.5)]
-
-
-def lettuces(image, sad):
-    p = Plant()
-    for x, y in SPOTS:
-        size = 0.75 if sad else 1.0
-        turn = random.uniform(0, 6)
-        for ring, (count, rise, long, light) in enumerate([(9, 0.12, 0.2, 0.42), (8, 0.55, 0.185, 0.62), (7, 1.2, 0.15, 0.85), (5, 2.6, 0.11, 0.98)]):
-            for i in range(count):
-                a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.12, 0.12)
-                out = Vector((math.cos(a), math.sin(a), rise * (0.35 if sad else 1)))
-                at = (x + math.cos(a) * 0.012, y + math.sin(a) * 0.012, GROUND + 0.005 + 0.012 * ring)
-                kind = "sad" if sad and ring < 3 else "lettuce"
-                face = Vector((-math.cos(a) * 0.4, -math.sin(a) * 0.4, 1))
-                p.leaf(at, out, face, long * size * random.uniform(0.9, 1.1), long * size * 0.95, kind, light, 0.75 if sad else 0.12, 0.28, 5, tip=0.5, frill=0.05 if sad else 0.075)
+                    p.leaf(at, cross * s + out * 0.6, (0, 0, 1), long * 0.58, long * 0.4, green, light + random.uniform(-0.12, 0.12), droop, 0.2, 2, frill=0.03)
+            p.leaf(tip, out, (0, 0, 1), long * 0.72, long * 0.5, green, light + 0.1, droop, 0.2, 3, frill=0.03)
+        for i in range(1 if sad else 5):
+            a = a0 + 1.2 + i * 1.75
+            z = GROUND + 0.2 + 0.15 * i
+            hub = Vector((x, y, z)) + flat(a) * 0.09
+            for k in range(3):
+                r = random.uniform(0.024, 0.03) if sad else random.uniform(0.038, 0.052)
+                at = hub + flat(a + k - 1) * 0.055 + Vector((0, 0, -0.05 * k))
+                p.ball(at, r, "fruit", 0.95 if k else 0.7, 5, 8)
+                for q in range(5):
+                    p.leaf(at + Vector((0, 0, r * 0.88)), flat(q * 1.257, 0.1), (0, 0, 1), r * 0.9, r * 0.4, "stem", 0.7, 0.3, 0, 1)
     return [p.done("plants", image, 0.45)]
 
 
+def lettuces(image, sad):
+    """Green heads and red ones in turn: from above the bed looks like a chequered cloth."""
+    p = bedding()
+    for n, (x, y) in enumerate(SPOTS):
+        size = 0.75 if sad else 1.12
+        turn = random.uniform(0, 6)
+        head = "red" if (n % 4) in (1, 2) else "lettuce"
+        for ring, (count, rise, long, light) in enumerate([(9, 0.12, 0.2, 0.45), (8, 0.55, 0.185, 0.7), (7, 1.2, 0.15, 0.85), (6, 2.6, 0.11, 0.98)]):
+            for i in range(count):
+                a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.12, 0.12)
+                kind = "sad" if sad and ring < 3 else "lettuce" if ring == 3 else head
+                p.leaf(
+                    Vector((x, y, GROUND + 0.012 + 0.012 * ring)) + flat(a) * 0.012, flat(a, rise * (0.35 if sad else 1)), flat(a) * -0.4 + Vector((0, 0, 1)),
+                    long * size * random.uniform(0.9, 1.1), long * size * 0.95, kind, light, 0.75 if sad else 0.12, 0.28, 5, tip=0.5, frill=0.05 if sad else 0.08,
+                )
+    return [p.done("plants", image, 0.4)]
+
+
 def ferns(image, sad):
-    p = Plant()
+    p = bedding()
     for x, y in SPOTS:
         fronds = 8 if sad else 13
         for i in range(fronds):
             a = i * 2.4 + random.uniform(-0.2, 0.2)
-            long = random.uniform(0.27, 0.34) if sad else random.uniform(0.36, 0.5)
-            rise = random.uniform(0.7, 1.5) * (0.5 if sad else 1.0) * (1.4 if i > fronds - 4 else 1)
-            flat = Vector((math.cos(a), math.sin(a), 0))
-            way = (flat + Vector((0, 0, rise))).normalized()
+            long = random.uniform(0.27, 0.34) if sad else random.uniform(0.4, 0.54)
+            rise = random.uniform(0.8, 1.6) * (0.4 if sad else 1.0) * (1.5 if i > fronds - 5 else 1)
+            way = flat(a, rise).normalized()
             cross = way.cross(Vector((0, 0, 1))).normalized()
-            hang = 0.75 if sad else 0.5
-            n = 15
-            pts = [Vector((x, y, GROUND)) + way * long * t + Vector((0, 0, -1)) * hang * long * t * t for t in np.linspace(0, 1, n + 1)]
-            p.stem(pts[::3], [0.005, 0.0045, 0.004, 0.003, 0.0025, 0.0015], "stem", 0.35, 4)
-            for k in range(2, n + 1):
+            hang = 0.7 if sad else 0.45
+            n = 13
+            pts = [p.rest(Vector((x, y, GROUND)) + way * long * t + Vector((0, 0, -1)) * hang * long * t * t) for t in np.linspace(0, 1, n + 1)]
+            p.stem(pts[::3] + pts[-1:], [0.006, 0.005, 0.004, 0.003, 0.002, 0.001], "stem", 0.6, 3)
+            for k in range(1, n + 1):
                 t = k / n
-                wing = 0.105 * math.sin(math.pi * (0.12 + 0.86 * t)) * long / 0.42
                 ahead = (pts[k] - pts[k - 1]).normalized()
+                wing = long * 0.32 * math.sin(math.pi * min(0.18 + 0.82 * t, 0.97)) ** 0.8
                 up = cross.cross(ahead)
-                light = 0.35 + 0.5 * t + random.uniform(-0.06, 0.06)
+                light = 0.4 + 0.55 * t + random.uniform(-0.08, 0.08)
                 for s in (-1, 1):
-                    p.leaf(pts[k], cross * s + ahead * 0.35, up if up.z > 0 else -up, wing, long * 0.062, "sad" if sad else "fern", light, 0.2, 0.1, 2)
-    return [p.done("plants", image, 0.6)]
+                    p.leaf(pts[k], cross * s + ahead * 0.4, up if up.z > 0 else -up, wing, long * 0.075, "sad" if sad else "fern", light, 0.25, 0.08, 1)
+    return [p.done("plants", image, 0.55)]
 
 
-def vine(image, bloom):
-    """A climber on both long walls of the house, close enough to the wall to keep out of the way."""
-    p = Plant()
+def strawberries(image, sad):
+    """Low plants on a bed of straw, as they are grown."""
+    p = bedding()
+    for _ in range(420):
+        a = random.uniform(0, math.pi)
+        at = Vector((random.uniform(-0.66, 0.66), random.uniform(-0.42, 0.42), GROUND + random.uniform(0.012, 0.03)))
+        p.leaf(at, flat(a, random.uniform(-0.05, 0.12)), (0, 0, 1), random.uniform(0.09, 0.2), 0.012, "straw", random.uniform(0.4, 1), 0, 0, 1)
+    for x, y in SPOTS:
+        a0 = random.uniform(0, 6)
+        for i in range(9 if sad else 15):
+            a = a0 + i * 2.4
+            tall = random.uniform(0.05, 0.09) if sad else 0.1 + 0.012 * i
+            out = random.uniform(0.1, 0.19) * (1.25 - i / 22)
+            tip = Vector((x, y, GROUND + tall)) + flat(a) * out
+            p.stem([(x, y, GROUND), (x + math.cos(a) * out * 0.4, y + math.sin(a) * out * 0.4, GROUND + tall * 0.8), tip], [0.006, 0.005, 0.004], "stem", 0.5, 3)
+            light = 0.45 + 0.035 * i + random.uniform(-0.1, 0.1)
+            for s in (-1.15, 0, 1.15):
+                p.leaf(tip, flat(a + s, 0.25), (0, 0, 1), 0.115, 0.1, "sad" if sad else "tomato", light, 1.0 if sad else 0.3, 0.14, 3, tip=0.25, frill=0.02)
+        for i in range(2 if sad else 7):
+            a = a0 + 0.7 + i * 0.9
+            at = Vector((x, y, GROUND + 0.05)) + flat(a) * random.uniform(0.17, 0.215)
+            r = 0.02 if sad else random.uniform(0.032, 0.042)
+            p.ball(at, r, "fruit", 0.98, 5, 8, 1.25)
+            top = at + Vector((0, 0, r * 1.2))
+            p.stem([top, Vector((x, y, GROUND + 0.12))], [0.003, 0.004], "stem", 0.7, 3)
+            for q in range(6):
+                p.leaf(top, flat(q * 1.05, 0.05), (0, 0, 1), r * 1.1, r * 0.6, "stem", 0.9, 0.4, 0, 1)
+        for i in range(0 if sad else 4):
+            a = a0 + 0.2 + i * 1.6
+            flower(p, Vector((x, y, GROUND + 0.27)) + flat(a) * random.uniform(0.08, 0.17), 5, 0.034, 0.034, "flower")
+    return [p.done("plants", image, 0.4)]
+
+
+def flower(p, at, petals, long, wide, kind, face=(0, 0, 1), heart="sun"):
+    face = Vector(face).normalized()
+    side = face.orthogonal().normalized()
+    other = face.cross(side)
+    for k in range(petals):
+        a = k * 2 * math.pi / petals
+        way = side * math.cos(a) + other * math.sin(a)
+        p.leaf(at, way + face * 0.25, face, long, wide, kind, 0.95, 0, 0, 1)
+    p.ball(at + face * 0.004, long * 0.32, heart, 0.98, 2, 5)
+
+
+def sunflowers(image, sad):
+    p = bedding()
+    for n, (x, y) in enumerate(((-0.5, 0.17), (-0.25, -0.2), (0.02, 0.2), (0.27, -0.19), (0.51, 0.16))):
+        tall = (1.0 if sad else (1.62, 1.28, 1.75, 1.2, 1.5)[n]) - GROUND
+        lean = Vector((random.uniform(-0.05, 0.05), -0.06, 0))
+        foot = Vector((x, y, GROUND))
+        spine = [foot + lean * t * t + Vector((0, 0, tall * t)) for t in np.linspace(0, 1, 6)]
+        if sad:
+            spine += [spine[-1] + Vector((0, -0.08, 0.03)), spine[-1] + Vector((0, -0.14, -0.06))]
+        p.stem(spine, [0.024, 0.022, 0.02, 0.018, 0.016, 0.015, 0.013, 0.012][: len(spine)], "stem", 0.6, 6)
+        a0 = random.uniform(0, 6)
+        for i in range(6 if sad else 9):
+            t = 0.14 + 0.76 * i / 8
+            at = foot + lean * t * t + Vector((0, 0, tall * t))
+            out = flat(a0 + i * 2.4, -0.7 if sad else 0.45).normalized()
+            long = (0.26 if sad else 0.36) * (1 - 0.45 * t)
+            p.stem([at, at + out * 0.08], [0.008, 0.006], "stem", 0.6, 4)
+            p.leaf(at + out * 0.08, out, (0, 0, 1), long * 0.85, long * 0.78, "sad" if sad else "tomato", 0.45 + 0.5 * t + random.uniform(-0.08, 0.08), 1.3 if sad else 0.45, 0.14, 4, frill=0.02)
+        # The heads look up at the player, who stands where the light comes from.
+        face = Vector((0, -0.35, -1) if sad else (random.uniform(-0.3, 0.3), -0.85, 0.75)).normalized()
+        hub = spine[-1] + face * 0.02
+        side = face.cross(Vector((1, 0, 0))).normalized()
+        other = face.cross(side)
+        wide = 0.12 if sad else random.uniform(0.125, 0.15)
+        start = len(p.v)
+        for r, high, light in ((0, 0.028, 0.7), (0.45, 0.032, 0.35), (0.8, 0.03, 0.9), (1, 0.0, 0.5), (0.7, -0.04, 0.5)):
+            for s in range(14):
+                a = 2 * math.pi * s / 14
+                p.v.append(hub + (side * math.cos(a) + other * math.sin(a)) * wide * 0.92 * r + face * high)
+                p.n.append((face * (1 if high > 0 else -1) + (side * math.cos(a) + other * math.sin(a)) * r * 0.6).normalized())
+                p.uv.append(p.cell("seed" if high > 0 else "stem", light, 0.5 + 0.45 * math.cos(a) * r, 0.5 + 0.45 * math.sin(a) * r))
+        p.f += [(start + k * 14 + s, start + k * 14 + (s + 1) % 14, start + (k + 1) * 14 + (s + 1) % 14, start + (k + 1) * 14 + s)[::-1] for k in range(4) for s in range(14)]
+        for ring, (count, long, lift) in enumerate(((16, 1.25, 0.05), (16, 1.05, 0.35))):
+            for k in range(count):
+                a = (k + ring / 2) * 2 * math.pi / count + random.uniform(-0.06, 0.06)
+                way = side * math.cos(a) + other * math.sin(a)
+                if sad and random.random() < 0.4:
+                    continue
+                p.leaf(hub + way * wide * 0.8, way + face * (1.2 if sad else lift), face, wide * long * random.uniform(0.85, 1.1), wide * 0.42, "sad" if sad and ring else "sun", 0.95 if ring else 0.75, 0.1, 0.1, 2, round_from=hub - face * 0.3)
+        for k in range(10):
+            a = k * 0.628
+            way = side * math.cos(a) + other * math.sin(a)
+            p.leaf(hub + way * wide * 0.6 - face * 0.03, way - face * 0.1, -face, wide * 0.75, wide * 0.4, "stem", 0.7, 0, 0.1, 1)
+    return [p.done("plants", image, 0.5)]
+
+
+def mints(image, sad):
+    """Bushy mounds of small leaves in pairs, with lilac spikes when they are well."""
+    p = bedding()
+    green = "sad" if sad else "fern"
+    for x, y in SPOTS:
+        for i in range(9 if sad else 15):
+            a = i * 2.4 + random.uniform(-0.2, 0.2)
+            out = 0.035 + 0.16 * math.sqrt(i / 15)
+            tall = random.uniform(0.14, 0.2) if sad else random.uniform(0.34, 0.44) * (1.1 - 0.35 * i / 15)
+            foot = Vector((x, y, GROUND)) + flat(a) * out * 0.6
+            tip = Vector((x, y, GROUND + tall)) + flat(a) * out * (1.9 if sad else 1.25)
+            p.stem([foot, foot.lerp(tip, 0.5) + Vector((0, 0, 0.04)), tip], [0.006, 0.005, 0.003], "red", 0.8, 3)
+            pairs = 4 if sad else 7
+            for k in range(1, pairs + 1):
+                t = k / pairs
+                at = foot.lerp(tip, t) + Vector((0, 0, 0.16 * t * (1 - t)))
+                long = 0.088 * (1.2 - 0.55 * t)
+                for s in range(4):
+                    b = a + k * math.pi / 2 + s * math.pi / 2
+                    if s % 2 and k % 2:
+                        continue
+                    p.leaf(at, flat(b, -0.5 if sad else 0.35), (0, 0, 1), long, long * 0.62, green, 0.25 + 0.7 * t + random.uniform(-0.1, 0.1), 0.9 if sad else 0.25, 0.12, 2 if k > pairs - 2 else 1)
+            if not sad and i % 3 == 0:
+                for k in range(4):
+                    p.ball(tip + Vector((0, 0, 0.03 + 0.032 * k)), 0.022 - 0.003 * k, "lilac", 0.95 if k % 2 else 0.8, 3, 6)
+    return [p.done("plants", image, 0.5)]
+
+
+def climb(p, bloom, wall=1.25, height=3.95, leaves=300, inwards=1.5, kind="tree", start=0):
+    """A climber on both long walls of a house, close enough to the wall to keep out of the way."""
     for side in (-1, 1):
-        wall = side * 1.25
-        root = Vector((side * 2.72, wall + side * 0.05, 0))
-        for i in range(8):
-            z = 1.2 + i * 0.38
-            end = Vector((root.x - side * random.uniform(0.1, 1.5) * (i / 7) ** 1.5 + random.uniform(-0.1, 0.1), wall + side * 0.05, min(z + 0.5, 3.95)))
-            bow = root.lerp(end, 0.5) + Vector((side * 0.12, 0, 0.35))
+        root = Vector((side * 2.8, side * (wall + 0.05), 0))
+        for i in range(start, 6):
+            z = 1.4 + i * 0.5
+            end = Vector((root.x - side * (random.uniform(0.4, 1) * inwards * (i / 5) ** 1.5), root.y, min(z + 0.5, height)))
+            bow = root.lerp(end, 0.5) + Vector((side * 0.1, 0, 0.35))
             line = [root, root.lerp(bow, 0.5), bow, bow.lerp(end, 0.6) + Vector((0, 0, 0.1)), end]
-            p.stem(line, [0.03, 0.024, 0.018, 0.012, 0.006], "stem", 0.3)
-            for k in range(130):
+            p.stem(line, [0.03, 0.024, 0.018, 0.012, 0.006], "stem", 0.3, 4)
+            for k in range(leaves // (6 - start)):
                 t = random.uniform(0.12, 1) * 4
                 j = min(int(t), 3)
-                at = line[j].lerp(line[j + 1], t - j) + Vector((random.gauss(0, 0.11), 0, random.gauss(0, 0.11)))
-                at.y = wall + side * random.uniform(0.02, 0.13)
-                out = Vector((random.uniform(-1, 1), side * 0.8, random.uniform(-0.9, 0.5)))
-                deep = 0.35 + 5 * (abs(at.y) - 1.25) + random.uniform(-0.1, 0.1)
-                kind = bloom if bloom and random.random() < 0.42 else "tree"
-                long = random.uniform(0.07, 0.12)
-                p.leaf(at, out, (0, side, 0.5), long, long * 0.75, kind, deep, 0.2, 0.15, 2)
-    return p.done("vine", image, 0.6)
+                at = line[j].lerp(line[j + 1], t - j) + Vector((random.gauss(0, 0.12), 0, random.gauss(0, 0.13)))
+                at.x = min(max(at.x, -2.95), 2.95)
+                proud = random.uniform(0.02, 0.12)
+                at.y = side * (wall + proud)
+                out = Vector((random.uniform(-1, 1), side * 0.5, random.uniform(-0.9, 0.4)))
+                flowers = bloom and random.random() < 0.4
+                long = random.uniform(0.12, 0.18) * (0.8 if flowers else 1)
+                p.leaf(at, out, (0, side, 0.5), long, long * 0.85, bloom if flowers else kind, 0.4 + 4.5 * proud + random.uniform(-0.1, 0.1), 0.1, 0.15, 1)
+    return p
+
+
+def posy(p, at, spread, bloom, count, tall=0.1):
+    """Flowers in a pot or a window box, [spread] metres to each side."""
+    for i in range(count):
+        x = random.uniform(-1, 1) * spread
+        y = random.uniform(-1, 1) * min(spread, 0.05)
+        z = tall * random.random()
+        way = Vector((x / spread * 0.7, y * 12, random.uniform(0.2, 1)))
+        petal = i % 5 < 2
+        long = 0.055 if petal else 0.085
+        p.leaf(Vector(at) + Vector((x, y, z + (0.03 if petal else 0))), way, (0, 0, 1), long, long * 0.8, bloom if petal else "tomato", 0.95 if petal else 0.4 + 5 * z, 0.2, 0.15, 1)
+
+
+def hedge(image):
+    """A clipped box hedge: leaves over a dark heart, 4 m long, 1.4 m high, half a metre deep."""
+    p = Plant()
+    size = Vector((2.0, 0.25, 0.7))
+    heart = size - Vector((0.06, 0.06, 0.06))
+    start = len(p.v)
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for z in (-1, 1):
+                p.v.append(Vector((x * heart.x, y * heart.y, 0.7 + z * heart.z)))
+                p.n.append(Vector((x, y * 2, z)).normalized())
+                p.uv.append(p.cell("hedge", 0.1, 0.5 + x * 0.3, 0.5 + z * 0.3))
+    p.f += [tuple(start + i for i in q) for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3))]
+    faces = [(Vector((0, s, 0)), 640) for s in (-1, 1)] + [(Vector((0, 0, 1)), 300)] + [(Vector((s, 0, 0)), 90) for s in (-1, 1)]
+    for out, count in faces:
+        for i in range(count):
+            at = Vector([out[k] * size[k] if out[k] else random.uniform(-1, 1) * (size[k] - 0.02) for k in range(3)])
+            lump = 0.025 * math.sin(at.x * 3.1 + at.y * 9) * math.sin(at.z * 5 + at.x)
+            at -= out * (0.05 + lump + random.uniform(0, 0.03))
+            way = Vector((random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(-0.6, 0.8)))
+            way = way - out * way.dot(out) + out * 0.35
+            long = random.uniform(0.1, 0.15)
+            light = 0.35 + 0.35 * (at.z / size.z) + (0.15 if out.z else 0) + lump * -6 + random.uniform(-0.16, 0.16)
+            p.leaf(at + Vector((0, 0, 0.7)), way, out + rand_dir() * 0.35, long, long * 0.7, "hedge", light, 0.05, 0.12, 1)
+    ob = p.done("leaves", image, 0.5)
+    for v in ob.data.vertices:
+        v.co.z = max(v.co.z, 0)
+    return [ob]
 
 
 def lawn(image):
     """Blades that take their colour from the ground they stand on: the game paints both with one picture."""
     v, f, uv, n = [], [], [], []
-    side = 190
+
+    def blade(x, y, tall, w, lean, b):
+        a = random.uniform(0, 2 * math.pi)
+        cx, cy, ox, oy = math.cos(a) * w, math.sin(a) * w, math.cos(b) * lean, math.sin(b) * lean
+        # Each blade shows the grass a hand away: neighbours differ, as they do in a real lawn.
+        jx, jy = x + random.gauss(0, 0.09), y + random.gauss(0, 0.09)
+        spot = (min(max(jx / 10 + 0.5, 0.003), 0.997), min(max(jy / 10 + 0.5, 0.003), 0.997))
+        s = len(v)
+        v.extend([(x - cx, y - cy, 0), (x + cx, y + cy, 0), (x + ox, y + oy, tall)] * 2)
+        f.extend([(s, s + 1, s + 2), (s + 5, s + 4, s + 3)])
+        uv.extend([spot] * 6)
+        n.extend([Vector((ox * 2.5, oy * 2.5, 1)).normalized()] * 6)
+
+    side = 124
     for i in range(side):
         for j in range(side):
-            x = (i + random.random()) / side * 9.96 - 4.98
-            y = (j + random.random()) / side * 9.96 - 4.98
+            x = (i + random.random()) / side * 9.94 - 4.97
+            y = (j + random.random()) / side * 9.94 - 4.97
             clump = 0.5 + 0.5 * math.sin(x * 2.1 + math.sin(y * 1.7) * 2) * math.sin(y * 2.6 + math.cos(x * 1.3))
-            tall = random.uniform(0.04, 0.085) + 0.04 * clump
-            a, b, lean = random.uniform(0, 2 * math.pi), random.uniform(0, 2 * math.pi), random.uniform(0.01, 0.06)
-            w = random.uniform(0.012, 0.02)
-            cx, cy, ox, oy = math.cos(a) * w, math.sin(a) * w, math.cos(b) * lean, math.sin(b) * lean
-            tri = [(x - cx, y - cy, 0), (x + cx, y + cy, 0), (x + ox, y + oy, tall)]
-            jx, jy = x + random.gauss(0, 0.05), y + random.gauss(0, 0.05)
-            spot = (min(max(jx / 10 + 0.5, 0.002), 0.998), min(max(jy / 10 + 0.5, 0.002), 0.998))
-            s = len(v)
-            v.extend(tri * 2)
-            f.extend([(s, s + 1, s + 2), (s + 5, s + 4, s + 3)])
-            uv.extend([spot] * 6)
-            n.extend([Vector((ox * 1.5, oy * 1.5, 1)).normalized()] * 6)
+            blade(x, y, random.uniform(0.045, 0.085) + 0.04 * clump, random.uniform(0.017, 0.027), random.uniform(0.01, 0.05), random.uniform(0, 6.3))
+    # The edge of the cut turf: longer grass that leans out over the soil.
+    for q in range(4):
+        out = q * math.pi / 2
+        for _ in range(680):
+            along, back = random.uniform(-4.98, 4.98), 4.985 - random.random() ** 2 * 0.12
+            x, y = back * math.cos(out) - along * math.sin(out), back * math.sin(out) + along * math.cos(out)
+            blade(x, y, random.uniform(0.05, 0.11), random.uniform(0.012, 0.018), random.uniform(0.03, 0.09), out + random.uniform(-0.9, 0.9))
     mesh = bpy.data.meshes.new("lawn")
     mesh.from_pydata(v, [], f)
     layer = mesh.uv_layers.new(name="UVMap")
@@ -328,18 +547,16 @@ def lawn(image):
     ob.data.materials.append(plain("#5F8A35", 0.8, name="lawn"))
     ob.data.materials[0].use_backface_culling = True
     p = Plant()
-    for _ in range(26):
+    for patch in range(30):
         cx, cy = random.uniform(-4.6, 4.6), random.uniform(-4.6, 4.6)
-        for _ in range(random.randint(2, 9)):
-            x, y = cx + random.gauss(0, 0.28), cy + random.gauss(0, 0.28)
+        kind = ("flower", "flower", "sun", "lilac")[patch % 4]
+        for _ in range(random.randint(3, 9)):
+            x, y = cx + random.gauss(0, 0.26), cy + random.gauss(0, 0.26)
             if max(abs(x), abs(y)) > 4.9:
                 continue
-            z = random.uniform(0.09, 0.13)
+            z = random.uniform(0.09, 0.14)
             p.stem([(x, y, 0), (x, y, z)], [0.004, 0.003], "stem", 0.6, 3)
-            for k in range(7):
-                a = k * 2 * math.pi / 7
-                p.leaf((x, y, z), (math.cos(a), math.sin(a), 0.25), (0, 0, 1), 0.034, 0.022, "flower", 0.95, 0, 0, 1, tip=0.7)
-            p.ball((x, y, z + 0.004), 0.011, "sad", 0.98, 3, 5)
+            flower(p, Vector((x, y, z)), 6, 0.04, 0.034, kind, (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), 1), "seed" if kind == "sun" else "sun")
     return [ob, p.done("daisies", image, 0.7)]
 
 
@@ -356,10 +573,14 @@ def turf_picture(size=512):
         a = g[i % cells] * (1 - w)[:, None] + g[(i + 1) % cells] * w[:, None]
         return a[:, i % cells] * (1 - w) + a[:, (i + 1) % cells] * w
 
-    big = 0.5 * cloud(6) + 0.3 * cloud(14) + 0.2 * cloud(30)
-    fine = 0.4 * cloud(90) + 0.6 * rng.random((size, size))
-    dark, light, dry = (np.array(linear(c)[:3]) for c in ("#3B5E21", "#86A846", "#A9A557"))
-    mix = np.clip(0.15 + 0.5 * big + 0.55 * (fine - 0.35), 0, 1)[..., None]
+    def spots(cells, level, sharp):
+        return np.clip((0.65 * cloud(cells) + 0.35 * cloud(cells * 4) - level) * sharp, 0, 1)[..., None]
+
+    tuft = 0.5 * cloud(48) + 0.3 * cloud(90) + 0.2 * rng.random((size, size))
+    big = 0.6 * cloud(5) + 0.4 * cloud(13)
+    dark, light, dry, clover, deep = (np.array(linear(c)[:3]) for c in ("#46702A", "#93B850", "#B3AC62", "#3F7A3A", "#33561F"))
+    mix = np.clip(0.42 * big + 0.75 * (tuft - 0.22), 0, 1)[..., None]
     base = dark + (light - dark) * mix
-    patch = np.clip((cloud(8) - 0.62) * 2.4, 0, 0.6)[..., None]
-    return base * (1 - patch) + dry * patch
+    base = base + (dry - base) * spots(7, 0.6, 3) * 0.45
+    base = base + (clover * (0.7 + 0.6 * mix) - base) * spots(10, 0.58, 6) * 0.7
+    return base + (deep - base) * spots(40, 0.66, 6) * 0.5

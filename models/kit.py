@@ -1,11 +1,15 @@
 """Small helpers to model, paint and bake with Blender's Python module. One unit is one garden metre."""
+import json
 import math
 import os
 import random
+import struct
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 
 def clear():
@@ -99,12 +103,33 @@ class Paint:
         self.put(n.inputs[0], self.at)
         return n.outputs[2]
 
-    def done(self, colour, rough=0.85, bump=None, depth=0.01, metal=0.0):
+    def rounded(self, radius):
+        """The surface as if every edge had been sanded: round corners that cost no triangles."""
+        n = self.node("ShaderNodeBevel", samples=4)
+        n.inputs["Radius"].default_value = radius
+        return n.outputs[0]
+
+    def edges(self, radius):
+        """White where hands and weather wear a thing out: on its edges."""
+        bent = self.node("ShaderNodeVectorMath", operation="DOT_PRODUCT")
+        self.put(bent.inputs[0], self.rounded(radius))
+        self.put(bent.inputs[1], self.node("ShaderNodeNewGeometry").outputs["True Normal"])
+        return self.ramp(bent.outputs["Value"], (0.80, "#FFFFFF"), (0.97, "#000000"))
+
+    def done(self, colour, rough=0.85, bump=None, depth=0.01, metal=0.0, edge=0.0, worn=None):
+        """[edge] rounds the corners by so many metres, and [worn] is the colour that shows there."""
+        if worn:
+            colour = self.mix(self.math("MULTIPLY", self.edges(edge * 1.5), 0.7), colour, worn)
         self.put(self.out.inputs["Base Color"], linear(colour) if isinstance(colour, str) else colour)
         self.put(self.out.inputs["Roughness"], rough)
         self.put(self.out.inputs["Metallic"], metal)
+        smooth = self.rounded(edge) if edge else None
+        if bump is None and smooth:
+            self.put(self.out.inputs["Normal"], smooth)
         if bump is not None:
             n = self.node("ShaderNodeBump")
+            if smooth:
+                self.put(n.inputs["Normal"], smooth)
             n.inputs["Distance"].default_value = depth
             self.put(n.inputs["Height"], bump)
             self.put(self.out.inputs["Normal"], n.outputs[0])
@@ -154,16 +179,20 @@ def stone(tones=("#6E6A62", "#A39B8C", "#8A7C68", "#B9AF9C"), joint="#B5AA97"):
     return p.done(p.mix(wall, joint, tone), 0.93, relief, 0.04)
 
 
-def wood(light="#B98A58", dark="#6F4A2A", along="Z", worn=0.3, name="wood"):
+def wood(light="#C79A66", dark="#7A5432", along="Z", worn=0.3, name="wood", edge=0.008):
+    """No two planks of a tree are alike: some are honey, some are red, some have gone grey."""
     p = Paint(name)
     scale = {"X": (0.5, 9, 9), "Y": (9, 0.5, 9), "Z": (9, 9, 0.5)}[along]
     at = p.stretch(scale)
     grain = p.noise(2.4, 9, 0.68, at, 0.6)
     base = p.ramp(grain, (0.3, dark), (0.68, light))
-    base = p.mix(0.55, base, p.ramp(p.piece, (0.0, "#A08A78"), (1.0, "#FFFFFF")), "MULTIPLY")
+    plank = p.ramp(p.piece, (0.0, "#8F7663"), (0.25, "#E9DCCB"), (0.5, "#B98F6E"), (0.75, "#FFFFFF"), (1.0, "#A39A90"))
+    base = p.mix(0.8, base, plank, "MULTIPLY")
+    knot = p.cells(1.1, at=p.stretch({"X": (1.2, 5, 5), "Y": (5, 1.2, 5), "Z": (5, 5, 1.2)}[along])).outputs[0]
+    base = p.mix(p.ramp(knot, (0.05, "#C0C0C0"), (0.13, "#000000")), base, "#3E2817")
     grey = p.ramp(p.noise(1.3, 4), (0.4, "#000000"), (0.75, "#%02X%02X%02X" % ((int(255 * worn),) * 3)))
-    base = p.mix(grey, base, "#9A938A")
-    return p.done(base, 0.8, grain, 0.012)
+    base = p.mix(grey, base, "#A8A299")
+    return p.done(base, 0.8, grain, 0.012, edge=edge, worn=light)
 
 
 def painted(colour, chips="#8E7A62"):
@@ -171,7 +200,7 @@ def painted(colour, chips="#8E7A62"):
     grain = p.noise(2.0, 8, 0.7, p.stretch((14, 14, 0.8)))
     base = p.mix(p.ramp(grain, (0.70, "#000000"), (0.76, "#FFFFFF")), colour, chips)
     base = p.mix(0.4, base, p.ramp(p.noise(3), (0.3, "#A8A8A8"), (0.65, "#FFFFFF")), "MULTIPLY")
-    return p.done(base, 0.55, grain, 0.004)
+    return p.done(base, 0.55, grain, 0.004, edge=0.01, worn=chips)
 
 
 def clay():
@@ -229,8 +258,8 @@ def earth():
     return p.done(base, 0.95, p.math("ADD", grit, is_stone), 0.05)
 
 
-def plain(colour, rough=0.5, metal=0.0, name="plain"):
-    return Paint(name).done(colour, rough, metal=metal)
+def plain(colour, rough=0.5, metal=0.0, name="plain", edge=0.0):
+    return Paint(name).done(colour, rough, metal=metal, edge=edge)
 
 
 # ---------------------------------------------------------------- shapes
@@ -281,6 +310,45 @@ def tube(points, radii, mat, sides=8):
     return solid(verts, faces, mat, smooth=True)
 
 
+def lathe(profile, at, mat, sides=16, turn=None):
+    """A pot, a barrel, a lamp: [profile] is a list of (radius, height) from the bottom to the top."""
+    v = [(r * math.cos(2 * math.pi * s / sides), r * math.sin(2 * math.pi * s / sides), z) for r, z in profile for s in range(sides)]
+    f = [
+        (i * sides + s, i * sides + (s + 1) % sides, (i + 1) * sides + (s + 1) % sides, (i + 1) * sides + s)
+        for i in range(len(profile) - 1)
+        for s in range(sides)
+    ]
+    top = (len(profile) - 1) * sides
+    ob = solid(v, f + [tuple(range(top, top + sides)), tuple(reversed(range(sides)))], mat, smooth=True)
+    ob.data.set_sharp_from_angle(angle=math.radians(50))
+    ob.matrix_world = Matrix.Translation(at) @ (turn.to_4x4() if turn else Matrix())
+    return ob
+
+
+def melt(balls, mat, faces, fine=0.02, smooth=6, name="body"):
+    """Animals: [balls] of (place, sizes, turn) melted into one skin of about [faces] triangles."""
+    parts = []
+    for at, size, turn in balls:
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14)
+        b = bpy.context.object
+        b.matrix_world = Matrix.Translation(at) @ (turn.to_4x4() if turn else Matrix()) @ Matrix.Diagonal((*size, 1))
+        b.data.materials.append(mat)
+        parts.append(b)
+    ob = join(parts, name)
+    m = ob.modifiers.new("skin", "REMESH")
+    m.mode, m.voxel_size = "VOXEL", fine
+    m = ob.modifiers.new("soft", "SMOOTH")
+    m.factor, m.iterations = 0.5, smooth
+    apply(ob)
+    m = ob.modifiers.new("less", "DECIMATE")
+    m.ratio = min(1, faces / (2 * len(ob.data.polygons)))
+    apply(ob)
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    ob.data.shade_smooth()
+    return ob
+
+
 def apply(ob):
     bpy.context.view_layer.objects.active = ob
     for m in list(ob.modifiers):
@@ -311,27 +379,69 @@ def join(parts, name):
     return parts[0]
 
 
+def bury(ob, others=(), ground=True):
+    """Takes away every triangle that nobody can ever see. Boxes may then be piled up freely."""
+    v, f = [], []
+    for o in (ob, *others):
+        start = len(v)
+        v += [o.matrix_world @ p.co for p in o.data.vertices]
+        f += [tuple(start + i for i in p.vertices) for p in o.data.polygons]
+    if ground:
+        start = len(v)
+        v += [Vector((x, y, -0.06)) for x, y in ((-99, -99), (99, -99), (99, 99), (-99, 99))]
+        f.append(tuple(range(start, start + 4)))
+    tree = BVHTree.FromPolygons(v, f)
+    rays = []
+    for i in range(40):
+        z = 1 - 2 * (i + 0.5) / 40
+        r = math.sqrt(1 - z * z)
+        rays.append(Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)))
+    gone = []
+    for p in ob.data.polygons:
+        a, b, c = (ob.data.vertices[i].co for i in p.vertices)
+        # Tried every few centimetres: a long wall may show only between two shutters.
+        n = min(max(3, math.ceil(max((a - b).length, (b - c).length, (c - a).length) / 0.09)), 24)
+        spots = []
+        for i in range(n):
+            for j in range(n - i):
+                u, w = (i + 0.33) / n, (j + 0.33) / n
+                spots.append(a + (b - a) * u + (c - a) * w)
+        spots += [q.lerp((a + b + c) / 3, 0.04) for q in (a, b, c)]
+        out = [(p.normal * 0.35 + r).normalized() for r in rays if r.dot(p.normal) > 0.02] + [p.normal]
+        if all(tree.ray_cast(q + p.normal * 0.0015, r)[0] for q in spots for r in out):
+            gone.append(p.index)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.faces[i] for i in gone], context="FACES")
+    bm.to_mesh(ob.data)
+    bm.free()
+    return ob
+
+
 # ---------------------------------------------------------------- bake
 
 
-def bake(ob, pixels, samples=48, shade=0.85, reach=1.2):
+def bake(ob, pixels, samples=32, shade=0.85, reach=1.2):
     """Unwraps [ob] and turns all its paints into one texture set, with soft shade in the corners."""
+    if os.environ.get("DRAFT"):
+        pixels //= 4
     scene = bpy.context.scene
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.002)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=2.5 / pixels)
     bpy.ops.object.mode_set(mode="OBJECT")
     world = bpy.data.worlds.new("w")
     scene.world = world
     world.light_settings.distance = reach
-    scene.render.bake.margin = 6
+    scene.render.bake.margin = 4
     scene.render.bake.use_pass_direct = scene.render.bake.use_pass_indirect = False
     scene.render.bake.use_pass_color = True
 
-    def take(kind, count, plain_data):
+    def take(kind, count, plain_data, pixels=pixels):
         image = bpy.data.images.new(kind, pixels, pixels, is_data=plain_data)
         for mat in ob.data.materials:
             n = mat.node_tree.nodes.new("ShaderNodeTexImage")
@@ -344,8 +454,8 @@ def bake(ob, pixels, samples=48, shade=0.85, reach=1.2):
         return px.reshape(pixels, pixels, 4)[:, :, :3]
 
     colour = take("DIFFUSE", 4, False)
-    around = take("AO", samples, True)[:, :, :1]
-    normal = take("NORMAL", 4, True)
+    around = take("AO", samples, True, pixels // 2)[:, :, :1].repeat(2, 0).repeat(2, 1)
+    normal = take("NORMAL", 6, True)
     rough = take("ROUGHNESS", 1, True)[:, :, :1]
     # Metal has no diffuse colour to bake: the game's metal parts are painted in code instead.
     lit = colour * (1 - shade + shade * around)
@@ -353,7 +463,7 @@ def bake(ob, pixels, samples=48, shade=0.85, reach=1.2):
     maps = {
         "colour": picture(ob.name + "_colour", lit, size, False),
         "normal": picture(ob.name + "_normal", normal, size, True),
-        "rough": picture(ob.name + "_rough", np.concatenate([around, rough, rough * 0], 2), size, True),
+        "rough": picture(ob.name + "_rough", np.concatenate([around, rough, rough * 0], 2)[::2, ::2], (pixels // 2,) * 2, True),
     }
     finish(ob, maps)
     return ob
@@ -414,5 +524,70 @@ def export(obs, path):
         export_animations=False,
         export_yup=True,
     )
+    squeeze(path)
     tris = sum(len(p.vertices) - 2 for ob in obs for p in ob.data.polygons)
     print(f"{os.path.basename(path)}: {tris} triangles, {os.path.getsize(path) // 1024} KB", flush=True)
+
+
+WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+KIND = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+
+
+def squeeze(path):
+    """Writes the file again with every corner once: the two sides of a leaf share theirs."""
+    raw = open(path, "rb").read()
+    length = struct.unpack_from("<I", raw, 12)[0]
+    tree, data = json.loads(raw[20 : 20 + length]), raw[28 + length :]
+    old, views, heap = tree["accessors"], tree["bufferViews"], bytearray()
+    new_views, accessors = [], []
+
+    def keep(chunk, **more):
+        while len(heap) % 4:
+            heap.append(0)
+        new_views.append({"buffer": 0, "byteOffset": len(heap), "byteLength": len(chunk), **more})
+        heap.extend(chunk)
+        return len(new_views) - 1
+
+    def read(i):
+        a = old[i]
+        at = views[a["bufferView"]].get("byteOffset", 0) + a.get("byteOffset", 0)
+        n = WIDTH[a["type"]]
+        return np.frombuffer(data, KIND[a["componentType"]], a["count"] * n, at).reshape(-1, n)
+
+    for mesh in tree.get("meshes", []):
+        for part in mesh["primitives"]:
+            names = list(part["attributes"])
+            columns = [read(part["attributes"][k]) for k in names]
+            index = read(part["indices"]).ravel()
+            rows = np.concatenate([np.round(c.astype(np.float32), 5 if k == "POSITION" else 3) for k, c in zip(names, columns)], 1) + 0.0
+            _, first, same = np.unique(rows, axis=0, return_index=True, return_inverse=True)
+            index = same.ravel()[index]
+            # In the order in which they are drawn, so that the headset finds them in its cache.
+            used, seen = np.unique(index, return_index=True)
+            order = used[np.argsort(seen)]
+            place = np.zeros(len(first), np.int64)
+            place[order] = np.arange(len(order))
+            index = place[index]
+            for k, c in zip(names, columns):
+                a = {q: w for q, w in old[part["attributes"][k]].items() if q not in ("byteOffset", "min", "max")}
+                c = c[first[order]]
+                a.update(bufferView=keep(c.tobytes(), target=34962), count=len(c))
+                if k == "POSITION":
+                    a.update(min=c.min(0).tolist(), max=c.max(0).tolist())
+                part["attributes"][k] = len(accessors)
+                accessors.append(a)
+            small = len(order) < 65535
+            view = keep(index.astype(np.uint16 if small else np.uint32).tobytes(), target=34963)
+            part["indices"] = len(accessors)
+            accessors.append({"bufferView": view, "componentType": 5123 if small else 5125, "count": len(index), "type": "SCALAR"})
+    for image in tree.get("images", []):
+        view = views[image["bufferView"]]
+        image["bufferView"] = keep(data[view.get("byteOffset", 0) :][: view["byteLength"]])
+    while len(heap) % 4:
+        heap.append(0)
+    tree.update(accessors=accessors, bufferViews=new_views, buffers=[{"byteLength": len(heap)}])
+    text = json.dumps(tree, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    with open(path, "wb") as out:
+        out.write(struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(heap), len(text), 0x4E4F534A) + text)
+        out.write(struct.pack("<II", len(heap), 0x004E4942) + bytes(heap))
