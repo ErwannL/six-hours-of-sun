@@ -60,7 +60,13 @@ fun GardenTable(game: Game, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scene = remember { Scene() }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
-    DisposableEffect(Unit) { onDispose { scene.close() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Whatever is still in hand is put down, or the next table opens with it in the air.
+            game.release()
+            scene.close()
+        }
+    }
     val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
@@ -275,23 +281,27 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
     }
     LaunchedEffect(Unit) {
         // Solving happens when the hand lets go, not on the way past a good spot.
+        // Picking something up in a solved garden and putting it back is not solving it again.
+        var last = game.garden.takeIf { game.solved }
         snapshotFlow { game.levelIndex to game.solved }
             .runningReduce { before, now ->
-                if (now.second && !before.second && now.first == before.first) sounds.play(Sound.SOLVED)
+                if (now.second && !before.second && now.first == before.first && game.garden != last) sounds.play(Sound.SOLVED)
+                if (now.second) last = game.garden
                 now
             }
             .collect {}
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { game.garden to game.happy }
+        snapshotFlow { Triple(game.levelIndex, game.garden, game.happy) }
             .runningReduce { before, now ->
-                val (garden, happy) = now
-                // A garden that is opened or put back has nothing to say yet.
-                if (garden !== game.level.garden) {
-                    val better = happy - before.second
-                    val worse = before.second - happy
-                    if (better.isNotEmpty()) sounds.play(Sound.HAPPY, garden[better.first().second].spot())
-                    else if (worse.isNotEmpty()) sounds.play(Sound.UNHAPPY, garden[worse.first().second].spot())
+                val (level, garden, happy) = now
+                // A garden that is opened or put back has nothing to say yet, nor has a bed that was taken out.
+                if (level == before.first && garden !== game.level.garden) {
+                    fun spotOf(ids: Set<Pair<Any, String>>) = garden.things.firstOrNull { thing -> ids.any { it.second == thing.id } }?.spot()
+                    val better = spotOf(happy - before.third)
+                    val worse = spotOf(before.third - happy)
+                    if (better != null) sounds.play(Sound.HAPPY, better)
+                    else if (worse != null) sounds.play(Sound.UNHAPPY, worse)
                 }
                 now
             }
@@ -317,6 +327,7 @@ private class Hand(
 ) {
     var content: SpatialViewContent? = null
     private var held: Entity? = null
+    private var level = 0
     private var at = Vector3.ZERO
     private var travel = 0f
     private var releasedAt = 0L
@@ -325,6 +336,7 @@ private class Hand(
         // A second hand does not take the first one's thing away unfinished.
         if (held != null) release()
         held = entity
+        level = game.levelIndex
         travel = 0f
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
@@ -359,6 +371,8 @@ private class Hand(
 
     fun drag(step: Offset3D, kind: InteractionKind) {
         val entity = held ?: return
+        // Another garden was opened under the hand: what it holds may be on that table too, but nobody took it there.
+        if (game.levelIndex != level) return release()
         val sun = scene.isSun(entity)
         // A thing held in the fingers goes where they go; one held by a glance or a ray follows the aim.
         val pointing = !sun && kind != InteractionKind.DirectPinch && kind != InteractionKind.Poke

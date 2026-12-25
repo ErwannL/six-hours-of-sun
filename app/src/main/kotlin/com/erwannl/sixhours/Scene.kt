@@ -295,15 +295,27 @@ class Scene {
     fun isEdge(entity: Entity) = entity.id == rim.id
 
     /** The id of the thing [entity] stands for, if it stands for one. */
-    fun thingAt(entity: Entity) = things.entries.firstOrNull { it.value.entity.id == entity.id }?.key
+    fun thingAt(entity: Entity) = if (building) null else things.entries.firstOrNull { it.value.entity.id == entity.id }?.key
 
     fun positionOf(entity: Entity) = if (isSun(entity)) sunPosition else entity.position
 
     val sunPosition
         get() = sunBall.position
 
+    /** What stands on the table is still from the last garden, and must not be mistaken for this one's. */
+    private var building = false
+
     /** Puts the models of a new garden on the table. */
     suspend fun build(all: List<Thing>, place: Place) {
+        building = true
+        try {
+            change(all, place)
+        } finally {
+            building = false
+        }
+    }
+
+    private suspend fun change(all: List<Thing>, place: Place) {
         models.fetch(all.flatMap { modelsOf(it, place) })
         val next = mutableMapOf<String, Standing>()
         val used = mutableSetOf<String>()
@@ -391,10 +403,10 @@ class Scene {
     }
 
     fun letGo() {
+        marks.hide()
         val id = held ?: return
         held = null
         garden.things.firstOrNull { it.id == id }?.let { things[id]?.mover?.letGo(it) }
-        marks.hide()
         placeSigns()
     }
 
@@ -422,6 +434,8 @@ class Scene {
 
     /** [strength] goes from 0 to 1 and back while a solved garden has its golden day, [time] in seconds. */
     fun celebrate(time: Float, strength: Float) {
+        // The golden day tidies up behind itself, also when the table went away in the middle of it.
+        if (closed) return
         golden = strength
         goldenTime = time
         shine()
@@ -537,10 +551,16 @@ class Scene {
         animals.tick(seconds)
     }
 
+    private var closed = false
+
     /** Frees every model: the full-size garden is about to load its own. */
     fun close() {
+        closed = true
         (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
         models.close()
+        // These were made to outlive the things they are on, and every new table makes its own.
+        (paint.all + turf).forEach { if (it.valid) it.close() }
+        turfTexture?.takeIf { it.valid }?.close()
     }
 
     private suspend fun model(name: String) =
@@ -624,6 +644,9 @@ private class Paint {
     val petals = listOf(0xFFF4F0, 0xF7B9C6, 0xF9D77A).map { matt(BlendingMode.OPAQUE, it, rough = 0.8f) }
     val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
+
+    val all
+        get() = listOf(sun, brass, dark, guide, stop, light, spark, window) + halo + petals + wings
 
     /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. */
     fun showSun(clear: Float) {

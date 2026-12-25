@@ -48,8 +48,9 @@ private const val OUTSIDE = 1.5
  * the sun goes by at noon: then the player sees it, and the shadows come towards them.
  */
 fun Garden.standingSpot(latitude: Double): Spot {
-    val bed = beds.first()
     val noon = if (latitude >= 0) 1.0 else -1.0
+    // One's own garden may have no beds: then from the side, with all of it in view.
+    val bed = beds.firstOrNull() ?: return Spot(0.0, -noon * (PLOT / 2 + OUTSIDE), 0.0, noon)
     val steps = ceil((PLOT / 2 + OUTSIDE) / GRID).toInt()
     val spots =
         (-steps..steps).flatMap { i -> (-steps..steps).map { j -> i * GRID to j * GRID } }

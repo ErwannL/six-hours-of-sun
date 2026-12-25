@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import sixhours.BedDay
 import sixhours.Crop
 import sixhours.Garden
@@ -134,12 +135,14 @@ class Game {
 
     private fun show(index: Int, garden: Garden) {
         levelIndex = index
-        placing = false
+        dropped()
         hint = null
         solver = null
         season = level.seasons[0]
         history = History(garden, if (own) 0 else level.leastMoves(garden))
-        tableTurn = garden.bestTurn(TIP, level.place.latitude).toFloat()
+        // The nearest of all the turns that look the same, or the table spins to unwind.
+        val best = garden.bestTurn(TIP, level.place.latitude).toFloat()
+        tableTurn = best + 360 * ((tableTurn - best) / 360).roundToInt()
         showHour(10.0)
     }
 
@@ -215,9 +218,22 @@ class Game {
         hint = null
     }
 
-    fun restart() = changed { it.restart(level.garden) }.also { showHour(10.0) }
+    fun restart() {
+        dropped()
+        changed { it.restart(level.garden) }
+        showHour(10.0)
+    }
 
-    fun undo() = changed { it.undo() }
+    fun undo() {
+        dropped()
+        changed { it.undo() }
+    }
+
+    /** The garden changes under the hand, which then has nothing left to move. */
+    private fun dropped() {
+        placing = false
+        inHand = null
+    }
 
     /** A change by hand: a hint may have been followed, and the garden may be solved. */
     private fun changed(change: (History) -> History) {
@@ -308,6 +324,7 @@ class Game {
     fun dragSun(hand: Vec, eye: Vec) = showHour(sun.follow(hand, hour, eye))
 
     fun move(id: String, x: Double, z: Double) {
+        if (inHand == null) return
         history = history.change(garden.move(id, x, z))
     }
 

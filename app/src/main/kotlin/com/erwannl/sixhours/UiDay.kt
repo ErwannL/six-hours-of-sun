@@ -76,7 +76,7 @@ enum class Mood(val words: String, val drawing: Drawing, val color: Color) {
 
 /** One bed: what grows there, when the sun reaches it, and how that adds up against what it asks for. */
 @Composable
-fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: Double, detail: Detail, modifier: Modifier = Modifier) {
+fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier) {
     val crop = bed.crop ?: return
     val mood = Mood.of(crop, day.hours)
     val card =
@@ -136,7 +136,7 @@ fun hours(day: BedDay) = "${oneDigit(day.hours)} h"
 
 /** The day of a bed from midnight to midnight: a column for each hour, as high as the share of the bed in the sun. */
 @Composable
-private fun DayStrip(day: BedDay, sun: Sun, hour: Double, height: Dp) =
+private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) =
     Canvas(Modifier.width(DAY).height(height)) {
         val round = CornerRadius(5.dp.toPx())
         val rise = at(sun.sunrise)
@@ -155,7 +155,8 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: Double, height: Dp) =
         night(set, size.width)
         drawRoundRect(BrassInk, cornerRadius = round, style = Stroke(1.dp.toPx()))
         // The hour on show, the same line through every bed.
-        val now = at(hour)
+        // Read while drawing, so that a sun on the move only redraws.
+        val now = at(hour())
         drawLine(PaperLight, Offset(now, 0f), Offset(now, size.height), 6.dp.toPx())
         drawLine(Ink, Offset(now, 0f), Offset(now, size.height), 3.dp.toPx())
     }
@@ -207,21 +208,23 @@ private fun TotalStrip(crop: Crop, day: BedDay, sun: Sun, height: Dp) =
 
 /** The day itself, with its sunrise and its sunset. The sun on it can be slid, like the one above the garden. */
 @Composable
-fun DayRuler(sun: Sun, hour: Double, onHour: (Double) -> Unit) {
+fun DayRuler(sun: Sun, hour: () -> Double, onHour: (Double) -> Unit) {
     // A slide must outlive the drawing of each new hour.
     val show by rememberUpdatedState(onHour)
+    // Past the end, a day without a sunset would begin again and the knob jump to the other side.
+    fun slide(x: Float, width: Int) = show((x / width * 24.0).coerceIn(0.0, 23.99))
     Row(
         Modifier.padding(horizontal = CARD_PAD).height(60.dp),
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words(clock(hour), 24, Modifier.width(MARGIN), weight = FontWeight.Bold, align = TextAlign.Center)
+        Words(clock(hour()), 24, Modifier.width(MARGIN), weight = FontWeight.Bold, align = TextAlign.Center)
         Box(
             Modifier.width(DAY)
                 .height(60.dp)
-                .pointerInput(Unit) { detectTapGestures { show(it.x / size.width * 24.0) } }
+                .pointerInput(Unit) { detectTapGestures { slide(it.x, size.width) } }
                 .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, _ -> show(change.position.x / size.width * 24.0) }
+                    detectHorizontalDragGestures { change, _ -> slide(change.position.x, size.width) }
                 }
         ) {
             Canvas(Modifier.width(DAY).height(32.dp)) {
@@ -234,8 +237,8 @@ fun DayRuler(sun: Sun, hour: Double, onHour: (Double) -> Unit) {
                     drawLine(InkSoft, Offset(at(h.toDouble()), y - long), Offset(at(h.toDouble()), y + long), 1.dp.toPx())
                 }
                 val knob = 32.dp.toPx()
-                drawCircle(PaperLight, knob / 2, Offset(at(hour), y))
-                translate(at(hour) - knob / 2, y - knob / 2) {
+                drawCircle(PaperLight, knob / 2, Offset(at(hour()), y))
+                translate(at(hour()) - knob / 2, y - knob / 2) {
                     sketchAt(SUN, knob, BrassInk)
                     drawCircle(SunGold, knob * 0.17f, Offset(knob / 2, knob / 2))
                 }

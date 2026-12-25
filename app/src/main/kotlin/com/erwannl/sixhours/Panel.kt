@@ -85,7 +85,7 @@ fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
                         Beds(game)
                     }
                 }
-                DayRuler(game.sun, game.hour) {
+                DayRuler(game.sun, { game.hour }) {
                     playing = false
                     game.showHour(it)
                 }
@@ -98,11 +98,14 @@ fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
 /** Runs the sun through its day. False if the player took it back, or opened another garden or date. */
 private suspend fun playTheDay(game: Game): Boolean {
     val sun = game.sun
+    val solved = game.solved
     val start = withFrameNanos { it }
     game.showHour(sun.sunrise)
     var shown = game.hour
     while (true) {
         val part = (withFrameNanos { it } - start) / 1e9 / DAY_IN_SECONDS
+        // A garden solved in the meantime has a golden day of its own, which needs the sun.
+        if (game.placing || game.solved != solved) return false
         if (game.sun !== sun || abs(game.hour - shown) > 1e-6) return false
         game.showHour(sun.sunrise + sun.dayLength * part)
         shown = game.hour
@@ -213,7 +216,7 @@ fun ColumnScope.Beds(game: Game) =
         val detail = Detail.fitting(each)
         val height = minOf(each, if (detail == Detail.LARGE) 270.dp else 136.dp)
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            beds.forEach { (bed, day) -> BedCard(bed, day, game.sun, game.hour, detail, Modifier.height(height)) }
+            beds.forEach { (bed, day) -> BedCard(bed, day, game.sun, { game.hour }, detail, Modifier.height(height)) }
         }
     }
 
