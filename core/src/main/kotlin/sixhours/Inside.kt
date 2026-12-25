@@ -117,7 +117,7 @@ private fun Garden.roomAhead(spot: Spot, degrees: Double): Double {
 }
 
 /** How far a [ray] goes from [from] until it meets a box around the foot of this thing. */
-private fun Thing.reach(from: Vec, ray: Vec, hx: Double, hz: Double, height: Double): Double {
+internal fun Thing.reach(from: Vec, ray: Vec, hx: Double, hz: Double, height: Double): Double {
     var near = 0.0
     var far = Double.MAX_VALUE
     fun slab(p: Double, d: Double, lo: Double, hi: Double) {

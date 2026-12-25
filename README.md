@@ -25,6 +25,7 @@ back as you left it.
 - **The garden.** Drag what can be moved. While you hold it, the lawn shows how many hours of sun each spot gets.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
   what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
+  Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".

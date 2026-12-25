@@ -43,6 +43,7 @@ import com.pico.spatial.ui.foundation.gesture.data.InteractionKind
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.geometry.Offset3D
+import com.pico.spatial.ui.platform.metersToDp
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +59,7 @@ import sixhours.BedDay
 import sixhours.Celebrations
 import sixhours.EYE_HEIGHT
 import sixhours.GroundAim
+import sixhours.Kind
 import sixhours.Season
 import sixhours.Spot
 import sixhours.SunMap
@@ -73,6 +75,7 @@ import sixhours.wayToSun
 private const val TAG = "SixHours"
 private const val CONTROL = "control"
 private const val HOUR = "hour"
+private const val THIEF = "thief"
 
 /** Slower than on the table: around oneself, a shadow that sweeps too fast is unpleasant. */
 private const val DAY_IN_SECONDS = 24.0
@@ -112,11 +115,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         val above = Vec(spot.x, 5.0, spot.z).metres()
         Sounds(scene.land, still = scene.root, metre = 1f, score = above, calm = { scene.atRest })
     }
-    val hand = remember { InsideHand(game, scene, sounds) }
+    val thieves = remember { InsideThieves(game, scene) }
+    val hand = remember { InsideHand(game, scene, sounds, thieves) }
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
+
+    val perMetre = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp } / SIGN_WIDTH
 
     val tour = Visit.tour
     fun leave() {
@@ -124,6 +130,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         leaving = true
         playing = false
         hand.release()
+        thieves.watch.dismiss()
         scope.launch {
             // Whoever leaves while the garden still grows sees it to its end first.
             while (!scene.atRest) withFrameNanos {}
@@ -141,6 +148,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             hand.release()
             sounds.close()
             scene.close()
+            thieves.close()
         }
     }
     LaunchedEffect(Unit) {
@@ -166,6 +174,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             } catch (e: Exception) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
+            thieves.prepare()
         }
         Visit.steps.done("inside the garden, at $spot")
     }
@@ -181,7 +190,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
-            scene.tick(((now - last) / 1e9f).coerceAtMost(0.1f))
+            val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
+            scene.tick(seconds)
+            thieves.tick(seconds)
             last = now
         }
     }
@@ -189,6 +200,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // The first one stands here already.
         snapshotFlow { game.garden }.drop(1).collect { scene.place(it) }
     }
+    LaunchedEffect(Unit) { thieves.follow() }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
         snapshotFlow { game.garden to game.placing }
@@ -308,6 +320,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             attachments.entity(CONTROL)?.let { scene.carryControl(it, game.sun.direction(game.hour)) }
             attachments.entity(CAPTION)?.let(scene::carryCaption)
             game.garden.beds.forEach { bed -> attachments.entity(bed.id)?.let { scene.carrySign(bed.id, it) } }
+            thieves.names.forEachIndexed { i, name -> attachments.entity("$THIEF $i")?.let { thieves.carry(name, it) } }
         },
         attachments = {
             AttachmentPanel(CONTROL) {
@@ -321,6 +334,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed.id) } }
+            thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { ThiefFace(name, perMetre * NAME_SHARP) } }
         },
     )
 }
@@ -342,7 +356,7 @@ private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
 private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
     Column(
         Modifier.width(384.dp).page().padding(horizontal = 30.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(11.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Hour(game)
@@ -360,15 +374,23 @@ private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit
             Tool(UNDO, "Undo", Modifier.weight(1f), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
         }
         WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
-        Words(howTo(game), 20, lines = 3, align = TextAlign.Center)
+        Words(howTo(game.garden.things), 18, lines = 4, align = TextAlign.Center)
     }
 
-/** Names what can be moved in this garden. */
-private fun howTo(game: Game): String {
-    val loose = game.garden.things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
+/** What a tap and a drag do in the garden of these [things]. Four lines of the page, so 125 letters at most. */
+internal fun howTo(things: List<Thing>): String {
+    val beds = things.filter { it.kind == Kind.BED }
+    val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
     val what = if (loose.size > 2) "anything loose" else loose.joinToString(" or ") { "the $it" }
-    return if (loose.isEmpty()) "Pinch anywhere and drag to move the sun"
-    else "Pinch and drag $what to move it. Drag anywhere else to move the sun"
+    val tap =
+        when {
+            beds.isEmpty() -> if (loose.isEmpty()) "" else "Tap $what to turn it. "
+            beds.all { it.movable } -> "Tap a bed for its light, again to turn it. "
+            beds.any { it.movable } -> "Tap a bed for its light, a loose one again to turn it. "
+            loose.isEmpty() -> "Tap a bed for its light. "
+            else -> "Tap a bed for its light, $what to turn it. "
+        }
+    return tap + if (loose.isEmpty()) "Drag anywhere to move the sun" else "Drag $what to move it, anywhere else to move the sun"
 }
 
 /** On its own, so that the rest of the page is not drawn again for every step of the sun. */
@@ -434,7 +456,12 @@ private const val USUAL_DISTANCE = 3.0
  * hand carries an invisible point that starts at the sun, one unit from the eyes, and the sun goes where it is
  * seen closest to that point. A thing stays under the hand that points at it.
  */
-private class InsideHand(private val game: Game, private val scene: InsideScene, private val sounds: Sounds) {
+private class InsideHand(
+    private val game: Game,
+    private val scene: InsideScene,
+    private val sounds: Sounds,
+    private val thieves: InsideThieves,
+) {
     var content: SpatialViewContent? = null
     private val spot = scene.spot
     private val eyes = Vec(0.0, EYE_HEIGHT, 0.0)
@@ -489,6 +516,8 @@ private class InsideHand(private val game: Game, private val scene: InsideScene,
         if (!busy) return
         val moved = (convert(step) ?: return) - (convert(Offset3D(0f, 0f, 0f)) ?: return)
         travel += moved.length()
+        // The rays are for looking. Not sooner: a tap that trembles begins as a drag, and it may be the second one.
+        if (travel > TREMBLE) thieves.watch.dismiss()
         val id = held
         if (id == null) {
             // Always one unit away, or a hand that wandered off would have to come all the way back.
@@ -527,10 +556,15 @@ private class InsideHand(private val game: Game, private val scene: InsideScene,
         game.garden.things.firstOrNull { it.id == id }?.let { sounds.play(Sound.PUT, it.foot().metres()) }
     }
 
-    /** A quarter turn, for as much as there is room. */
+    /** A bed first shows its light. Then a quarter turn, for as much as there is room. */
     fun tap(entity: Entity) {
         // The end of a drag can look like a tap.
         if (travel > TREMBLE && (busy || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
+        if (!thieves.tapTurns(scene.bedAt(entity))) {
+            // Asked, or, if it is dug in, perhaps asked no more.
+            thieves.watch.bed?.let { sounds.play(Sound.PICK, game.garden[it].foot().metres()) }
+            return
+        }
         val thing = scene.movableAt(entity) ?: return
         val landing = game.garden.turningBeside(spot, thing.id)
         if (landing.free) game.turn(thing.id)

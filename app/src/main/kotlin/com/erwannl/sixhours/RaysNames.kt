@@ -42,7 +42,7 @@ import sixhours.signHeight
 import sixhours.signSpot
 
 /** The size of a name in the room, in metres. */
-private const val WIDE = 0.176
+const val NAME_WIDE = 0.176
 private const val HIGH = 0.060
 
 /** Where a name waits that nobody needs: behind the tray and under it, in nobody's way. */
@@ -53,8 +53,12 @@ private val CEILING = VOLUME.y / 2 - EASEL_AT.y - 0.015
 
 private const val SMALLEST = 0.4f
 
-/** "The house takes / sunrise to 9:30." A panel must never be switched off, or it does not come back: an unused one is empty. */
-class ThiefName {
+/**
+ * "The house takes / sunrise to 9:30." It knows what to say and where to go, and [hang] puts it there, with a size
+ * from 0, not to be seen, to 1.
+ * A panel must never be switched off, or it does not come back: an unused one is empty.
+ */
+class ThiefName(private val hang: (plate: Entity, at: Vec, size: Float) -> Unit) {
     var who by mutableStateOf("")
         private set
 
@@ -76,9 +80,9 @@ class ThiefName {
         draw()
     }
 
-    fun say(who: String, hours: String, at: Vec) {
-        this.who = who
-        this.hours = hours
+    fun say(thieves: Thieves, id: String, at: Vec) {
+        who = "The ${thieves.nameOf(id)} takes"
+        hours = thieves.told(id)
         aim = at
         if (size == 0f) now = at
         wanted = 1f
@@ -101,17 +105,21 @@ class ThiefName {
     private fun draw() {
         val shown = size > 0.05f
         if (shows != shown) shows = shown
-        val plate = plate ?: return
-        val grown = SMALLEST + (1 - SMALLEST) * size
-        plate.scale = Vector3(grown, grown, grown)
-        plate.position = (if (shown) EASEL_AT + now else AWAY).metres()
-        if (shown) plate.quaternion = facingEye(now)
+        plate?.let { hang(it, now, if (shown) SMALLEST + (1 - SMALLEST) * size else 0f) }
     }
+}
+
+private fun hangOverTable(plate: Entity, at: Vec, size: Float) {
+    val shown = size > 0f
+    val grown = if (shown) size else SMALLEST
+    plate.scale = Vector3(grown, grown, grown)
+    plate.position = (if (shown) EASEL_AT + at else AWAY).metres()
+    if (shown) plate.quaternion = facingEye(at)
 }
 
 /** The names of the thieves, each above the thing it is about, and none over another or over the sign of a bed. */
 class ThiefNames(private val room: Entity) {
-    val names = List(THIEVES) { ThiefName() }
+    val names = List(THIEVES) { ThiefName(::hangOverTable) }
 
     fun carry(name: ThiefName, face: Entity) = name.carry(face, room)
 
@@ -131,9 +139,9 @@ class ThiefNames(private val room: Entity) {
             if (thieves == null || thing == null) {
                 name.leave()
             } else {
-                val place = Plate(above(thing, stand), WIDE / 2, HIGH / 2).clearOf(taken, EYE, CEILING)
+                val place = Plate(above(thing, stand), NAME_WIDE / 2, HIGH / 2).clearOf(taken, EYE, CEILING)
                 taken += place
-                name.say("The ${thieves.nameOf(thing.id)} takes", thieves.told(thing.id), place.middle)
+                name.say(thieves, thing.id, place.middle)
             }
         }
     }
@@ -158,7 +166,7 @@ fun ThiefFace(name: ThiefName, perMetre: Dp) {
     // The words grow with the plate, or they are cut where a metre has fewer dots.
     val size = perMetre.value / 1360
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
-        Box(Modifier.size(perMetre * WIDE.toFloat(), perMetre * HIGH.toFloat()), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.size(perMetre * NAME_WIDE.toFloat(), perMetre * HIGH.toFloat()), contentAlignment = Alignment.BottomCenter) {
             if (!name.shows) return@Box
             Column(
                 Modifier.clip(shape).background(PaperLight).border(2.5.dp, Shade, shape).padding(horizontal = 12.dp * size, vertical = 3.dp * size),

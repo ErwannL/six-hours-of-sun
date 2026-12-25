@@ -33,7 +33,31 @@ private const val SUNNY = 0.0052f
 private const val SHADY = 0.0054f
 private const val NOW = 0.0105f
 
-private const val SPARKS = 3
+/** How rays look, and where they end. The measures are those of the table, also in the full-size garden. */
+abstract class RayLook(
+    /** How thick they are, as a part of what is right for the table. */
+    val thick: Float,
+    /** The colour of the shade, and how strong each of its layers is. */
+    val shade: Int,
+    val shadeOpacity: Float,
+    /** How many sparks run down the light, how large they are, and over what length. */
+    val sparks: Int,
+    val spark: Float,
+    val sparkRun: Float,
+    /** How much lower than on the table the glow around a thief lies. */
+    val glowDrop: Float,
+) {
+    /** Where the light ends that comes to [from] along [way]. */
+    abstract fun light(garden: Garden, from: Vec, way: Vec): Vec
+
+    /** From where to where the shade behind a thief is drawn. */
+    open fun shade(from: Vec, stop: Vec) = from to stop
+}
+
+/** On the table the light leans over to the little sun. */
+private object OnTheTable : RayLook(1f, 0x4C78F0, 0.22f, sparks = 3, spark = 0.0024f, sparkRun = Float.MAX_VALUE, glowDrop = 0f) {
+    override fun light(garden: Garden, from: Vec, way: Vec) = garden.skyEnd(from, way)
+}
 
 /** The most things that glow and get a name at once. */
 const val THIEVES = 3
@@ -44,10 +68,10 @@ const val THIEVES = 3
  *
  * Everything is made once and moved from then on. Once the rays have settled only the sparks still move.
  */
-class Rays(table: Entity) {
+class Rays(table: Entity, private val look: RayLook = OnTheTable) {
     private val gold = veil(0xFFB01E, 0.17f)
     private val bright = veil(0xFFC83A, 0.30f)
-    private val cool = veil(0x4C78F0, 0.22f)
+    private val cool = veil(look.shade, look.shadeOpacity)
     private val spark = shining(0xFFF0B4)
     private val entity = Entity()
 
@@ -60,7 +84,8 @@ class Rays(table: Entity) {
     private val nowLight = Strand(ModelEntity(open, bright))
     private val nowShade = Strand(ModelEntity(stopped, cool))
     private val strands = sunny + shady + nowLight + nowShade
-    private val sparks = List(SPARKS) { ball(0.0024f, spark) }
+    private val drop = MeshResource.createSphere(look.spark)
+    private val sparks = List(look.sparks) { ModelEntity(drop, spark) }
 
     private val glows = mutableMapOf<Kind, MeshResource>()
     private val glowing = List(THIEVES) { Glow() }
@@ -102,7 +127,7 @@ class Rays(table: Entity) {
         alive = true
         val hours = thieves.samples(HOURS_DRAWN)
         nearHour = if (hours.size < 2) 1.0 else ((hours.last() - hours.first()) / (hours.size - 1)).coerceIn(0.5, 2.0)
-        samples = hours.mapNotNull { h -> thieves.beam(h)?.let { Triple(h, it, garden.skyEnd(it.lit, it.way)) } }.take(STRANDS)
+        samples = hours.mapNotNull { h -> thieves.beam(h)?.let { Triple(h, it, look.light(garden, it.lit, it.way)) } }.take(STRANDS)
         // One after the other, from the morning to the evening, the first time.
         if (fresh) samples.indices.forEach { i ->
             sunny[i].wait(0.045f * i)
@@ -130,8 +155,8 @@ class Rays(table: Entity) {
             // The strong ray takes the place of the one it passes over.
             val apart = abs(at - hour).let { if (neverSets) minOf(it, 24 - it) else it }
             val share = (apart / nearHour * 1.6 - 0.3).coerceIn(0.0, 1.0).toFloat()
-            if (beam.thief == null) sunny[i].aim(beam.from, sky, SUNNY * share) else sunny[i].go()
-            if (beam.thief != null) shady[i].aim(beam.from, beam.stop, SHADY * share) else shady[i].go()
+            if (beam.thief == null) sunny[i].aim(beam.from, sky, SUNNY * look.thick * share) else sunny[i].go()
+            if (beam.thief != null) shady[i].aim(look.shade(beam.from, beam.stop), SHADY * look.thick * share) else shady[i].go()
         }
         val beam = thieves.beam(hour)
         if (beam == null) {
@@ -140,8 +165,8 @@ class Rays(table: Entity) {
             return
         }
         // The light comes as far as the thing, and behind it there is only shade.
-        nowLight.aim(beam.lit, garden.skyEnd(beam.lit, beam.way), NOW)
-        if (beam.thief != null) nowShade.aim(beam.from, beam.stop, NOW * 0.8f) else nowShade.go()
+        nowLight.aim(beam.lit, look.light(garden, beam.lit, beam.way), NOW * look.thick)
+        if (beam.thief != null) nowShade.aim(look.shade(beam.from, beam.stop), NOW * look.thick * 0.8f) else nowShade.go()
     }
 
     /** [eye] is where the player looks from, in metres from the middle of the plot, as seen from the garden. */
@@ -161,12 +186,14 @@ class Rays(table: Entity) {
     private fun runSparks() {
         val length = nowLight.length
         val shown = nowLight.settled && length > 0.03f
+        // Down a long ray they come only the last part of the way, or they would rush past.
+        val run = minOf(1f, look.sparkRun / length)
         for (i in sparks.indices) {
             val spark = sparks[i]
             if (spark.selfEnabled != shown) spark.enabled = shown
             if (!shown) continue
-            val part = 1 - (time / 2.4f + i / SPARKS.toFloat()) % 1f
-            spark.position = nowLight.at(part)
+            val part = 1 - (time / 2.4f + i / sparks.size.toFloat()) % 1f
+            spark.position = nowLight.at(part * run)
             // They come out of nothing in the sky and sink into the leaves.
             val size = minOf((1 - part) / 0.3f, part / 0.08f, 1f)
             spark.scale = Vector3(size, size, size)
@@ -198,6 +225,8 @@ class Rays(table: Entity) {
         fun wait(seconds: Float) {
             delay = seconds
         }
+
+        fun aim(ends: Pair<Vec, Vec>, width: Float) = aim(ends.first, ends.second, width)
 
         fun aim(from: Vec, to: Vec, width: Float) {
             put(aim, 0, from)
@@ -273,9 +302,11 @@ class Rays(table: Entity) {
         private var size = 0f
         private var wanted = 0f
 
+        private fun footOf(thing: Thing) = Vec(thing.x, 0.0, thing.z).onTable() - Vector3(0f, look.glowDrop, 0f)
+
         fun surround(thing: Thing) {
             val before = this.thing
-            val spot = Vec(thing.x, 0.0, thing.z).onTable()
+            val spot = footOf(thing)
             // Another thing: its own glow takes the place of the old one. The same thing takes its glow along.
             if (before?.id != thing.id || before.kind != thing.kind) {
                 body?.enabled = false
@@ -302,7 +333,7 @@ class Rays(table: Entity) {
         fun tick(seconds: Float): Boolean {
             val thing = thing ?: return false
             val body = body ?: return false
-            val spot = Vec(thing.x, 0.0, thing.z).onTable()
+            val spot = footOf(thing)
             if (size == wanted && spot == there) return size > 0f
             val pull = 1 - exp(-seconds * 9f)
             there += (spot - there) * pull

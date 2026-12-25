@@ -52,6 +52,7 @@ import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
 import sixhours.leavesRoom
+import sixhours.namePlaces
 import sixhours.signPlaces
 import sixhours.softly
 import sixhours.spoiledBy
@@ -111,7 +112,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      * What stands in the garden, in the measures of the table: things are lifted, lean and bounce here just as they
      * do there, only that all of it is as large as life.
      */
-    private val table = Entity()
+    val table = Entity()
     private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?) {
         val mover = Mover(entity)
     }
@@ -463,6 +464,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         return garden.things.firstOrNull { it.id == id }?.takeIf { it.movable }
     }
 
+    /** The bed that [entity] stands for, if it is one. */
+    fun bedAt(entity: Entity): Thing? = garden.beds.firstOrNull { things[it.id]?.entity?.id == entity.id }
+
     /** Shows the garden as the game has it now. */
     fun place(garden: Garden) {
         if (garden == this.garden) return
@@ -546,6 +550,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Further signs are larger, to be read from here. */
     private fun Entity.showSign(at: Vec) = face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 4.0).toFloat())
+
+    /** Where the names of those hang that take the light of a bed, around the player's feet, while the sun stands at [light]. */
+    fun namePlaces(garden: Garden, thieves: List<String>, light: Vec) =
+        garden.namePlaces(spot, control, garden.signPlaces(spot, control).values, thieves, light)
 
     /** The page with the hour stays within reach, and never before the sun of [light]. It comes before the signs. */
     fun carryControl(panel: Entity, light: Vec) {
@@ -671,7 +679,7 @@ private fun Entity.canBePinched(thing: Thing) {
 }
 
 /** For what carries a page of the interface. One that is not enabled when its stage opens never shows up again. */
-private fun Entity.shown(on: Boolean, size: Float = 1f) {
+internal fun Entity.shown(on: Boolean, size: Float = 1f) {
     val now = if (on) size else 0.0001f
     scale = Vector3(now, now, now)
 }
@@ -685,7 +693,7 @@ private fun Thing.shapes(): List<ShapeResource> {
 }
 
 /** Puts a panel at a place on the stage, its face to the player's eyes. */
-private fun Entity.face(at: Vector3, size: Float) {
+internal fun Entity.face(at: Vector3, size: Float) {
     components[TransformComponent::class.java]?.apply {
         position = at
         val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z))

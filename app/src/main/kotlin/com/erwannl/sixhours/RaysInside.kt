@@ -1,0 +1,101 @@
+package com.erwannl.sixhours
+
+import androidx.compose.runtime.snapshotFlow
+import com.pico.spatial.core.ecs.Entity
+import kotlin.math.hypot
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import sixhours.EYE_HEIGHT
+import sixhours.Garden
+import sixhours.METRE_ON_TABLE
+import sixhours.NAME_HALF_WIDE
+import sixhours.Thing
+import sixhours.Vec
+import sixhours.lightEnd
+import sixhours.shadeEnds
+
+/** The names are read from further away here: their panels have so many times the dots, or the letters would be coarse. */
+const val NAME_SHARP = 1.6f
+
+/**
+ * At true size a ray is as thick as an arm, not as a tree, and runs straight on to the true sun. The shade is
+ * darker than on the table, to stand out before a bright sky and a bright wall. The glow lies on top of the grass.
+ */
+private class AtTrueSize(private val eyes: Vec) :
+    RayLook(0.5f, 0x2A3F9C, 0.27f, sparks = 5, spark = 0.0015f, sparkRun = 8 * SCALE, glowDrop = 0.0050f) {
+    override fun light(garden: Garden, from: Vec, way: Vec) = lightEnd(from, way, eyes)
+
+    override fun shade(from: Vec, stop: Vec) = shadeEnds(from, stop, eyes)
+}
+
+/** Who steals the light of a bed, for the player who stands beside it. What [SunThieves] is for the table. */
+class InsideThieves(private val game: Game, private val scene: InsideScene) {
+    val watch = RayWatch(game)
+    val names = List(THIEVES) { ThiefName(::hang) }
+    private val eyes = Vec(scene.spot.x, EYE_HEIGHT, scene.spot.z)
+
+    /** Made when the garden stands still, or when the first bed is asked: the way in does not wait for them. */
+    private val rays = lazy { Rays(scene.table, AtTrueSize(eyes)) }
+    private var closed = false
+
+    fun prepare() {
+        if (!closed) rays.value
+    }
+
+    fun carry(name: ThiefName, face: Entity) = name.carry(face, scene.pages)
+
+    /** Follows the game until the garden closes. */
+    suspend fun follow() = coroutineScope {
+        launch { snapshotFlow { watch.thieves to game.garden }.collect { (_, garden) -> show(garden) } }
+        launch { snapshotFlow { game.hour }.collect { if (rays.isInitialized()) rays.value.showHour(it) } }
+        // The tour, or a garden that is solved and has its party.
+        launch { snapshotFlow { game.page }.drop(1).collect { watch.dismiss() } }
+        launch { snapshotFlow { game.solved }.collect { if (it) watch.dismiss() } }
+    }
+
+    private fun show(garden: Garden) {
+        val thieves = watch.thieves
+        if (closed || thieves == null && !rays.isInitialized()) return
+        rays.value.show(thieves, garden, game.hour, game.sun.neverSets)
+        val named = thieves?.named.orEmpty().take(THIEVES)
+        val places = scene.namePlaces(garden, named, game.sun.direction(game.hour))
+        names.forEachIndexed { i, name ->
+            val id = named.getOrNull(i)
+            if (thieves == null || id == null) name.leave() else name.say(thieves, id, places.getValue(id))
+        }
+    }
+
+    /**
+     * A tap on [bed], or on anything else if that is null. True if it may turn what it is on: a bed first shows its
+     * light, and one that is dug in only shows it or puts it away.
+     */
+    fun tapTurns(bed: Thing?): Boolean {
+        if (bed == null) {
+            watch.dismiss()
+            return true
+        }
+        if (bed.movable) return watch.tapTurns(bed.id)
+        watch.toggle(bed.id)
+        return false
+    }
+
+    fun tick(seconds: Float) {
+        watch.tick(seconds)
+        if (rays.isInitialized()) rays.value.tick(seconds, eyes * METRE_ON_TABLE)
+        for (it in names) it.tick(seconds)
+    }
+
+    /** After the scene, which takes the rays along. */
+    fun close() {
+        closed = true
+        if (rays.isInitialized()) rays.value.close()
+    }
+
+    /** As large as it looks right from here. Never switched off: a panel would not come back. */
+    private fun hang(plate: Entity, at: Vec, size: Float) {
+        if (size == 0f) return plate.shown(false)
+        val far = hypot(hypot(at.x, at.z), at.y - EYE_HEIGHT)
+        plate.face(at.metres(), size * (2 * NAME_HALF_WIDE * far / (NAME_WIDE * NAME_SHARP)).toFloat())
+    }
+}
