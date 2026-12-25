@@ -292,4 +292,39 @@ class GameTest {
         assertFalse(game.lastLetterWaits)
         assertEquals(LETTERS + LAST_LETTER, game.found)
     }
+
+    @Test
+    fun `the tour neither opens nor closes the letter of the player`() {
+        val unread = Game().apply { resume(null) }
+        unread.startTour()
+        // The page goes away with its letter, and the tour takes a bed.
+        unread.putLetterAway()
+        unread.open(0)
+        unread.drag("tomato", 3.0, -1.5)
+        unread.endTour()
+        assertTrue(unread.reading)
+        unread.putLetterAway()
+        assertEquals(listOf(LETTERS[0]), unread.found)
+        // Stopped in a garden whose letter the player has not had yet.
+        unread.startTour()
+        unread.open(1)
+        unread.endTour()
+        assertFalse(unread.reading)
+    }
+
+    @Test
+    fun `a hint says how to turn a thing`() {
+        val garden = LEVELS[2].garden
+        val shed = garden["shed"]
+        assertEquals("Tap the shed to turn it.", hintInWords(garden, "shed", shed.x, shed.z, !shed.turned))
+        assertEquals("Move the shed 2 m north, and tap to turn it.", hintInWords(garden, "shed", shed.x, shed.z - 2, !shed.turned))
+        assertEquals("Move the shed 1.5 m east.", hintInWords(garden, "shed", shed.x + 1.5, shed.z, shed.turned))
+    }
+
+    @Test
+    fun `the lesson waits for a bed that moves, not for one that turns`() {
+        val start = LEVELS[0].garden
+        assertFalse(start.turn("tomato").isMovedFrom(start))
+        assertTrue(start.move("tomato", 3.0, -1.5).isMovedFrom(start))
+    }
 }

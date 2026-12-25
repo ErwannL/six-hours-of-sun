@@ -80,7 +80,7 @@ class FirstSteps(private val game: Game, context: Context) {
                 level = now.level
                 if (!showing) return@collect
                 if (step == SLIDE && abs(now.hour - from) > 1) go(MOVE)
-                if (step < READ && now.garden != game.level.garden && !now.placing) go(READ)
+                if (step < READ && !now.placing && now.garden.isMovedFrom(game.level.garden)) go(READ)
             }
     }
 
@@ -90,13 +90,20 @@ class FirstSteps(private val game: Game, context: Context) {
         if (reading) go(DONE)
     }
 
-    fun skip() = go(DONE)
+    fun skip() {
+        // Its letter was read above the lesson, and must not open again below it.
+        game.putLetterAway()
+        go(DONE)
+    }
 
     private fun go(to: Int) {
         step = to
         memory.edit().putInt("step", to).apply()
     }
 }
+
+/** Whether anything stands somewhere else. To turn the bed on the spot is not what the lesson asks for. */
+internal fun Garden.isMovedFrom(start: Garden) = things.zip(start.things).any { (now, before) -> now.x != before.x || now.z != before.z }
 
 @Composable
 fun rememberFirstSteps(game: Game, playing: () -> Boolean): FirstSteps {

@@ -63,6 +63,13 @@ fun Panel(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, on
         playing = false
     }
 
+    // Whoever takes a bed wants to see its hours, and whether it helped. The list and the book can wait.
+    LaunchedEffect(game.placing) {
+        if (!game.placing) return@LaunchedEffect
+        picking = false
+        book = null
+    }
+
     // The page cannot grow with the headset's text size: its smallest words are large already.
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Column(
@@ -203,7 +210,7 @@ private fun Message(game: Game, steps: FirstSteps) {
     }
 }
 
-/** "Move the shed 2 m north and 1.5 m east, then turn it." */
+/** "Move the shed 2 m north and 1.5 m east, and tap to turn it." */
 fun hintInWords(garden: Garden, thingId: String, x: Double, z: Double, turned: Boolean): String {
     val thing = garden.things.find { it.id == thingId } ?: return "Try to move something else."
     val name = if (thing.kind == Kind.BED) "bed of ${thing.crop?.label?.lowercase()}" else thing.kind.label.lowercase()
@@ -212,9 +219,9 @@ fun hintInWords(garden: Garden, thingId: String, x: Double, z: Double, turned: B
     val ways = listOfNotNull(way(z - thing.z, "south", "north"), way(x - thing.x, "east", "west"))
     val turn = turned != thing.turned
     return when {
-        ways.isEmpty() && turn -> "Turn the $name."
+        ways.isEmpty() && turn -> "Tap the $name to turn it."
         ways.isEmpty() -> "The $name is in a good place."
-        else -> "Move the $name ${ways.joinToString(" and ")}" + if (turn) ", and turn it." else "."
+        else -> "Move the $name ${ways.joinToString(" and ")}" + if (turn) ", and tap to turn it." else "."
     }
 }
 
