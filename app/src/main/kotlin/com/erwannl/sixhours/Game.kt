@@ -146,11 +146,58 @@ class Game {
         showHour(10.0)
     }
 
+    /** All that is the player's and that the tour would change. */
+    private class Kept(
+        val levelIndex: Int,
+        val mine: OwnGarden,
+        val done: Progress,
+        val season: Season,
+        val history: History,
+        val hint: Hint?,
+        val hour: Double,
+        val tableTurn: Float,
+        val saved: String,
+        val progress: String,
+    )
+
+    /** The player's game, while the tour plays with this one. */
+    private var kept: Kept? by mutableStateOf(null)
+
+    val touring
+        get() = kept != null
+
+    /** The number of the garden on show, for whoever watches it change. The tour's gardens are not the player's. */
+    val page
+        get() = if (touring) -1 - levelIndex else levelIndex
+
+    /** Puts the player's game aside. Whatever happens until [endTour] leaves no trace, not even in [saved] and [progress]. */
+    fun startTour() {
+        if (touring) return
+        // Something in hand is put down first, as when the table closes.
+        if (inHand != null) release()
+        kept = Kept(levelIndex, mine, done, season, history, hint, hour, tableTurn, saved(), progress())
+    }
+
+    fun endTour() {
+        val before = kept ?: return
+        kept = null
+        dropped()
+        solver = null
+        levelIndex = before.levelIndex
+        mine = before.mine
+        done = before.done
+        season = before.season
+        history = before.history
+        hint = before.hint
+        hour = before.hour
+        tableTurn = before.tableTurn
+    }
+
     private fun keepOwn() {
         if (own) mine = mine.copy(garden = garden)
     }
 
-    fun saved() = if (own) mine.copy(garden = garden).save() else save(level, garden)
+    fun saved(): String = kept?.saved ?: if (own) mine.copy(garden = garden).save() else save(level, garden)
 
     /** Goes back to the garden that was [saved], or to the first one. */
     fun resume(text: String?) {
@@ -167,7 +214,7 @@ class Game {
 
     /** What the player has done so far, as text to keep next to what [saved] gives. */
     fun progress(): String =
-        done.copy(
+        kept?.progress ?: done.copy(
                 playing = if (own) null else level.title to moves,
                 // One that was never opened is not worth writing down.
                 own = (if (own) mine.copy(garden = garden) else mine).takeIf { it != OwnGarden() },

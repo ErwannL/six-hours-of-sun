@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -100,6 +101,18 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
 
+    val tour = Visit.tour
+    fun leave() {
+        if (leaving) return
+        leaving = true
+        playing = false
+        scope.launch {
+            veil.animateTo(1f, tween(450)) { scene.showVeil(value) }
+            onBack()
+        }
+    }
+    TourInside(tour, playing, onPlay = { playing = true }, onLeave = ::leave)
+
     DisposableEffect(Unit) {
         onDispose {
             sounds.close()
@@ -185,13 +198,15 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
                     onDragStart = { _, value ->
                         Log.i(TAG, "inside: grab ${value.interactionKind}")
                         playing = false
+                        if (tour.on) return@detectSpatialDragGesture tour.stop()
+                        if (leaving) return@detectSpatialDragGesture
                         holding = true
                         hand.grab()
                     },
                     onDragEnd = { holding = false },
                     onDragCancel = { holding = false },
                     onDrag = {
-                        hand.drag(it.dragAmount, it.interactionKind)
+                        if (holding) hand.drag(it.dragAmount, it.interactionKind)
                     },
                 )
             },
@@ -202,6 +217,7 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
             attachments.entity(HOUR)?.let(scene::carryHour)
             val control = game.garden.controlLook(spot, game.sun.direction(game.hour))
             attachments.entity(CONTROL)?.let { scene.root.show(it, reach(control), 0.95f) }
+            attachments.entity(CAPTION)?.let { scene.root.show(it, CAPTION_AT, 1.4f) }
             val signs = game.garden.signPlaces(spot, control)
             game.garden.beds.forEach { bed ->
                 val at = signs.getValue(bed.id).metres()
@@ -211,28 +227,19 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
         },
         attachments = {
             AttachmentPanel(CONTROL) {
-                Control(
-                    game = game,
-                    spot = spot,
-                    playing = playing,
-                    onPlay = { playing = !playing },
-                    onBack = {
-                        if (!leaving) {
-                            leaving = true
-                            playing = false
-                            scope.launch {
-                                veil.animateTo(1f, tween(450)) { scene.showVeil(value) }
-                                onBack()
-                            }
-                        }
-                    },
-                )
+                Box(Modifier.onAnyTouch { tour.stop() }) {
+                    Control(game, spot, playing, onPlay = { playing = !playing && !leaving }, onBack = ::leave)
+                }
             }
+            AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
             AttachmentPanel(HOUR) { HourSign(game) }
             game.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed) } }
         },
     )
 }
+
+/** The words of the tour: straight ahead, above the beds and their signs, and nearer than any wall. */
+private val CAPTION_AT = Vec(0.0, EYE_HEIGHT + 0.5, -1.8).metres()
 
 /** The place of a page to hold on to, in a direction to the right and up. */
 private fun reach(look: Pair<Double, Double>): Vector3 {

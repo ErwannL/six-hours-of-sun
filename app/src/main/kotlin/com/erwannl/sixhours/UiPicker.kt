@@ -25,7 +25,7 @@ private const val ON_A_PAGE = 6
 
 /** The contents page: every garden with its place and its stars, and below them always the player's own. */
 @Composable
-fun Picker(game: Game, onClose: () -> Unit) {
+fun Picker(game: Game, onTour: (() -> Unit)? = null, onClose: () -> Unit) {
     val pages = (LEVELS.size + ON_A_PAGE - 1) / ON_A_PAGE
     var page by remember { mutableIntStateOf((game.levelIndex / ON_A_PAGE).coerceAtMost(pages - 1)) }
     Row(
@@ -37,6 +37,7 @@ fun Picker(game: Game, onClose: () -> Unit) {
             Words("Gardens", 34, weight = FontWeight.Bold, book = true)
             Words("${LEVELS.indices.sumOf { game.stars(it) }} of ${LEVELS.size * 3} stars", 20, color = InkSoft)
         }
+        onTour?.let { WatchTour(it) }
         if (pages > 1) {
             Tool(BACK, "Back", Modifier.width(84.dp), enabled = page > 0) { page-- }
             Tool(NEXT, "More", Modifier.width(84.dp), enabled = page < pages - 1) { page++ }

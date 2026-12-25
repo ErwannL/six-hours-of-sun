@@ -1,0 +1,271 @@
+package com.erwannl.sixhours
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.math.EulerAngles
+import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.ui.platform.metersToDp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.EASEL_AT
+import sixhours.Level
+import sixhours.Thing
+import sixhours.Vec
+import sixhours.landing
+
+/** The name of the panel with the words of the tour, on the table and in the full-size garden. */
+const val CAPTION = "caption"
+
+/** How wide the line above the table may get, in metres: as far as the volume goes on its left. */
+private const val CAPTION_WIDE = 0.88f
+
+/** Above the sun's path and the hour the sun carries, and below the top of the volume. */
+private val CAPTION_AT = Vector3(EASEL_AT.x.toFloat(), 0.4f, 0.1f)
+
+/** The hand of the tour on the table. It does what the player's hand does, and with the same sounds. */
+private class TourHand(
+    private val game: Game,
+    private val scene: Scene,
+    private val sounds: Sounds,
+    private val builtNow: () -> Int,
+    private val openingNow: () -> Boolean,
+    private val onStepInside: () -> (() -> Unit)?,
+) : TourTable {
+    private var sun = false
+    private var thing: String? = null
+
+    override val built
+        get() = builtNow()
+
+    override val opening
+        get() = openingNow()
+
+    override suspend fun fetch(level: Level) = scene.prepare(level.garden.things, level.place)
+
+    override fun takeSun() {
+        game.grab(placing = false)
+        scene.grabSun(true)
+        sun = true
+    }
+
+    override fun take(id: String) {
+        val taken = game.garden[id]
+        game.grab(placing = true)
+        scene.lift(taken)
+        sounds.play(Sound.PICK, taken.onTable())
+        thing = id
+    }
+
+    override fun carry(id: String, x: Double, z: Double) {
+        val landing = game.garden.landing(id, x, z)
+        game.move(id, x, z)
+        scene.carry(x, z, landing, game.garden[id])
+    }
+
+    override fun letGo() {
+        val held = thing
+        if (!sun && held == null) return
+        game.release()
+        if (sun) scene.grabSun(false)
+        if (held != null) {
+            // The scene hears of the last move a moment later, and the thing must not fall back first.
+            scene.place(game.garden)
+            scene.letGo()
+            sounds.play(Sound.PUT, game.garden[held].onTable())
+        }
+        sun = false
+        thing = null
+    }
+
+    override fun stepInside() = onStepInside()?.also { it() } != null
+
+    private fun Thing.onTable() = Vec(x, 0.0, z).onTable()
+}
+
+private enum class Now { PLAY, TIDY_UP, NOTHING }
+
+/** Plays the tour on the table, and puts the player's garden back when it is over. [onEnd] comes just before that. */
+@Composable
+fun TourOnTable(
+    tour: TourGuide,
+    game: Game,
+    scene: Scene,
+    sounds: Sounds,
+    built: () -> Int,
+    opening: Boolean,
+    onStepInside: (() -> Unit)?,
+    onEnd: () -> Unit,
+) {
+    val openingNow by rememberUpdatedState(opening)
+    val stepNow by rememberUpdatedState(onStepInside)
+    val hand = remember { TourHand(game, scene, sounds, built, { openingNow }, { stepNow }) }
+    // Before the table goes away, or the thing would be put down on a table that is gone.
+    DisposableEffect(Unit) { onDispose { hand.letGo() } }
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+                when {
+                    Visit.inside -> Now.NOTHING
+                    tour.on -> Now.PLAY
+                    game.touring -> Now.TIDY_UP
+                    else -> Now.NOTHING
+                }
+            }
+            .collectLatest { now ->
+                when (now) {
+                    Now.PLAY ->
+                        try {
+                            tour.playOnTable(hand)
+                        } finally {
+                            hand.letGo()
+                        }
+                    Now.TIDY_UP -> {
+                        onEnd()
+                        tour.tidyUp()
+                    }
+                    Now.NOTHING -> {}
+                }
+            }
+    }
+    LaunchedEffect(Unit) {
+        if (!tour.wanted) return@LaunchedEffect
+        tour.wanted = false
+        delay(3000)
+        tour.start()
+    }
+}
+
+/** Plays the tour in the full-size garden, if it is the tour that led here. */
+@Composable
+fun TourInside(tour: TourGuide, playing: Boolean, onPlay: () -> Unit, onLeave: () -> Unit) {
+    val playingNow by rememberUpdatedState(playing)
+    val play by rememberUpdatedState(onPlay)
+    val leave by rememberUpdatedState(onLeave)
+    LaunchedEffect(Unit) {
+        if (!tour.entering) return@LaunchedEffect
+        // Until then the table is still there, and this place cannot be left yet.
+        snapshotFlow { Visit.arrived }.first { it }
+        snapshotFlow { tour.on }
+            .collectLatest { on ->
+                if (!on) return@collectLatest leave()
+                tour.playInside(
+                    playDay = {
+                        if (!playingNow) play()
+                        withTimeoutOrNull(2_000) { snapshotFlow { playingNow }.first { it } }
+                        snapshotFlow { playingNow }.first { !it }
+                    },
+                    leave = { leave() },
+                )
+            }
+    }
+}
+
+/** Hangs the words of the tour above the table. */
+fun Entity.hangCaption(panel: Entity) {
+    panel.components[TransformComponent::class.java]?.apply {
+        position = CAPTION_AT
+        // Its face to the player, who sits a little to the right.
+        eulerAngles = EulerAngles(0f, 10f, 0f)
+    }
+    addChild(panel)
+}
+
+/** Above the table: as wide as there is room, whatever the density of the headset. */
+@Composable
+fun TableCaption(tour: TourGuide) {
+    val wide = CAPTION_WIDE.metersToDp.let { if (it.value in 300f..4000f) it else 1000.dp }
+    Caption(tour, wide)
+}
+
+/** The words of the tour, one short line at a time. Without words the panel keeps its size and stays empty. */
+@Composable
+fun Caption(tour: TourGuide, wide: Dp) {
+    // The words that are seen, which fade before the next ones come.
+    var words by remember { mutableStateOf(tour.caption) }
+    val ink = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { tour.caption }
+            .collectLatest { next ->
+                if (words != next) ink.animateTo(0f, tween(220))
+                words = next
+                if (next != null) ink.animateTo(1f, tween(420))
+            }
+    }
+    // Sizes follow from the width alone: 46 letters fit on the line, and the text size of the headset is left out.
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+        Box(Modifier.width(wide).height(wide * 0.085f), contentAlignment = Alignment.Center) {
+            val line = words ?: return@Box
+            Box(
+                Modifier.alpha(ink.value).card(paper = Paper, edge = Brass, edgeWidth = 2.dp)
+                    .padding(horizontal = wide * 0.022f, vertical = wide * 0.008f),
+            ) {
+                Words(line, (wide.value * 0.037f).toInt(), weight = FontWeight.SemiBold, book = true, align = TextAlign.Center)
+            }
+        }
+    }
+}
+
+/** The page beside the garden during the tour: the beds and their day, as always, and a way out that is easy to hit. */
+@Composable
+fun TourPage(tour: TourGuide, game: Game, opening: Boolean) =
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+        Column(
+            Modifier.width(PANEL_WIDTH).height(PANEL_HEIGHT).page().padding(PANEL_PAD),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(Modifier.fillMaxWidth().height(76.dp), verticalArrangement = Arrangement.Center) {
+                Words("${game.level.place.label}, ${game.season.label}", 20, color = BrassInk, weight = FontWeight.SemiBold)
+                Words(game.level.title, 32, weight = FontWeight.Bold, book = true)
+            }
+            Beds(game)
+            Words(
+                if (opening) "Opening the garden..." else "The tour plays by itself. Your own garden is kept as you left it.",
+                22,
+                Modifier.fillMaxWidth(),
+                color = InkSoft,
+                lines = 2,
+                align = TextAlign.Center,
+            )
+            WayOn("Stop the tour", Modifier.fillMaxWidth().height(84.dp), STOP) { tour.stop() }
+        }
+    }
+
+/** Offers the tour, in two lines, beside whatever else there is to do. */
+@Composable
+fun WatchTour(onClick: () -> Unit) =
+    Row(
+        Modifier.width(118.dp).height(76.dp).press("Watch the tour", paper = Leaf, edge = Leaf, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Words("Watch\nthe tour", 20, Modifier.weight(1f), color = PaperLight, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+    }
