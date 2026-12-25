@@ -70,7 +70,7 @@ fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
             else {
                 Header(game, bare = steps.inGarden, onStepInside) { picking = true }
                 if (steps.inGarden) {
-                    FirstLesson(steps, Modifier.weight(1f))
+                    FirstLesson(steps, game.placing, Modifier.weight(1f))
                     return@Column
                 }
                 if (game.own) OwnGardenPages(game, ownPage) { ownPage = it }
@@ -89,7 +89,8 @@ fun Panel(game: Game, onStepInside: (() -> Unit)? = null) {
                     playing = false
                     game.showHour(it)
                 }
-                Tools(game, playing, wanted = steps.reading && !playing) { playing = !playing }
+                if (game.placing) LightLegend()
+                else Tools(game, playing, wanted = steps.reading && !playing) { playing = !playing }
             }
         }
     }

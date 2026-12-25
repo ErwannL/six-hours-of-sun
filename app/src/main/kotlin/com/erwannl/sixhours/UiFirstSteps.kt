@@ -108,7 +108,7 @@ fun rememberFirstSteps(game: Game, playing: () -> Boolean): FirstSteps {
 
 /** The whole page for one thing to do: a moving picture of it, and a few big words. */
 @Composable
-fun FirstLesson(steps: FirstSteps, modifier: Modifier) {
+fun FirstLesson(steps: FirstSteps, placing: Boolean, modifier: Modifier) {
     val loop by rememberInfiniteTransition("lesson").animateFloat(0f, 1f, infiniteRepeatable(tween(4500, easing = LinearEasing)), "loop")
     Column(
         modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(20.dp),
@@ -126,7 +126,8 @@ fun FirstLesson(steps: FirstSteps, modifier: Modifier) {
             book = true,
             lines = 2,
         )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (placing) LightLegend()
+        else Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { StepMarks(steps.step) }
             Skip(steps)
         }
