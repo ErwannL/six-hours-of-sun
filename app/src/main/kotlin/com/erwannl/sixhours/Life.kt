@@ -47,13 +47,17 @@ class Plants(private val well: Entity, private val sad: Entity) {
     }
 }
 
-/** A butterfly that visits the happy beds, and leaves when there is none. */
-class Butterfly(wings: Material, body: Material, private val seed: Int) {
+/**
+ * A butterfly that visits the happy beds, and leaves when there is none. A [guest] only comes when
+ * there is something to celebrate.
+ */
+class Butterfly(wings: Material, body: Material, private val seed: Int, private val guest: Boolean = false) {
     val entity = Entity()
     private val left = ModelEntity(wingMesh(-1f), wings)
     private val right = ModelEntity(wingMesh(1f), wings)
     private var at = Vector3(0.3f * cos(seed * 2f), 0.3f, 0.3f * sin(seed * 2f))
     private var size = 0f
+    private var shown = false
 
     init {
         entity.addChild(left)
@@ -63,22 +67,33 @@ class Butterfly(wings: Material, body: Material, private val seed: Int) {
         )
         entity.shadows()
         entity.scale = Vector3.ZERO
+        entity.enabled = false
     }
 
-    /** [beds] are the places worth a visit, on the table. */
-    fun tick(seconds: Float, time: Float, beds: List<Vector3>) {
-        size += ((if (beds.isEmpty()) 0f else 1f) - size) * minOf(seconds * 1.5f, 1f)
+    /** [beds] are the places worth a visit, on the table. With [dance] at 1 they all gather above the garden. */
+    fun tick(seconds: Float, time: Float, beds: List<Vector3>, dance: Float) {
+        val here = if (guest) dance > 0f else beds.isNotEmpty()
+        if (!here && !shown) return
+        size += ((if (here) 1f else 0f) - size) * minOf(seconds * (if (dance > 0f) 3f else 1.5f), 1f)
+        val visible = size >= 0.01f
+        if (visible != shown) entity.enabled = visible
+        shown = visible
+        if (!visible) return
         entity.scale = Vector3(size, size, size)
-        if (size < 0.01f) return
         val t = time + seed * 7.3f
         val home = beds.getOrNull(((t / 9f).toInt() + seed) % maxOf(beds.size, 1)) ?: Vector3(0f, 0.5f, 0f)
-        val aim =
+        val visit =
             Vector3(
                 home.x + 0.055f * sin(t * 0.9f) + 0.02f * sin(t * 2.3f),
                 home.y + 0.085f + 0.02f * sin(t * 1.4f) + 0.004f * sin(t * 9f),
                 home.z + 0.055f * cos(t * 0.7f) + 0.02f * cos(t * 2.9f),
             )
-        val step = (aim - at) * minOf(seconds * 1.6f, 1f)
+        val turn = time * 1.5f + seed * 0.785f
+        val ring = 0.1f + 0.025f * (seed % 3)
+        val aim =
+            if (dance <= 0f) visit
+            else visit + (Vector3(ring * cos(turn), 0.17f + 0.035f * sin(t * 1.3f), ring * sin(turn)) - visit) * dance
+        val step = (aim - at) * minOf(seconds * (1.6f + 1.6f * dance), 1f)
         at += step
         entity.position = at
         if (abs(step.x) + abs(step.z) > 1e-6f) {

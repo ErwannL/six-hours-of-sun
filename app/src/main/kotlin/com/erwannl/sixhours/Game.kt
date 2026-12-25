@@ -299,6 +299,11 @@ class Game {
         tableTurn += 90f
     }
 
+    /** For a hand that turns the table by its edge. */
+    fun turnTableTo(degrees: Float) {
+        tableTurn = degrees
+    }
+
     /** [hand] and [eye] are measured from the middle of the plot, in lengths of the sun's path. */
     fun dragSun(hand: Vec, eye: Vec) = showHour(sun.follow(hand, hour, eye))
 
