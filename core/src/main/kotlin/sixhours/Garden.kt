@@ -66,7 +66,7 @@ data class Thing(
         return missSquared <= radius * radius && (along > 0 || (to dot to) < radius * radius)
     }
 
-    private fun hitsBox(from: Vec, ray: Vec, hx: Double, hz: Double, height: Double): Boolean {
+    internal fun hitsBox(from: Vec, ray: Vec, hx: Double, hz: Double, height: Double): Boolean {
         var near = 0.0
         var far = Double.MAX_VALUE
         fun slab(p: Double, d: Double, lo: Double, hi: Double): Boolean {
