@@ -205,8 +205,8 @@ def tree(image):
         z = 1 - 2 * (i + 0.5) / 62
         r = math.sqrt(1 - z * z)
         d = (Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)) + rand_dir() * 0.16).normalized()
-        clumps.append((centre + d * size * random.uniform(0.66, 0.86), random.uniform(0.28, 0.42)))
-    for c, radius in clumps:
+        clumps.append((centre + d * size * random.uniform(0.62, 0.86), random.uniform(0.26, 0.42), random.uniform(-0.14, 0.12)))
+    for c, radius, tone in clumps:
         for _ in range(150):
             d = rand_dir()
             at = c + d * radius * random.random() ** 0.35
@@ -215,11 +215,11 @@ def tree(image):
             if far > 0.97 or far < 0.5:
                 continue
             up = (at.z - c.z) / radius
-            light = -0.06 + 0.52 * far**3 + 0.32 * up + 0.12 * off.z / size + random.uniform(-0.12, 0.18)
-            way = (d + off.normalized() * 0.5 + Vector((0, 0, -0.3))).normalized()
-            long = random.uniform(0.14, 0.21)
+            light = tone + 0.42 * far**3 + 0.4 * up + 0.1 * off.z / size + random.uniform(-0.12, 0.18)
+            way = (d + rand_dir() * 0.9 + off.normalized() * 0.4 + Vector((0, 0, -0.1))).normalized()
+            long = random.uniform(0.12, 0.19)
             # The clump has its own roundness, and the crown lends it some of hers.
-            p.leaf(at, way, off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.5, long, long * 0.62, "tree", max(light, 0.02), 0.2, 0.12, 1, round_from=c.lerp(centre, 0.45))
+            p.leaf(at, way, off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.7, long, long * 0.66, "tree", max(light, 0.02), 0.2, 0.12, 1, round_from=c.lerp(centre, 0.2))
     return [wood_ob, p.done("leaves", image, 0.55)]
 
 
@@ -486,19 +486,19 @@ def hedge(image):
             for z in (-1, 1):
                 p.v.append(Vector((x * heart.x, y * heart.y, 0.7 + z * heart.z)))
                 p.n.append(Vector((x, y * 2, z)).normalized())
-                p.uv.append(p.cell("hedge", 0.1, 0.5 + x * 0.3, 0.5 + z * 0.3))
+                p.uv.append(p.cell("hedge", 0.3, 0.5 + x * 0.3, 0.5 + z * 0.3))
     p.f += [tuple(start + i for i in q) for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3))]
-    faces = [(Vector((0, s, 0)), 640) for s in (-1, 1)] + [(Vector((0, 0, 1)), 300)] + [(Vector((s, 0, 0)), 90) for s in (-1, 1)]
+    faces = [(Vector((0, s, 0)), 640) for s in (-1, 1)] + [(Vector((0, 0, 1)), 330)] + [(Vector((s, 0, 0)), 90) for s in (-1, 1)]
     for out, count in faces:
         for i in range(count):
             at = Vector([out[k] * size[k] if out[k] else random.uniform(-1, 1) * (size[k] - 0.02) for k in range(3)])
             lump = 0.025 * math.sin(at.x * 3.1 + at.y * 9) * math.sin(at.z * 5 + at.x)
-            at -= out * (0.05 + lump + random.uniform(0, 0.03))
+            at -= out * (0.06 + lump + random.uniform(0, 0.03))
             way = Vector((random.uniform(-1, 1), random.uniform(-1, 1), random.uniform(-0.6, 0.8)))
-            way = way - out * way.dot(out) + out * 0.35
-            long = random.uniform(0.1, 0.15)
+            way = way - out * way.dot(out) + out * 0.2
+            long = random.uniform(0.15, 0.2)
             light = 0.35 + 0.35 * (at.z / size.z) + (0.15 if out.z else 0) + lump * -6 + random.uniform(-0.16, 0.16)
-            p.leaf(at + Vector((0, 0, 0.7)), way, out + rand_dir() * 0.35, long, long * 0.7, "hedge", light, 0.05, 0.12, 1)
+            p.leaf(at + Vector((0, 0, 0.7)), way, out + rand_dir() * 0.35, long, long * 0.75, "hedge", light, 0.05, 0.12, 1, round_from=at + Vector((0, 0, 0.45)) - out * 0.4)
     ob = p.done("leaves", image, 0.5)
     for v in ob.data.vertices:
         v.co.z = max(v.co.z, 0)

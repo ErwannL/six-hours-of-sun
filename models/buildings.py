@@ -126,7 +126,7 @@ class House:
             self.add(solid(v, f if s * side > 0 else [q[::-1] for q in f], self.cloth))
         if frame:
             for s in (-1, 1):
-                self.block(side, x + s * (w / 2 + 0.07), -back + 0.012, z, (0.14, 0.05, h + 0.02), frame)
+                self.block(side, x + s * (w / 2 + 0.076), -back + 0.012, z, (0.14, 0.05, h + 0.02), frame)
             self.block(side, x, -back + 0.02, z + h / 2 + 0.085, (w + 0.34, 0.08, 0.15), frame)
         if shut:
             leafs, slats = shut
@@ -161,7 +161,7 @@ class House:
                 turn = Matrix.Rotation(a * side, 3, "Y")
                 self.block(side, x + math.sin(a) * light * -side * 0.5, deep + 0.03, h + light * 0.45, (0.025, 0.02, light * 1.1), self.trim, turn)
         if step:
-            self.block(side, x, 0.09, 0.07, (w + 0.4, 0.22, 0.14), self.sill)
+            self.block(side, x, 0.09, 0.07, (w + 0.46, 0.22, 0.14), self.sill)
 
     def lamp(self, side, x, z, back=0.0):
         y = side * (WALL - back + 0.11)
@@ -218,7 +218,7 @@ def clay_roof(house, eaves, rise):
                 x = (c - (count - 1) / 2) * half * 2 / count
                 if abs(x) > half - plan + 0.03:
                     continue
-                at = Vector((x, plan - far, eaves + up * math.sin(pitch) + 0.012 + row * 0.004 + random.uniform(-0.006, 0.006)))
+                at = Vector((x, plan - far, eaves + up * math.sin(pitch) + 0.012 + row * 0.009 + random.uniform(-0.006, 0.006)))
                 tile(spin @ at, spin @ Matrix.Rotation(pitch + 0.035 + random.uniform(-0.015, 0.015), 4, "X"))
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -263,7 +263,7 @@ def toulon():
             h.window(side, 0, 3.3, 0.85, 1.05, (1, 1), shut=shut, blossom=clay())
         h.door(side, 0, painted("#4F7F8C"))
         for s in (-1, 1):
-            h.block(side, s * 0.6, 0.02, 1.06, (0.2, 0.08, 2.12), stone_)
+            h.block(side, s * 0.607, 0.02, 1.06, (0.2, 0.08, 2.12), stone_)
         h.block(side, 0, 0.025, 2.2, (1.44, 0.1, 0.22), stone_)
         h.lamp(side, 0.92, 2.05)
         for x, r in ((-0.86, 0.1), (0.86, 0.08), (1.06, 0.095)):
@@ -278,7 +278,7 @@ def toulon():
     sundial(h, 3.28)
     clay_roof(h, eaves, 0.37)
     h.add(box((0.5, 0.42, 0.6), (1.75, 0.35, 4.52), wall), box((0.6, 0.52, 0.05), (1.75, 0.35, 4.84), clay()))
-    p = climb(Plant(), "bloom", leaves=200, inwards=1.7)
+    p = climb(Plant(), "bloom", leaves=165, inwards=1.7)
     for side in (-1, 1):
         for x in (-1.95, 1.95) if side < 0 else (-1.95, 0, 1.95):
             posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 30, 0.14)
@@ -301,7 +301,7 @@ def edinburgh():
         h.door(side, 0, painted("#8C1F2C"), h=2.0, light=0.32)
         for s in (-1, 1):
             h.block(side, s * 0.62, 0.05, 1.2, (0.17, 0.12, 2.4), stone_)
-            h.block(side, s * 0.62, 0.06, 0.08, (0.22, 0.16, 0.16), stone_)
+            h.block(side, s * 0.62, 0.06, 0.08, (0.23, 0.16, 0.16), stone_)
             h.block(side, s * 0.62, 0.06, 2.34, (0.22, 0.16, 0.08), stone_)
         h.block(side, 0, 0.06, 2.47, (1.5, 0.18, 0.16), stone_)
         h.block(side, 0, 0.08, 2.57, (1.66, 0.24, 0.05), stone_)
@@ -351,7 +351,7 @@ def edinburgh():
         h.add(box((0.36, 0.72, 0.3), (x, 0, 4.72), ashlar), box((0.44, 0.8, 0.06), (x, 0, 4.88), stone_))
         for y in (-0.22, 0, 0.22):
             h.add(lathe([(0.075, 0), (0.06, 0.13), (0.075, 0.14), (0.075, 0.16)], (x, y, 4.9), clay(), 8))
-    p = climb(Plant(), None, kind="hedge", leaves=270, inwards=1.0, height=3.9)
+    p = climb(Plant(), None, kind="hedge", leaves=250, inwards=1.0, height=3.9)
     for side in (-1, 1):
         for s in (-1, 1):
             posy(p, (s * 0.95, side * (WALL + 0.1), 0.24), 0.09, "flower", 16, 0.16)
@@ -404,7 +404,7 @@ def melbourne():
         h.block(side, 0, -0.04, 2.56, (5.44, 0.02, 0.5), iron)
         h.block(side, 0, -0.04, 2.84, (5.44, 0.06, 0.05), white)
         # The parapet, with the arch that every terrace wears like a hat.
-        h.block(side, 0, -0.06, 4.2, (6.0, 0.14, 0.44), cream)
+        h.block(side, 0, -0.06, 4.2, (6.03, 0.14, 0.44), cream)
         h.block(side, 0, 0.01, 4.0, (6.06, 0.24, 0.06), cream)
         h.block(side, 0, 0.01, 4.43, (6.1, 0.26, 0.07), cream)
         for x in (-2.1, -1.4, 1.4, 2.1):
@@ -476,7 +476,7 @@ def shed():
         for c in range(11 + row % 2):
             x = (c - (10 + row % 2) / 2) * 0.205
             if abs(x) < 1.12:
-                parts.append(box((0.192, 0.33, 0.025), (x, y, top(y) + random.uniform(0, 0.008)), cedar, turn=Matrix.Rotation(pitch + 0.05, 3, "X")))
+                parts.append(box((0.192, 0.33, 0.025), (x, y, top(y) + 0.055 + random.uniform(0, 0.008)), cedar, turn=Matrix.Rotation(pitch + 0.05, 3, "X")))
     front = -d / 2
     for i in range(5):
         parts.append(box((0.154, 0.035, 1.88), (-0.45 - 0.33 + i * 0.165, front - 0.02, 0.98), blue))
@@ -491,7 +491,7 @@ def shed():
         parts.append(box((0.16, 0.012, 0.56), (0.5 + s * 0.2, front - 0.024, 1.5), cloth))
     for s in (-1, 0, 1):
         parts.append(box((0.07 if s else 0.035, 0.05, 0.62), (0.5 + s * 0.33, front - 0.03, 1.5), white))
-        parts.append(box((0.73, 0.056, 0.07 if s else 0.035), (0.5, front - 0.032, 1.5 + s * 0.33), white))
+        parts.append(box((0.72, 0.056, 0.07 if s else 0.035), (0.5, front - 0.032, 1.5 + s * 0.33), white))
     parts.append(box((0.74, 0.15, 0.14), (0.5, front - 0.08, 1.05), blue))
     # Tools against the side wall and a lamp by the door, so that somebody lives here.
     right = w / 2
@@ -606,7 +606,7 @@ def plot():
     brass = plain("#D2A04A", 0.28, name="brass", edge=0.006)
     paints = {"X": walnut("X"), "Y": walnut("Y")}
     outline = [
-        (4.96, -0.63, 0), (5.07, -0.47, 0), (5.1, -0.435, 0), (5.17, -0.43, 0), (5.2, -0.43, 1), (5.52, -0.43, 0), (5.55, -0.43, 1),
+        (4.84, -0.645, 0), (5.07, -0.47, 0), (5.1, -0.435, 0), (5.17, -0.43, 0), (5.2, -0.43, 1), (5.52, -0.43, 0), (5.55, -0.43, 1),
         (5.6, -0.43, 0), (5.655, -0.455, 0), (5.67, -0.5, 0), (5.65, -0.55, 0), (5.61, -0.575, 0), (5.61, -0.6, 0), (5.645, -0.66, 0), (5.7, -0.7, 0), (5.72, -0.75, 0), (5.72, -0.86, 0),
     ]
     for q in range(4):

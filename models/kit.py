@@ -5,8 +5,8 @@ import os
 import random
 import struct
 
-import bmesh
 import bpy
+import bmesh  # Only known once bpy is there.
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree

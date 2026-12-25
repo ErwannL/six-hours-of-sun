@@ -8,8 +8,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image
 
+import animals
 import buildings
 import plants
+import things
 from kit import clear, export
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../app/src/main/assets/models")
@@ -41,6 +43,16 @@ MODELS = {
     "mint": crop(plants.mints, False),
     "mint_sad": crop(plants.mints, True),
     "hedge": lambda: plants.hedge(plants.foliage_picture()),
+    "cold_frame": things.cold_frame,
+    "pergola": things.pergola,
+    "bench": things.bench,
+    "barrel": things.barrel,
+    "watering_can": things.watering_can,
+    "stepping_stones": things.stepping_stones,
+    "robin": animals.robin,
+    "cat": animals.cat,
+    "hedgehog": animals.hedgehog,
+    "bee": animals.bee,
     "lawn": lambda: plants.lawn(plants.foliage_picture()),
 }
 

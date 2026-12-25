@@ -52,7 +52,7 @@ def flicker(tris, near=0.002):
             hit = inside.mean() * size[i] / 2
             if hit > 1e-4:
                 area += hit
-                worst.append((round(hit, 3), *p[inside][0].round(2).tolist(), *normal[i].round(1).tolist()))
+                worst.append((round(float(hit), 3), *p[inside][0].round(2).tolist(), *normal[i].round(1).tolist()))
     return area, sorted(worst)[::-1][:6]
 
 
