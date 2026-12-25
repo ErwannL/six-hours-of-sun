@@ -25,7 +25,7 @@ private const val ON_A_PAGE = 6
 
 /** The contents page: every garden with its place and its stars, and below them always the player's own. */
 @Composable
-fun Picker(game: Game, onClose: () -> Unit) {
+fun Picker(game: Game, onLetters: () -> Unit, onClose: () -> Unit) {
     val pages = (LEVELS.size + ON_A_PAGE - 1) / ON_A_PAGE
     var page by remember { mutableIntStateOf((game.levelIndex / ON_A_PAGE).coerceAtMost(pages - 1)) }
     Row(
@@ -37,6 +37,7 @@ fun Picker(game: Game, onClose: () -> Unit) {
             Words("Gardens", 34, weight = FontWeight.Bold, book = true)
             Words("${LEVELS.indices.sumOf { game.stars(it) }} of ${LEVELS.size * 3} stars", 20, color = InkSoft)
         }
+        Tool(MAIL, "Letters", Modifier.width(84.dp), enabled = game.found.isNotEmpty(), onClick = onLetters)
         if (pages > 1) {
             Tool(BACK, "Back", Modifier.width(84.dp), enabled = page > 0) { page-- }
             Tool(NEXT, "More", Modifier.width(84.dp), enabled = page < pages - 1) { page++ }
@@ -67,11 +68,12 @@ private fun GardenCard(game: Game, index: Int, modifier: Modifier, onOpen: () ->
     val level = LEVELS[index]
     val open = game.unlocked(index) || index == game.levelIndex
     val here = index == game.levelIndex
+    val letter = game.found.any { it.garden == level.title }
     Column(
         modifier
             .height(158.dp)
             .press(
-                "Garden ${index + 1}, ${level.title}, " + if (open) "${game.stars(index)} stars" else "locked",
+                "Garden ${index + 1}, ${level.title}, " + if (open) "${game.stars(index)} stars" + (if (letter) ", letter found" else "") else "locked",
                 paper = if (open) PaperLight else PaperDeep,
                 edge = if (here) Leaf else Brass,
                 edgeWidth = if (here) 4.dp else 1.dp,
@@ -86,11 +88,15 @@ private fun GardenCard(game: Game, index: Int, modifier: Modifier, onOpen: () ->
             if (open) Stars(game.stars(index), 26.dp) else Sketch(LOCK, Modifier.size(32.dp), InkSoft)
         }
         Words(level.title, 20, weight = FontWeight.Bold, lines = 2)
-        Words(
-            if (!open) "Locked" else if (here) "You are here" else level.place.label.substringBefore(","),
-            20,
-            color = if (here) Leaf else InkSoft,
-            weight = if (here) FontWeight.Bold else FontWeight.Medium,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Words(
+                if (!open) "Locked" else if (here) "You are here" else level.place.label.substringBefore(","),
+                20,
+                Modifier.weight(1f),
+                color = if (here) Leaf else InkSoft,
+                weight = if (here) FontWeight.Bold else FontWeight.Medium,
+            )
+            if (letter) Sketch(MAIL, Modifier.size(24.dp), BrassInk)
+        }
     }
 }

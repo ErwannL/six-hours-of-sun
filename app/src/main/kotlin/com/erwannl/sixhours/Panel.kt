@@ -36,6 +36,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.launch
 import sixhours.Garden
 import sixhours.Kind
+import sixhours.LAST_LETTER
+import sixhours.Letter
 import sixhours.Season
 
 private const val DAY_IN_SECONDS = 9.0
@@ -53,6 +55,7 @@ fun Panel(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = nu
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
+    var book by remember { mutableStateOf<Letter?>(null) }
     val steps = rememberFirstSteps(game) { playing }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
@@ -66,20 +69,31 @@ fun Panel(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)? = nu
             Modifier.width(WIDTH).height(HEIGHT).page().padding(PAD),
             verticalArrangement = Arrangement.spacedBy(GAP),
         ) {
-            if (picking) Picker(game) { picking = false }
+            val open = book
+            if (open != null) LetterBook(game, open) {
+                book = null
+                // After the last letter the way leads to the player's own garden.
+                if (game.own) picking = false
+            }
+            else if (picking) Picker(game, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
             else {
                 Header(game, bare = steps.inGarden, opening, onStepInside) { picking = true }
                 if (steps.inGarden) {
+                    FirstLetter(game)
                     FirstLesson(steps, game.placing, Modifier.weight(1f))
                     return@Column
                 }
+                val letter = game.letter
                 if (game.own) OwnGardenPages(game, ownPage) { ownPage = it }
+                else if (letter != null && game.reading) LetterCard(letter, Modifier.weight(1f)) {
+                    WayOn("To the garden", onClick = game::putLetterAway)
+                }
                 else {
                     SeasonTabs(game)
                     // The first garden waits for its last step, and nobody is hurried while something is in hand.
                     if (game.solved && !game.placing && !steps.showing) {
-                        Solved(game) { if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
-                        HappyRow(game.days.getValue(game.season))
+                        Solved(game) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
+                        letter?.let { Answer(it) }
                     } else {
                         Message(game, steps)
                         Beds(game)
@@ -170,7 +184,11 @@ private fun Message(game: Game, steps: FirstSteps) {
                 Words(hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned), 22, weight = FontWeight.SemiBold, lines = 2)
             }
         steps.showing -> FirstStepsCard(steps, game.solved)
-        else -> Words(game.level.brief, 22, lines = 3)
+        else ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words(game.level.brief, 22, Modifier.weight(1f), lines = 3)
+                LetterButton(game::openLetter)
+            }
     }
 }
 

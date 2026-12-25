@@ -7,6 +7,7 @@ private const val SOLVED = "solved"
 private const val REACHED = "reached"
 private const val PLAYING = "playing"
 private const val OWN = "own"
+private const val LETTER = "letter"
 
 /**
  * What the player has done so far. Gardens go by title, as in [save], so that a new one in the middle
@@ -20,11 +21,15 @@ data class Progress(
     /** The moves made in the garden that was open last. */
     val playing: Pair<String, Int>? = null,
     val own: OwnGarden? = null,
+    /** The gardens whose letters were read. */
+    val letters: Set<String> = emptySet(),
 ) {
     fun solvedIn(level: Level, moves: Int) = copy(best = best + (level.title to minOf(moves, best[level.title] ?: moves)))
 
     fun opened(level: Level, levels: List<Level> = LEVELS) =
         if (levels.placeOf(level.title) > levels.placeOf(reached)) copy(reached = level.title) else this
+
+    fun read(letter: Letter) = copy(letters = letters + letter.garden)
 
     /** From 0, not solved yet, to 3. */
     fun stars(level: Level) = best[level.title]?.let(level::starsFor) ?: 0
@@ -38,7 +43,8 @@ data class Progress(
     fun save(): String =
         (best.map { (title, moves) -> "$SOLVED $moves $title" } +
                 listOfNotNull(reached?.let { "$REACHED $it" }, playing?.let { (title, moves) -> "$PLAYING $moves $title" }) +
-                own?.save()?.lines()?.map { "$OWN $it" }.orEmpty())
+                own?.save()?.lines()?.map { "$OWN $it" }.orEmpty() +
+                letters.map { "$LETTER $it" })
             .joinToString("\n")
 
     companion object {
@@ -53,6 +59,7 @@ data class Progress(
                 reached = all(REACHED).firstOrNull(),
                 playing = all(PLAYING).firstNotNullOfOrNull(::counted),
                 own = OwnGarden.restore(all(OWN).joinToString("\n")),
+                letters = all(LETTER).filter { it.isNotBlank() }.toSet(),
             )
         }
     }

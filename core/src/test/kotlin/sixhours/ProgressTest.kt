@@ -10,14 +10,14 @@ class ProgressTest {
     fun `it comes back as it was saved`() {
         val own = OwnGarden(-12.5, 300, OWN_START.add(Kind.SHED)!!.turn("shed"))
         val progress =
-            Progress(playing = LEVELS[3].title to 4, own = own).solvedIn(LEVELS[0], 1).solvedIn(LEVELS[2], 5).opened(LEVELS[3])
+            Progress(playing = LEVELS[3].title to 4, own = own).solvedIn(LEVELS[0], 1).solvedIn(LEVELS[2], 5).opened(LEVELS[3]).read(LETTERS[3]).read(LAST_LETTER)
         assertEquals(progress, Progress.restore(progress.save()))
         assertEquals(Progress(), Progress.restore(Progress().save()))
     }
 
     @Test
     fun `nothing, or nonsense, is a fresh start, and a broken line spoils nothing else`() {
-        for (text in listOf(null, "", "hello\nworld", "solved", "solved x Behind the house", "solved -3 Behind the house"))
+        for (text in listOf(null, "", "hello\nworld", "solved", "letter", "letter ", "solved x Behind the house", "solved -3 Behind the house"))
             assertEquals(Progress(), Progress.restore(text), "$text")
         val broken = "solved 2 ${LEVELS[1].title}\nsolved two ${LEVELS[2].title}\nown $OWN_TITLE\nfuture thing"
         assertEquals(Progress().solvedIn(LEVELS[1], 2), Progress.restore(broken))
