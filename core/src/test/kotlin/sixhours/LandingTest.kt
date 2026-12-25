@@ -1,6 +1,8 @@
 package sixhours
 
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,6 +64,15 @@ class LandingTest {
                 val plate = level.garden.signSpot(bed, stand) + Vec(0.0, signHeight(bed) + SIGN / 2, 0.0)
                 assertTrue(level.garden.isLit(plate, (eye - plate).unit()), "${level.title}: ${bed.id}")
             }
+        }
+    }
+
+    @Test
+    fun `a sign turned to the player looks the player in the eye`() {
+        for (from in listOf(Vec(-0.2, 0.1, 0.1), Vec(0.25, 0.3, -0.2))) {
+            val (yaw, pitch) = from.lookingAt(EYE).let { Math.toRadians(it.first) to Math.toRadians(it.second) }
+            val look = Vec(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+            assertEquals(1.0, look dot (EYE - from).unit(), 1e-9)
         }
     }
 

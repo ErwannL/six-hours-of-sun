@@ -40,7 +40,7 @@ fun signHeight(bed: Thing) =
     }
 
 /** The width of the plate, in garden metres. */
-const val SIGN = 1.1
+const val SIGN = 1.3
 
 /**
  * The foot of the sign of [bed]: beside the bed, where most of the plate can be seen. Behind the bed
@@ -63,6 +63,15 @@ fun Garden.signSpot(bed: Thing, stand: Stand): Vec {
             listOf(middle, middle + right, middle - right, middle + up, middle - up)
                 .count { isLit(it, (eye - it).unit()) }
         }
+}
+
+/**
+ * The way from here to [eye]: degrees to the right of straight ahead, which is +z, and degrees up. A sign
+ * turned like this faces the player and stays upright.
+ */
+fun Vec.lookingAt(eye: Vec): Pair<Double, Double> {
+    val way = eye - this
+    return Math.toDegrees(atan2(way.x, way.z)) to Math.toDegrees(atan2(way.y, hypot(way.x, way.z)))
 }
 
 /** How far the hand swings the table about its middle, in degrees, on its way [from] one point [to] another. */

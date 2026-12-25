@@ -25,21 +25,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.LookAtComponent
-import com.pico.spatial.core.ecs.LookAtForwardDirection
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.design.Text
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.exp
+import sixhours.EYE
 import sixhours.Garden
 import sixhours.METRE_ON_TABLE
 import sixhours.SIGN
 import sixhours.Stand
 import sixhours.Vec
+import sixhours.lookingAt
 import sixhours.signHeight
 import sixhours.signSpot
 import sixhours.until
@@ -50,14 +51,22 @@ const val SIGNS = 6
 /** The width of a sign in the room, in metres. */
 const val SIGN_WIDTH = (SIGN * METRE_ON_TABLE).toFloat()
 
-/** An enamel plate on a wire beside a bed. The plate stays upright and turns to the player. */
+/**
+ * An enamel plate on a wire beside a bed, upright and turned to where the player sits. The plate is the
+ * panel itself, held the way the sun carries its hour: it is never switched off nor shrunk to nothing,
+ * since a panel that starts like that does not come back. With nothing to say its face is empty.
+ */
 class BedSign(wire: Material, private val room: Entity, table: Entity) {
     /** The bed this sign speaks for, if any. */
     var bed by mutableStateOf<String?>(null)
         private set
 
-    private val plate = Entity()
-    private val stem = ModelEntity(MeshResource.createBox(Vector3(0.0018f, 1f, 0.0018f), 0f), wire)
+    /** Whether the plate has a face to show. */
+    var shows by mutableStateOf(false)
+        private set
+
+    private var plate: Entity? = null
+    private val stem = ModelEntity(MeshResource.createBox(Vector3(0.0022f, 1f, 0.0022f), 0f), wire)
     private var foot = Vector3.ZERO
     private var aim = Vector3.ZERO
     private var height = 0f
@@ -68,21 +77,16 @@ class BedSign(wire: Material, private val room: Entity, table: Entity) {
     var stale = true
 
     init {
-        plate.components.set(
-            LookAtComponent().apply {
-                lookAtForwardDirection = LookAtForwardDirection.POSITIVE_Z
-                alignLocalUpToWorldUp = true
-                setViewerAsTarget()
-            }
-        )
-        room.addChild(plate)
         table.addChild(stem)
         stem.shadows(receives = false)
-        resize()
+        stem.enabled = false
     }
 
     fun carry(face: Entity) {
-        plate.addChild(face)
+        plate = face
+        room.addChild(face)
+        resize()
+        stale = true
     }
 
     fun standBy(id: String?, garden: Garden, stand: Stand) {
@@ -120,15 +124,26 @@ class BedSign(wire: Material, private val room: Entity, table: Entity) {
         stem.position = Vector3(foot.x, height / 2, foot.z)
         stem.scale = Vector3(1f, height, 1f)
         val top = stand.toRoom(Vec(foot.x.toDouble(), height.toDouble(), foot.z.toDouble()))
-        plate.position =
-            centre + Vector3(top.x.toFloat(), top.y.toFloat() + SIGN_WIDTH * 0.48f, top.z.toFloat() + 0.002f)
+        val middle = top + Vec(0.0, SIGN_WIDTH * 0.48, 0.002)
+        plate?.position = centre + middle.metres()
+        plate?.quaternion = facingEye(middle)
     }
 
     private fun resize() {
-        plate.enabled = size > 0f
+        shows = size > 0.05f
         stem.enabled = size > 0.5f
-        plate.scale = Vector3(size, size, size)
+        val grown = SMALLEST + (1 - SMALLEST) * size
+        plate?.scale = Vector3(grown, grown, grown)
     }
+}
+
+/** The size a plate starts from when it comes up. */
+private const val SMALLEST = 0.4f
+
+/** Turns a face that looks along +z, at [from] the middle of the plot, to the eye of the player. It stays upright. */
+private fun facingEye(from: Vec): Quat {
+    val (yaw, pitch) = from.lookingAt(EYE)
+    return aboutY(yaw.toFloat()) * aboutX(-pitch.toFloat())
 }
 
 private val Enamel = Color(0xFFFBF6E9)
@@ -157,6 +172,7 @@ fun SignFace(game: Game, sign: BedSign, width: Dp) {
     Box(Modifier.size(width), contentAlignment = Alignment.Center) {
         val (bed, day) = today ?: return@Box
         val wish = bed.crop?.hours ?: return@Box
+        if (!sign.shows) return@Box
         val happy = day.hours in wish
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
@@ -175,7 +191,7 @@ fun SignFace(game: Game, sign: BedSign, width: Dp) {
             "%.1f h".format(Locale.ROOT, day.hours),
             modifier = Modifier.offset(y = width * 0.10f),
             color = Print,
-            fontSize = (width.value * 0.19f).sp,
+            fontSize = (width.value * 0.205f).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
