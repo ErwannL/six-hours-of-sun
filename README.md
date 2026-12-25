@@ -89,7 +89,7 @@ Needs the Android SDK, platform 35.
 
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest   # 179 tests, no headset needed
-./gradlew :app:assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease                  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The tests hold the sun against known heights and day lengths, and check what the gardens say about it. For every garden they

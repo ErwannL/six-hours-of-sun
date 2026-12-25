@@ -60,6 +60,9 @@ import sixhours.tall
 /** The walls that catch a pinch are this far from the player, beyond everything in the garden. They cannot be seen. */
 const val PINCH_AWAY = 14f
 
+/** What the garden that rises from the table measures at first, as a part of the one on the table. */
+private const val SEED = 0.12
+
 /** Butterflies are drawn for the table, where they are as big as a bed. Here one is four centimetres wide. */
 private const val BUTTERFLY = 4f
 
@@ -145,7 +148,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val body = matt(BlendingMode.OPAQUE, 0x1D1A17)
     private val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
     private val flight = Entity()
-    private val butterflies = List(7) { Butterfly(wings[it % wings.size], body, it, guest = it >= 2) }
+    private val butterflies = ButterflyShape().let { shape -> List(7) { Butterfly(wings[it % wings.size], body, it, guest = it >= 2, shape) } }
     private val petalColours = listOf(0xFFF4F0, 0xF7B9C6, 0xF9D77A).map { matt(BlendingMode.OPAQUE, it, rough = 0.8f) }
     private val petals = Petals(petalColours)
     private var happy = listOf<Vector3>()
@@ -220,6 +223,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Small, in the player's room: [part] goes from 0, as it is on the table, to 1, upright. */
     fun straighten(part: Double) {
         stand(way?.straighten(part) ?: return)
+    }
+
+    /** The same for the way in, while the table may still be there: the garden rises from it, and is small at first. */
+    fun rise(part: Double) {
+        val pose = way?.straighten(part) ?: return
+        stand(pose.copy(scale = pose.scale * (SEED + (1 - SEED) * softly(part))))
     }
 
     /** [part] goes from 0, small, to 1, all around the player. */

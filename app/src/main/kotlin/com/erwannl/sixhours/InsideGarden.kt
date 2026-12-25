@@ -46,6 +46,7 @@ import com.pico.spatial.ui.geometry.Offset3D
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
@@ -79,11 +80,11 @@ private const val DAY_IN_SECONDS = 24.0
 /** How far a hand that points from afar moves, in metres, to swing the sun through 45 degrees. */
 private const val ARM = 0.9f
 
-/** Until the table has closed. The small garden stands where it was, so nothing seems to change. */
-private const val TABLE_GOES = 500L
+/** The table stays until the garden that rises from it hides it. Before that, the player would see an empty room. */
+private const val TABLE_GOES = 1300L
 
 /** How long the garden takes to stand upright, and to grow, in seconds. The way back is shorter. */
-private const val STRAIGHTEN = 0.8
+private const val RISE = 1.0
 private const val GROW = 3.6
 private const val SHRINK = 2.2
 private const val LIE_BACK = 0.5
@@ -101,7 +102,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         made.apply {
             depart(game.tableTurn)
             grow(0.0)
-            straighten(0.0)
+            rise(0.0)
         }
     }
     val spot = scene.spot
@@ -148,10 +149,13 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // The first frame that shows everything takes longer than the others.
         repeat(2) { withFrameNanos {} }
         Visit.steps.done("the first frames are drawn")
-        if (!onShow()) return@LaunchedEffect
-        delay(TABLE_GOES)
-        animate(STRAIGHTEN, scene::straighten)
+        val shown = async {
+            delay(TABLE_GOES)
+            onShow()
+        }
+        animate(RISE, scene::rise)
         animate(GROW, scene::grow)
+        if (!shown.await()) return@LaunchedEffect
         scene.arrive()
         // Never while something moves: the garden does not wait for its bench, nor stumble over it.
         launch {

@@ -1,0 +1,5 @@
+# All of the game is small enough to be compiled before it first runs.
+HSPLcom/erwannl/sixhours/**;->**(**)**
+HSPLsixhours/**;->**(**)**
+Lcom/erwannl/sixhours/**;
+Lsixhours/**;

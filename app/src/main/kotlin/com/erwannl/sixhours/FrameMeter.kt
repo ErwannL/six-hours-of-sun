@@ -6,7 +6,7 @@ import com.pico.spatial.core.ecs.ModelComponent
 import java.util.Locale
 
 /**
- * Counts the frames of the table or the stage in a debug build, and writes them to the log every ten seconds:
+ * Counts the frames of the table or the stage while [on], and writes them to the log every ten seconds:
  * how many a second, the longest one, how long our own part of a frame takes on the main thread, and how much
  * there is to draw. These are the frames of the app. The headset may show its last picture again in between.
  */
@@ -57,7 +57,7 @@ class FrameMeter(private val where: String, private val root: Entity) {
     }
 
     companion object {
-        /** Only for a build that can be debugged. Set once, when the app starts. */
+        /** For whoever measures. Set once, when the app starts. */
         var on = false
 
         private const val EVERY = 10_000_000_000L

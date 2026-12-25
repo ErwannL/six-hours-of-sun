@@ -17,6 +17,12 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    buildTypes {
+        // What players get. It cannot be debugged, and Android runs it several times as fast. The key is the one of
+        // the debug build, so that either can replace the other on a headset and keep the player's gardens.
+        release { signingConfig = signingConfigs.getByName("debug") }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

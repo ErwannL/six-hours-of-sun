@@ -30,17 +30,23 @@ import com.pico.spatial.ui.platform.containers.StageStyle
 import com.pico.spatial.ui.platform.containers.openWindowContainer
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.LEVELS
+import sixhours.standingSpot
 
 class SixHoursApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        // In a build for players: adb shell setprop log.tag.SixHours DEBUG
+        FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || Log.isLoggable(TAG, Log.DEBUG)
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
         Visit.game.resume(saved.getString(LAST_GARDEN, null))
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
@@ -97,11 +103,27 @@ object Visit {
     var steps = Steps("stepping in")
         private set
 
+    private val oneAtATime = Mutex()
+
     suspend fun prepare(context: Context) {
         steps = Steps("stepping in")
+        oneAtATime.withLock { if (ready?.shows(game) != true) make(context) }
+        steps.done("everything is ready")
+    }
+
+    /**
+     * The same before anybody asks, once the player leaves the garden as it is for a while: then the way in is short.
+     * Made again if by now another place to stand is better, because the sun has moved on.
+     */
+    suspend fun prepareAhead(context: Context) =
+        oneAtATime.withLock {
+            val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
+            if (ready?.let { it.shows(game) && it.spot == spot } != true) make(context)
+        }
+
+    private suspend fun make(context: Context) {
         drop()
         ready = prepareInside(context, game, models) { !tour.calledOff }
-        steps.done("everything is ready")
     }
 
     /** The garden that is ready, for whoever closes it again. None if it is no longer the one of the game. */
@@ -149,13 +171,11 @@ class LaunchActivity : SpatialLaunchActivity() {
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
         // A tour that was left half way is over.
         Visit.tour.tidyUp()
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            val level = intent.getIntExtra("level", 0)
-            if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
-            Visit.tour.wanted = intent.getBooleanExtra("tour", false)
-            Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
-            if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
-        }
+        val level = intent.getIntExtra("level", 0)
+        if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
+        Visit.tour.wanted = intent.getBooleanExtra("tour", false)
+        Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
+        if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
         Visit.arrived = false
@@ -169,8 +189,8 @@ private const val GARDEN = "inside"
 /** How long the table has the headset for itself, in milliseconds. */
 private const val IDLE = 5000L
 
-/** After so long without a change, the lawn for the full-size garden is painted, in milliseconds. */
-private const val RESTS = 1200L
+/** After so long without a change, the full-size garden is made ready, in milliseconds. */
+private const val RESTS = 1500L
 
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
@@ -244,11 +264,12 @@ private fun Table() {
         Visit.models.fetchQuietly(EXTRAS) { Visit.game.placing || opening }
         SkyDome.fetchPictures(app)
         Log.i(TAG, "everything for the full-size garden is loaded")
-        snapshotFlow { Triple(Visit.game.garden, Visit.game.sun, Visit.game.placing) }
-            .collectLatest { (garden, sun, placing) ->
+        val game = Visit.game
+        snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing) }
+            .collectLatest {
                 // Only a garden that the player leaves as it is for a while is worth the work.
                 delay(RESTS)
-                if (!placing && !opening) Visit.lawn.paint(app, garden, sun)
+                if (!game.placing && !game.touring && !opening && !Visit.inside) Visit.prepareAhead(app)
             }
     }
     LaunchedEffect(Unit) {
