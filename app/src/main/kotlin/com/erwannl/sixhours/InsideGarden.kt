@@ -507,6 +507,7 @@ private class InsideHand(private val game: Game, private val scene: InsideScene,
         if (!busy) return
         busy = false
         releasedAt = SystemClock.uptimeMillis()
+        Log.i(TAG, "inside: let go of ${held ?: "the sun"} after $travel m, reach $reach, at ${game.hour} h")
         val id = held ?: return
         held = null
         game.release()
