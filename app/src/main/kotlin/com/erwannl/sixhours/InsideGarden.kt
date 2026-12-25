@@ -92,17 +92,20 @@ private const val GROW = 3.6
 private const val SHRINK = 2.2
 private const val LIE_BACK = 0.5
 
-/** How long it takes the small garden to shrink to nothing once the table is seen, in seconds. */
-private const val VANISH = 0.3
+/** How long it takes the small garden to shrink to a seed once the table is ready, in seconds. */
+private const val VANISH = 0.35
+
+/** How long a table that was out of sight takes to be seen, in seconds. It is called so much before the seed is gone. */
+private const val TABLE_SHOWS = 0.1
 
 /**
  * The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too.
  * [made] was made ready while the table was on show. [onShow] is told that it can be seen, and says whether it is
- * still wanted. The table can be built from [onLeave] on, while the garden gets small, and takes over in
- * [onBack], which makes the small garden vanish.
+ * still wanted. The table can be built from [onLeave] on, while the garden gets small. [onBack] waits for it, and
+ * then makes the small garden vanish, which says when the table may be seen: never both, and never neither.
  */
 @Composable
-fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend (vanish: suspend () -> Unit) -> Unit) {
+fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend (vanish: suspend (showTable: () -> Unit) -> Unit) -> Unit) {
     val context = LocalContext.current
     val scene = remember {
         // Everything is there, so it can start as the model that stood on the table a moment ago.
@@ -143,7 +146,18 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             animate(SHRINK) { scene.grow(1 - it) }
             animate(LIE_BACK) { scene.straighten(1 - it) }
             Visit.steps.done("the garden is small again")
-            onBack { animate(VANISH, scene::vanish) }
+            // The table may take another second. The garden goes on getting smaller meanwhile, more and more slowly.
+            val waiting = launch {
+                val start = withFrameNanos { it }
+                while (true) scene.dwindle((withFrameNanos { it } - start) / 1e9)
+            }
+            onBack { showTable ->
+                waiting.cancel()
+                animate(VANISH) {
+                    scene.vanish(it)
+                    if (it >= 1 - TABLE_SHOWS / VANISH) showTable()
+                }
+            }
         }
     }
     TourInside(tour, playing, { scene.atRest }, onPlay = { playing = true }, onLeave = ::leave)
@@ -354,7 +368,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
 }
 
 /** Calls [show] for every frame with the part that is over, from 0 to 1. After a pause it goes on from where it stopped. */
-private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
+internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
     var part = 0.0
     var last = withFrameNanos { it }
     while (part < 1) {

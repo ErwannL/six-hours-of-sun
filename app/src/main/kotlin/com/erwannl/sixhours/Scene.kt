@@ -51,6 +51,7 @@ import sixhours.TIPPED
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.facing
+import sixhours.fromSeed
 import sixhours.nearestRest
 
 /** Metres on the table for one metre of garden: a 10 m plot becomes 78 cm. */
@@ -223,6 +224,24 @@ class Scene(private val models: Models) {
         animals.entity.scale = Vector3(SCALE, SCALE, SCALE)
         table.addChild(animals.entity)
         faceMarks()
+    }
+
+    /**
+     * The table after a visit to the full-size garden: [part] goes from 0, where it cannot be seen, to 1. It grows
+     * about the middle of the garden, and the page comes out from there too. By scale only: see [shown].
+     */
+    fun sprout(part: Double) {
+        val size = if (part > 0) fromSeed(part).toFloat() else 0.0001f
+        root.scale = Vector3(size, size, size)
+        root.position = EASEL * (1 - size)
+    }
+
+    /** What was put on the table while it was small may still be felt as small, although it is drawn at its size. */
+    fun feelAgain() {
+        for (it in things.values.map { it.entity } + listOf(ground, sunBall, rim)) {
+            val shapes = it.components[CollisionComponent::class.java]?.collisionShape ?: continue
+            it.components.set(CollisionComponent(shapes, touch()))
+        }
     }
 
     private fun buildRim() {
@@ -443,6 +462,8 @@ class Scene(private val models: Models) {
             } finally {
                 if (old?.valid == true) old.destroy(true)
                 models.release(twin)
+                // At once, not when all have changed: together the twins of a garden take some 30 MB.
+                forgetTwins()
             }
         }
         forgetTwins()

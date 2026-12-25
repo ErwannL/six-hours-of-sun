@@ -81,7 +81,8 @@ class Sounds(
      */
     suspend fun load() {
         val steps = Steps("sounds")
-        waitUntil { if (Visit.inside) Visit.arrived else Visit.tableStands }
+        // However long that takes: a garden that comes slowly needs all the memory there is.
+        while (!(if (Visit.inside) Visit.arrived else Visit.tableStands)) delay(100)
         fetch(SCORE)
         ready = true
         if (on) startScore()

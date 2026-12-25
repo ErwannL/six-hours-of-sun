@@ -90,6 +90,22 @@ class GrowingTest {
     }
 
     @Test
+    fun `on the way back the small garden never stands still, and ends as the seed from which the table grows`() {
+        val waits = (0..600).map { sizeAfterWaiting(it / 72.0) }
+        assertEquals(1.0, waits.first(), 1e-9)
+        waits.zipWithNext().forEach { (a, b) -> assertTrue(b < a && a - b < 0.01, "$a, then $b") }
+        // Within the half second that a table usually takes, one sees it move.
+        assertTrue(sizeAfterWaiting(0.5) < 0.95)
+        assertTrue(sizeAfterWaiting(20.0) > 0.5)
+        for (seconds in listOf(0.0, 0.5, 20.0)) {
+            val from = sizeAfterWaiting(seconds)
+            assertEquals(from, toSeed(from, 0.0), 1e-9)
+            assertEquals(fromSeed(0.0), toSeed(from, 1.0), 1e-9)
+        }
+        assertEquals(1.0, fromSeed(1.0), 1e-9)
+    }
+
+    @Test
     fun `it comes down over a house that stands in the player's back`() {
         // Looking north, with the house from 2.5 m to 5 m behind.
         val spot = Spot(0.0, -1.0, 0.0, -1.0)

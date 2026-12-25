@@ -137,14 +137,33 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 if (level >= 0) scene.finish { !game.placing && !game.touring && !openingNow && !Visit.inside }
             }
     }
-    LaunchedEffect(Unit) { snapshotFlow { Visit.shrinking }.collect { scene.root.shown(!it) } }
+    LaunchedEffect(Unit) {
+        var away = false
+        snapshotFlow { Visit.shrinking }
+            .collect { shrinking ->
+                if (shrinking) scene.sprout(0.0)
+                else if (away) {
+                    // The garden from around the player is a seed by now, and this one grows from another. A volume
+                    // that gets no frames is there at once, rather than never.
+                    withTimeoutOrNull(LONGEST_SPROUT) { animate(SPROUT, scene::sprout) }
+                    scene.sprout(1.0)
+                    scene.feelAgain()
+                }
+                away = shrinking
+            }
+    }
     LaunchedEffect(Unit) { scene.loadAnimals() }
     // Once for each garden: whoever sleeps is not woken because the table turns.
     LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
     LaunchedEffect(Unit) {
         // A solved garden: the next one can be on its way while the player looks around.
         snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved } }
-            .collect { next -> next?.let { scene.prepare(it.garden.things, it.place) } }
+            .collectLatest { next ->
+                // Never together with the garden that the player still waits for.
+                snapshotFlow { standing >= 0 && painted }.first { it }
+                while (Memory.short) delay(1000)
+                next?.let { scene.prepare(it.garden.things, it.place) }
+            }
     }
     LaunchedEffect(Unit) {
         scene.turnTable(game.tableTurn)
@@ -304,6 +323,10 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
 
 /** How long the first morning takes, in seconds: about as long as the first garden needs to come. */
 private const val DAWN = 5f
+
+/** How long the table takes to grow after a visit to the full-size garden, in seconds, and at most, in milliseconds. */
+private const val SPROUT = 0.5
+private const val LONGEST_SPROUT = 1500L
 
 private const val TAG = "SixHours"
 private const val PANEL = "panel"

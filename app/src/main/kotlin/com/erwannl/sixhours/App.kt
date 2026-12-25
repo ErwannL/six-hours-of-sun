@@ -49,6 +49,7 @@ import sixhours.standingSpot
 class SixHoursApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Memory.watch(this)
         // In a build for players: adb shell setprop log.tag.SixHours DEBUG
         FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || Log.isLoggable(TAG, Log.DEBUG)
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
@@ -247,18 +248,12 @@ private const val GUESTS_LATER = 2500L
 /** After so long without a change, the full-size garden is made ready, in milliseconds. */
 private const val RESTS = 1500L
 
-/** The longest that the models for it may take before all of them are asked for at once, in milliseconds. */
-private const val LONGEST_LOAD = 60_000L
-
 /** The models of the garden on show, as the full-size garden needs them. */
 private val Game.fullSize
     get() = garden.things.atFullSize(level.place)
 
 /** How long the small garden waits for the table that takes its place, in milliseconds. */
 private const val TABLE_COMES = 20_000L
-
-/** How long a table that was out of sight takes to be seen, in milliseconds. */
-private const val TABLE_SHOWS = 120L
 
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
@@ -337,30 +332,33 @@ private fun Table() {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
         delay(IDLE)
         val game = Visit.game
-        // Nothing big before the garden stands, or the player would wait for what they do not see.
-        withTimeoutOrNull(TABLE_COMES) { snapshotFlow { me.stands }.first { it } }
+        // Nothing big before the garden stands, however long that takes. Just after the headset was switched on it
+        // takes long because memory is short, and with all this on top Android closed the app.
+        snapshotFlow { me.stands }.first { it }
+        fun notNow() = game.placing || opening || Memory.short
         // A trip leaves small things behind that the SDK only frees when Kotlin says that nobody has them any more.
         launch(Dispatchers.Default) { Runtime.getRuntime().gc() }
         launch {
             // The table began with small pictures. The same things at full size need the others. The tour
             // sees to that itself, because it only steps into one garden.
             snapshotFlow { if (game.touring) emptyList() else game.fullSize }
-                .collectLatest { Visit.models.fetchQuietly(it) { game.placing || opening } }
+                .collectLatest { Visit.models.fetchQuietly(it, ::notNow) }
         }
-        Visit.models.fetchQuietly(listOf(MEADOW)) { game.placing || opening }
+        Visit.models.fetchQuietly(listOf(MEADOW), ::notNow)
         SkyDome.fetchPictures(app)
         launch {
             // Who comes late finds the garden anyway: see [InsideScene.decorate].
             delay(GUESTS_LATER)
-            Visit.models.fetchQuietly(GUESTS) { game.placing || opening || Visit.busy }
+            Visit.models.fetchQuietly(GUESTS) { notNow() || Visit.busy }
             Log.i(TAG, "everything for the full-size garden is loaded")
         }
         snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing) }
             .collectLatest {
                 // Only a garden that the player leaves as it is for a while is worth the work.
                 delay(RESTS)
-                // They come one by one: all at once would hold up the table.
-                withTimeoutOrNull(LONGEST_LOAD) { while (!Visit.models.has(game.fullSize + MEADOW)) delay(300) }
+                // They come one by one: all at once would hold up the table. What never comes is left out.
+                Visit.models.fetchQuietly(game.fullSize + MEADOW) { notNow() || game.touring }
+                while (Memory.short) delay(1000)
                 if (!game.placing && !game.touring && !opening && !Visit.inside) Visit.prepareAhead(app)
             }
     }
@@ -440,17 +438,15 @@ private fun Inside() {
         },
         onBack = { vanish ->
             try {
-                // Never without either of them. A table that does not come at all is asked for again.
+                // Never without one of them. A table that does not come at all is asked for again.
                 while (true) {
                     withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
                     if (Visit.tableStands) break
                     if (Visit.table == null) navigator.openWindowContainer(TABLE)
                 }
                 Visit.steps.done("the table stands")
-                Visit.shrinking = false
-                // Both for a moment, rather than none. Then the small garden is gone at once: two would be odd.
-                delay(TABLE_SHOWS)
-                vanish()
+                // The small garden first becomes a seed, and the table grows from one: two gardens at once would be odd.
+                vanish { Visit.shrinking = false }
                 Visit.inside = false
             } catch (e: RuntimeException) {
                 if (e is CancellationException) throw e

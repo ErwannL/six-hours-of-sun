@@ -16,6 +16,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Crop
 import sixhours.Kind
@@ -73,6 +75,9 @@ class Models {
     private val coming = mutableMapOf<String, Deferred<Unit>>()
     private val scope = MainScope()
 
+    /** Held by the one that is being loaded while memory is short. */
+    private val oneByOne = Mutex()
+
     /** Whether something is on its way. What can wait, waits for it. */
     val busy
         get() = coming.isNotEmpty()
@@ -115,7 +120,7 @@ class Models {
     suspend fun fetchQuietly(wanted: Collection<String>, busy: () -> Boolean) {
         for (name in wanted) {
             // Pictures are unpacked one after another, whoever asks: a hill now would hold up the garden itself.
-            while (busy() || this.busy) delay(500)
+            while (name !in originals && (busy() || this.busy)) delay(500)
             if (name in originals) continue
             fetch(listOf(name))
             delay(250)
@@ -125,7 +130,11 @@ class Models {
     private suspend fun load(file: String) {
         try {
             // A model whose answer got lost is asked for again, rather than waited for without an end.
-            withTimeoutOrNull(LOST) { original(file) }?.let {
+            val model =
+                // Side by side their files and pictures are all there at once, before the first of them is done.
+                if (Memory.short) oneByOne.withLock { withTimeoutOrNull(LOST) { original(file) } }
+                else withTimeoutOrNull(LOST) { original(file) }
+            model?.let {
                 originals[file] = it
                 came++
             } ?: Log.w("SixHours", "model $file did not come")
@@ -176,7 +185,8 @@ class Models {
     /** The same for somebody who wants to know whether it is there. */
     suspend fun find(name: String): Entity? {
         fetch(listOf(name))
-        val copy = originals[name]?.entity?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
+        // A twin may have gone just now, because the model itself has come.
+        val copy = (originals[name] ?: originals[name.model])?.entity?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
         if (copy == null) Log.w("SixHours", "left out: $name")
         return copy
     }

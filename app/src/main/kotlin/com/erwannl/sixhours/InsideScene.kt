@@ -52,18 +52,18 @@ import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
+import sixhours.fromSeed
 import sixhours.leavesRoom
 import sixhours.namePlaces
 import sixhours.signPlaces
+import sixhours.sizeAfterWaiting
 import sixhours.softly
 import sixhours.spoiledBy
 import sixhours.tall
+import sixhours.toSeed
 
 /** The walls that catch a pinch are this far from the player, beyond everything in the garden. They cannot be seen. */
 const val PINCH_AWAY = 14f
-
-/** What the garden that rises from the table measures at first, as a part of the one on the table. */
-private const val SEED = 0.12
 
 /** Butterflies are drawn for the table, where they are as big as a bed. Here one is four centimetres wide. */
 private const val BUTTERFLY = 4f
@@ -230,14 +230,23 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** The same for the way in, while the table may still be there: the garden rises from it, and is small at first. */
     fun rise(part: Double) {
         val pose = way?.straighten(part) ?: return
-        stand(pose.copy(scale = pose.scale * (SEED + (1 - SEED) * softly(part))))
+        stand(pose.copy(scale = pose.scale * fromSeed(part)))
     }
 
-    /** The end of the way back, where the table is seen already: [part] goes from 0, as it is there, to 1, nothing. */
+    private var dwindled = 1.0
+
+    /** The small garden waits for the table that takes its place, for so many [seconds] by now. */
+    fun dwindle(seconds: Double) {
+        val pose = way?.straighten(0.0) ?: return
+        dwindled = sizeAfterWaiting(seconds)
+        stand(pose.copy(scale = pose.scale * dwindled))
+    }
+
+    /** The end of the way back, before the table is seen: [part] goes from 0, as small as it is by now, to 1, gone. */
     fun vanish(part: Double) {
         val pose = way?.straighten(0.0) ?: return
         land.enabled = part < 1
-        stand(pose.copy(scale = pose.scale * (1 - (1 - SEED) * softly(part))))
+        stand(pose.copy(scale = pose.scale * toSeed(dwindled, part)))
     }
 
     /** [part] goes from 0, small, to 1, all around the player. */

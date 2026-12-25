@@ -94,9 +94,16 @@ private const val STRIPS = 4
 /** Paints the lawn of the full-size garden again and again, as things are moved on it. */
 class Greenkeeper(context: Context) {
     private val coarse = Lawn(context.picture("turf.png"))
-    private val grass = context.picture("grass.jpg")
-    private val side = grass.width
-    private val dots = IntArray(side * side).also { grass.getPixels(it, 0, side, 0, 0, side, side) }
+    private val side: Int
+    private val dots: IntArray
+
+    init {
+        // Only its dots are kept, not the picture they came from.
+        val grass = context.picture("grass.jpg")
+        side = grass.width
+        dots = IntArray(side * side).also { grass.getPixels(it, 0, side, 0, 0, side, side) }
+        grass.recycle()
+    }
 
     /** While a thing is in hand the lawn shows [plainly] where the light is: coarser, but ten times as fast. */
     suspend fun paint(garden: Garden, map: SunMap, plainly: Boolean) =
