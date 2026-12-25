@@ -5,9 +5,11 @@ import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +67,7 @@ import sixhours.Season
 import sixhours.Spot
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.bedToTry
 import sixhours.canGoBackTo
 import sixhours.landingBeside
 import sixhours.leavesRoom
@@ -120,6 +123,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Sounds(scene.land, still = scene.root, metre = 1f, score = above, calm = { scene.atRest })
     }
     val thieves = remember { InsideThieves(game, scene) }
+    val seat = remember { BedView(game, scene, thieves) }
     val hand = remember { InsideHand(game, scene, sounds, thieves) }
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
@@ -138,6 +142,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         scope.launch {
             // Whoever leaves while the garden still grows sees it to its end first.
             while (!scene.atRest) withFrameNanos {}
+            // From the place of a bed the way back leads through their own.
+            seat.standUp()
+            while (!seat.still) withFrameNanos {}
             scene.depart(game.tableTurn)
             launch { onLeave() }
             animate(SHRINK) { scene.grow(1 - it) }
@@ -145,6 +152,18 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             Visit.steps.done("the garden is small again")
             onBack { animate(VANISH, scene::vanish) }
         }
+    }
+    fun sitDown(bed: Thing) {
+        // A touch that ends the tour does nothing else.
+        if (tour.on || leaving || !scene.atRest || !seat.still) return
+        playing = false
+        hand.release()
+        seat.sitDown(bed.id)
+    }
+    fun standUp() {
+        playing = false
+        hand.release()
+        seat.standUp()
     }
     TourInside(tour, playing, { scene.atRest }, onPlay = { playing = true }, onLeave = ::leave)
 
@@ -207,6 +226,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         snapshotFlow { game.garden }.drop(1).collect { scene.place(it) }
     }
     LaunchedEffect(Unit) { thieves.follow() }
+    LaunchedEffect(Unit) { seat.follow(onSeated = { if (!leaving) playing = true }) }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
         var refining: Job? = null
@@ -259,7 +279,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 saveGame(context, game)
             }
     }
-    LaunchedEffect(holding || playing) {
+    LaunchedEffect(holding || playing, seat.bed) {
+        // The page says it to somebody in a bed: over there the sign would hang before roofs that hide the sun.
+        if (seat.bed != null) return@LaunchedEffect scene.showHour(false)
         // It stays a moment, to be read once the hand is still.
         if (!holding && !playing) delay(1500)
         scene.showHour(holding || playing)
@@ -269,9 +291,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         val sun = game.sun
         // On from where the sun stands, or from the morning if the day is over.
         val from = if (game.hour > sun.sunset - 0.1) sun.sunrise else game.hour
-        val start = withFrameNanos { it }
+        val day = if (seat.bed != null) DAY_OF_A_BED else DAY_IN_SECONDS
+        var hour = from
+        var last = withFrameNanos { it }
         do {
-            val hour = from + sun.dayLength * (withFrameNanos { it } - start) / 1e9 / DAY_IN_SECONDS
+            val now = withFrameNanos { it }
+            // The time that the app is put away does not count.
+            hour += sun.dayLength * ((now - last) / 1e9).coerceAtMost(0.1) / day
+            last = now
             game.showHour(hour)
         } while (hour < sun.sunset)
         playing = false
@@ -301,7 +328,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { at, value ->
                             if (tour.on) return@detectSpatialDragGesture tour.stop()
-                            if (!scene.atRest || leaving) return@detectSpatialDragGesture
+                            if (!scene.atRest || leaving || !seat.still) return@detectSpatialDragGesture
                             playing = false
                             holding = hand.grab(value.targetEntity, at, value.interactionKind)
                         },
@@ -321,7 +348,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value -> 
-                            if (tour.on) tour.stop() else if (scene.atRest && !leaving) value.targetEntity?.let(hand::tap)
+                            if (tour.on) tour.stop() else if (scene.atRest && !leaving && seat.bed == null && seat.still) value.targetEntity?.let(hand::tap)
                         },
                     )
                 },
@@ -341,7 +368,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 // Like the page on the table, it leaves the headset's text size out: its lines are counted, and would be cut.
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
                     Box(Modifier.onAnyTouch { tour.stop() }) {
-                        Control(game, spot, playing, onPlay = { playing = !playing && !leaving }, onBack = ::leave)
+                        val play = { playing = !playing && !leaving && seat.still }
+                        val bed = seat.bed?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
+                        if (bed != null) BedControl(game, bed, scene.view, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
+                        else Control(game, spot, playing, asked = { thieves.watch.bed }, onPlay = play, onSit = ::sitDown, onBack = ::leave)
                     }
                 }
             }
@@ -354,7 +384,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
 }
 
 /** Calls [show] for every frame with the part that is over, from 0 to 1. After a pause it goes on from where it stopped. */
-private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
+internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
     var part = 0.0
     var last = withFrameNanos { it }
     while (part < 1) {
@@ -367,12 +397,8 @@ private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
 
 /** A page of the almanac to hold on to: the hour, the day as a film, and the way back. */
 @Composable
-private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit, onBack: () -> Unit) =
-    Column(
-        Modifier.width(384.dp).page().padding(horizontal = 30.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+private fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPlay: () -> Unit, onSit: (Thing) -> Unit, onBack: () -> Unit) =
+    ControlPage {
         Hour(game)
         WayToSun(game, spot)
         if (game.solved) {
@@ -391,9 +417,36 @@ private fun Control(game: Game, spot: Spot, playing: Boolean, onPlay: () -> Unit
             Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), enabled = game.sun.dayLength > 0, onClick = onPlay)
             Tool(UNDO, "Undo", Modifier.weight(1f), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
         }
+        val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
+        bed?.let { it.crop?.let { crop -> SeeItAs(crop, enabled = game.sun.dayLength > 0) { onSit(it) } } }
         WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
         Words(howTo(game.garden.things), 18, lines = 4, align = TextAlign.Center)
     }
+
+/** All that is needed in the place of [bed]: the hour and the sun, what it is like there, and the ways back. */
+@Composable
+private fun BedControl(game: Game, bed: Thing, view: Spot, playing: Boolean, onPlay: () -> Unit, onStandUp: () -> Unit, onBack: () -> Unit) =
+    ControlPage {
+        Hour(game)
+        WayToSun(game, view)
+        BedsOwnWords(game, bed)
+        WayOn("Stand up again", Modifier.fillMaxWidth(), MORE, onStandUp)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), onClick = onPlay)
+            Tool(BACK, "To the table", Modifier.weight(1f), onClick = onBack)
+        }
+        Words("Drag anywhere to move the sun", 18)
+    }
+
+/** The paper of both. Its size never changes, and is the one of [sixhours.CONTROL_HALF_HIGH]: the fullest page needs 487 of the 490. */
+@Composable
+private fun ControlPage(lines: @Composable ColumnScope.() -> Unit) =
+    Column(
+        Modifier.width(384.dp).height(490.dp).page().padding(horizontal = 30.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = lines,
+    )
 
 /** What a tap and a drag do in the garden of these [things]. Four lines of the page, so 125 letters at most. */
 internal fun howTo(things: List<Thing>): String {
@@ -424,7 +477,7 @@ private fun Hour(game: Game) =
 /** For whoever does not see the sun from here. The line stays when they do, so that nothing jumps. */
 @Composable
 private fun WayToSun(game: Game, spot: Spot) {
-    val way by remember { derivedStateOf { spot.wayToSun(game.sun.direction(game.hour)) } }
+    val way by remember(spot) { derivedStateOf { spot.wayToSun(game.sun.direction(game.hour)) } }
     Words(way ?: "The sun is before you", 22, color = BrassInk, weight = FontWeight.SemiBold)
 }
 
@@ -511,7 +564,8 @@ private class InsideHand(
         busy = true
         travel = 0.0
         this.kind = kind
-        val thing = entity?.let(scene::movableAt)
+        // Nobody carries a shed that is three times as large: from the place of a bed only the sun can be moved.
+        val thing = if (scene.view === spot) entity?.let(scene::movableAt) else null
         val place = convert(start) ?: eyes
         val far = (place - eyes).length()
         val clear = far in TRUE_DISTANCE
@@ -541,7 +595,7 @@ private class InsideHand(
         val id = held
         if (id == null) {
             // Always one unit away, or a hand that wandered off would have to come all the way back.
-            toSun = (toSun + spot.toGarden(moved * (1 / reach))).unit()
+            toSun = (toSun + scene.view.toGarden(moved * (1 / reach))).unit()
             game.dragSun(toSun, Vec(0.0, 0.0, 0.0))
             return
         }

@@ -13,6 +13,7 @@ import sixhours.NAME_HALF_WIDE
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.lightEnd
+import sixhours.seenFrom
 import sixhours.shadeEnds
 
 /** The names are read from further away here: their panels have so many times the dots, or the letters would be coarse. */
@@ -63,8 +64,7 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
     private fun show(garden: Garden) {
         val thieves = watch.thieves
         if (closed || thieves == null && !rays.isInitialized()) return
-        scene.drawPath(game.sun)
-        scene.path?.ask(thieves?.spans)
+        colourPath()
         rays.value.show(thieves, garden, game.hour, game.sun.neverSets)
         val named = thieves?.named.orEmpty().take(THIEVES)
         val places = scene.namePlaces(garden, named, game.sun.direction(game.hour))
@@ -72,6 +72,21 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
             val id = named.getOrNull(i)
             if (thieves == null || id == null) name.leave() else name.say(thieves, id, places.getValue(id))
         }
+    }
+
+    /** The bed in whose place the player sits. Its rays would end between their eyes, so only the sky tells its day. */
+    var seated: String? = null
+        set(id) {
+            field = id
+            watch.dismiss()
+            colourPath()
+        }
+
+    private fun colourPath() {
+        if (closed) return
+        scene.drawPath(game.sun)
+        val bed = seated?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
+        scene.path?.ask(bed?.let { game.garden.seenFrom(it, game.sun) } ?: watch.thieves?.spans)
     }
 
     /**

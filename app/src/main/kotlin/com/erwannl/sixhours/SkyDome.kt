@@ -144,6 +144,41 @@ class SkyDome {
         }
     }
 
+    /**
+     * The sky once more, close around the player: it covers everything when the garden has to change its size. One is
+     * nearer than anything that stands about, the other is there for somebody who has walked away from the middle.
+     */
+    val veil = Entity()
+    private val veils = listOf(1.0f, 12f).map { ModelEntity(meshes[1], haze).apply { scale = Vector3(it / SKY, it / SKY, it / SKY) } }
+    private var covered = 0f
+
+    init {
+        veils.forEach {
+            it.shadows(casts = false, receives = false)
+            it.enabled = false
+            veil.addChild(it)
+        }
+    }
+
+    /** Closes the sky over everything, from 0, open, to 1. Its colours are those of the hour, and it never turns while it is seen. */
+    fun cover(part: Float) {
+        if (part == covered || !haze.valid) return
+        if (covered == 0f) veil.quaternion = entity.quaternion
+        // Then also what is nearer than the veil goes behind it.
+        if (covered == 0f || part == 0f) {
+            try {
+                haze.setDepthTest(part == 0f)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "the veil lies behind what is near", e)
+            }
+        }
+        covered = part
+        haze.setOpacity(part)
+        veils.forEach { it.enabled = part > 0f }
+        // The sun and the clouds would shine through.
+        appear(1f, 1 - part)
+    }
+
     private var cloudColour = Vector3(1f, 1f, 1f)
     private var glowColour = Vector3(1f, 1f, 1f)
 

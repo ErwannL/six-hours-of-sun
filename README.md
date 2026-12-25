@@ -25,7 +25,11 @@ back as you left it.
 - **The garden.** Drag what can be moved. While you hold it, the lawn shows how many hours of sun each spot gets.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
   what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
-  Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun.
+  Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun. The sun's whole path is drawn
+  across the sky there, golden where the bed has sun and blue where something takes it.
+- **The place of a bed.** In the full-size garden, "See it as the tomatoes do" makes the garden three times larger and
+  puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the roof. "Stand up again"
+  brings you back.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
@@ -77,7 +81,8 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `App.kt` | The volume, the stage, and the way from one to the other |
 | `GardenTable.kt`, `Scene.kt`, `Signs.kt`, `Touch*.kt` | The model: hands, shadows, signs, the solved moment |
 | `Rays*.kt` | The sun thieves |
-| `Inside*.kt`, `Sward.kt`, `SkyDome.kt` | The full-size garden, its lawn and its sky |
+| `Inside*.kt`, `Sward.kt`, `Sky*.kt` | The full-size garden, its lawn, its sky and the sun's path |
+| `BedView.kt` | The same garden from the place of a bed |
 | `Tour*.kt` | The tour |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
@@ -89,7 +94,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 198 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 207 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 
