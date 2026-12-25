@@ -254,6 +254,47 @@ class TourGuideTest {
     }
 
     @Test
+    fun `the app may be opened again while the tour carries a bed`() {
+        // The tour carries the tomatoes, and this garden has none.
+        val game = Game().apply {
+            openOwn()
+            remove("tomato")
+        }
+        val before = game.all()
+        val tour = TourGuide(game)
+        val real = Table(game)
+        var carried = 0
+        val table = object : TourTable by real {
+            override fun carry(id: String, x: Double, z: Double) {
+                // Fails if it is not there, as the real table does.
+                game.garden[id]
+                real.carry(id, x, z)
+                // As LaunchActivity does it, between two frames.
+                if (++carried == 10) tour.tidyUp()
+            }
+        }
+        tour.start()
+        film(60.0) { tour.playOnTable(table) }
+        assertEquals(10, carried)
+        assertEquals(before, game.all())
+    }
+
+    @Test
+    fun `the table only goes for a garden that is still wanted`() {
+        try {
+            Visit.inside = true
+            assertTrue(Visit.arrive() && Visit.arrived)
+            // The app was opened again just before the garden could be seen: whoever opens it gets the table.
+            Visit.inside = false
+            Visit.arrived = false
+            assertFalse(Visit.arrive() || Visit.arrived)
+        } finally {
+            Visit.inside = false
+            Visit.arrived = false
+        }
+    }
+
+    @Test
     fun `the touch that ends the tour does nothing else`() {
         val tour = TourGuide(Game())
         val touch = TourTouch(tour)

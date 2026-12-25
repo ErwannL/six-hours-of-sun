@@ -103,7 +103,8 @@ private class TourHand(
             // The scene hears of the last move a moment later, and the thing must not fall back first.
             scene.place(game.garden)
             scene.letGo()
-            sounds.play(Sound.PUT, game.garden[held].onTable())
+            // It is not there if the app was opened again: that gave the player's garden back while the tour held a bed.
+            game.garden.things.firstOrNull { it.id == held }?.let { sounds.play(Sound.PUT, it.onTable()) }
         }
         sun = false
         thing = null

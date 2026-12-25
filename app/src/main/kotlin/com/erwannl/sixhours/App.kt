@@ -68,6 +68,15 @@ object Visit {
     /** Whether the garden can be seen. Until then the table stays, or the player has nothing but an empty room. */
     var arrived by mutableStateOf(false)
 
+    /**
+     * The garden can be seen: from now on the table is not needed. False if nobody wants it any more: the tour that
+     * asked for it was stopped, or the app was opened again meanwhile, and then the table must stay.
+     */
+    fun arrive(): Boolean {
+        arrived = inside && !tour.calledOff
+        return arrived
+    }
+
     /** The table that is there to stay. None from the moment on when it is told to close. */
     var table: TableShown? by mutableStateOf(null)
 
@@ -294,11 +303,7 @@ private fun Inside() {
     InsideGarden(
         Visit.game,
         made,
-        onShow = {
-            // Whoever stopped the tour in the meantime stays at the table.
-            if (Visit.tour.calledOff) navigator.closeStage() else Visit.arrived = true
-            Visit.arrived
-        },
+        onShow = { Visit.arrive().also { if (!it) navigator.closeStage() } },
         onBack = {
             returning = true
             // The table that opens now must not close at once, as the last one did.

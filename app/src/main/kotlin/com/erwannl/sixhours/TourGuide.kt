@@ -111,13 +111,14 @@ class TourGuide(private val game: Game) {
                 is TourAct.DrawSun -> {
                     table.takeSun()
                     val from = game.hour
-                    during(seconds) { game.showHour(act.at(from, it)) }
+                    during(seconds) { if (on) game.showHour(act.at(from, it)) }
                     table.letGo()
                 }
                 is TourAct.Carry -> {
                     val from = game.garden[act.id]
                     table.take(act.id)
-                    during(seconds) { part -> act.at(from, part).let { (x, z) -> table.carry(act.id, x, z) } }
+                    // Opening the app again ends the tour at once, and then the garden is another, perhaps without this bed.
+                    during(seconds) { part -> if (on) act.at(from, part).let { (x, z) -> table.carry(act.id, x, z) } }
                     table.letGo()
                 }
                 // It goes on inside. If the garden did not open, the tour goes on without it.
