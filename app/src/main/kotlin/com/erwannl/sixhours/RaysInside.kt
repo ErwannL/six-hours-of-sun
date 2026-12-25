@@ -13,6 +13,7 @@ import sixhours.NAME_HALF_WIDE
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.lightEnd
+import sixhours.seenFrom
 import sixhours.shadeEnds
 
 /** The names are read from further away here: their panels have so many times the dots, or the letters would be coarse. */
@@ -20,10 +21,14 @@ const val NAME_SHARP = 1.6f
 
 /**
  * At true size a ray is as thick as an arm, not as a tree, and runs straight on to the true sun. The shade is
- * darker than on the table, to stand out before a bright sky and a bright wall. The glow lies on top of the grass.
+ * darker than on the table, to stand out before a bright sky and a bright wall, and thin: it only leads to its thief,
+ * around which a line lies on top of the grass. The light is what counts, strong enough for a wall in the sun.
  */
 private class AtTrueSize(private val eyes: Vec) :
-    RayLook(0.5f, 0x2A3F9C, 0.27f, sparks = 5, spark = 0.0015f, sparkRun = 8 * SCALE, glowDrop = 0.0050f * DRAWN) {
+    RayLook(
+        0.3f, 0x2A3F9C, 0.24f, light = 0xFFA40C, lightOpacity = 0.30f, nowOpacity = 0.50f, lightThick = 2.7f,
+        sparks = 5, spark = 0.0022f, sparkRun = 8 * SCALE, glowDrop = 0.0050f * DRAWN, curtain = false,
+    ) {
     override fun light(garden: Garden, from: Vec, way: Vec) = lightEnd(from, way, eyes)
 
     override fun shade(from: Vec, stop: Vec) = shadeEnds(from, stop, eyes)
@@ -40,7 +45,9 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
     private var closed = false
 
     fun prepare() {
-        if (!closed) rays.value
+        if (closed) return
+        scene.drawPath(game.sun)
+        rays.value
     }
 
     fun carry(name: ThiefName, face: Entity) = name.carry(face, scene.pages)
@@ -57,6 +64,7 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
     private fun show(garden: Garden) {
         val thieves = watch.thieves
         if (closed || thieves == null && !rays.isInitialized()) return
+        colourPath()
         rays.value.show(thieves, garden, game.hour, game.sun.neverSets)
         val named = thieves?.named.orEmpty().take(THIEVES)
         val places = scene.namePlaces(garden, named, game.sun.direction(game.hour))
@@ -64,6 +72,21 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
             val id = named.getOrNull(i)
             if (thieves == null || id == null) name.leave() else name.say(thieves, id, places.getValue(id))
         }
+    }
+
+    /** The bed in whose place the player sits. Its rays would end between their eyes, so only the sky tells its day. */
+    var seated: String? = null
+        set(id) {
+            field = id
+            watch.dismiss()
+            colourPath()
+        }
+
+    private fun colourPath() {
+        if (closed) return
+        scene.drawPath(game.sun)
+        val bed = seated?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
+        scene.path?.ask(bed?.let { game.garden.seenFrom(it, game.sun) } ?: watch.thieves?.spans)
     }
 
     /**

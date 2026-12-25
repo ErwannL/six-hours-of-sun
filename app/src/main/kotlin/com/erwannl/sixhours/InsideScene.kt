@@ -31,7 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import sixhours.BED_LARGER
 import sixhours.CONTROL_LARGER
+import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.Garden
 import sixhours.Growing
@@ -54,11 +56,14 @@ import sixhours.distance
 import sixhours.facing
 import sixhours.fromSeed
 import sixhours.leavesRoom
+import sixhours.inBed
 import sixhours.namePlaces
+import sixhours.placeOf
 import sixhours.signPlaces
 import sixhours.sizeAfterWaiting
 import sixhours.softly
 import sixhours.spoiledBy
+import sixhours.standing
 import sixhours.tall
 import sixhours.toSeed
 
@@ -109,12 +114,20 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** What there is to read and to press. It comes when the garden has come to rest. */
     val pages = Entity()
 
+    /** The page with the hour. It stays when the player sits in a bed, and the others go. */
+    private val desk = Entity()
+
+    /** Where the player is: at [spot], or in the place of the bed [seat]. */
+    var view = spot
+        private set
+    private var seat: String? = null
+
     /**
      * What stands in the garden, in the measures of the table: things are lifted, lean and bounce here just as they
      * do there, only that all of it is as large as life.
      */
     val table = Entity()
-    private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?) {
+    private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?, val crops: Entity?) {
         val mover = Mover(entity)
     }
 
@@ -178,6 +191,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         root.addChild(hourSign)
         root.addChild(land)
         root.addChild(pages)
+        root.addChild(desk)
         land.addChild(outside)
         land.addChild(block.shadows(casts = false))
         table.scale = Vector3(1 / SCALE, 1 / SCALE, 1 / SCALE)
@@ -190,6 +204,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sky.entity.position = Vec(0.0, EYE_HEIGHT, 0.0).metres()
         sky.entity.quaternion = aboutY(spot.turn.toFloat())
         root.addChild(sky.entity)
+        sky.veil.position = sky.entity.position
+        root.addChild(sky.veil)
         sky.lightUp(land)
         flight.scale = Vector3(BUTTERFLY, BUTTERFLY, BUTTERFLY)
         butterflies.forEach { flight.addChild(it.entity) }
@@ -199,7 +215,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         root.addChild(pinchRoom())
         // The table must not drop this house while it is wanted here.
         models.keep(place.house)
-        stand(Pose(spot.around(Vec(0.0, 0.0, 0.0)), 1.0, spot.turn, 0.0))
+        stand(spot.standing())
         block.enabled = false
     }
 
@@ -212,6 +228,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sky.fitShadows(size)
     }
 
+    private var sunNow = Vec(0.0, 1.0, 0.0)
+
+    private fun placeSunNearby() {
+        val eyes = Vec(view.x, if (seat == null) EYE_HEIGHT else EYES_IN_BED, view.z)
+        sunNearby = (eyes + sunNow * if (seat == null) 2.0 else 2 / BED_LARGER).metres()
+    }
+
     private var way: Growing? = null
 
     /** Leaves its true size, for a way that begins or ends at a table turned by [tableTurn]. */
@@ -219,6 +242,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         atRest = false
         pages.shown(false)
         hourSign.shown(false)
+        // Whoever leaves has stood up before. If not, the way back begins in their own place all the same.
+        if (seat != null) sitIn(null)
+        desk.shown(false)
+        path?.on = false
         way = Growing(garden, spot, tableTurn.toDouble())
     }
 
@@ -263,8 +290,38 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         way = null
         atRest = true
         // What was made while the garden was small is still felt as small, although it is drawn at true size.
-        things.forEach { (id, it) -> garden.things.firstOrNull { it.id == id }?.let(it.entity::canBePinched) }
+        feelAgain()
         pages.shown(true)
+        desk.shown(true)
+    }
+
+    private fun feelAgain() = things.forEach { (id, it) -> garden.things.firstOrNull { it.id == id }?.let(it.entity::canBePinched) }
+
+    /**
+     * Puts the garden around somebody who sits in the place of [bed], three times larger, or with null around the
+     * player's own place again. All at once: the sky must be closed.
+     */
+    fun sitIn(bed: Thing?) {
+        val day = ready ?: return
+        if (closed || !atRest && bed != null) return
+        things[seat]?.crops?.enabled = true
+        seat = bed?.id
+        // The player would stand in their own leaves.
+        things[seat]?.crops?.enabled = false
+        view = if (bed == null) spot else garden.placeOf(bed, day)
+        stand(if (bed == null) spot.standing() else view.inBed())
+        sky.entity.quaternion = aboutY(view.turn.toFloat())
+        feelAgain()
+        showHappy(happyIds)
+        placeSunNearby()
+    }
+
+    /** Nothing to read, and no path of the sun, for as long as the sky is closed. In a bed only the page with the hour comes back. */
+    fun showPages(on: Boolean) {
+        if (closed || !atRest) return
+        pages.shown(on && seat == null)
+        desk.shown(on)
+        path?.on = on
     }
 
     private var seen = 1f
@@ -459,6 +516,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val holder = Entity()
         var plants: Plants? = null
         var crown: Entity? = null
+        var crops: Entity? = null
         when (thing.kind) {
             Kind.HOUSE ->
                 holder.addChild(models.make(place.house).also { it.part("glass")?.paint(window) })
@@ -467,8 +525,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
                 val name = thing.crop!!.model
                 // One more entity in between, so that growing does not undo the scale of the model.
                 val (well, sad) = listOf(name, "${name}_sad").map { Entity().apply { addChild(models.make(it)) } }
-                holder.addChild(well)
-                holder.addChild(sad)
+                crops = Entity().also(holder::addChild)
+                crops.addChild(well)
+                crops.addChild(sad)
                 plants = Plants(well, sad)
             }
             Kind.TREE -> holder.addChild(models.make("tree").also { crown = it.findEntity("leaves") })
@@ -479,7 +538,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         holder.scale = Vector3(SCALE, SCALE, SCALE)
         holder.canBePinched(thing)
         if (thing.movable) holder.components.set(HoverEffectComponent())
-        return Standing(holder, plants, crown)
+        return Standing(holder, plants, crown, crops)
     }
 
     /** What of the garden [entity] stands for, if it can be moved. */
@@ -583,13 +642,21 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun carryControl(panel: Entity, light: Vec) {
         control = garden.controlLook(spot, light)
         panel.face(controlAt(control).metres(), CONTROL_LARGER.toFloat(), HEAD_AHEAD.toFloat())
-        pages.addChild(panel)
+        desk.addChild(panel)
     }
 
     /** The words of the tour: straight ahead, above the beds and their signs, and nearer than any wall. */
     fun carryCaption(panel: Entity) {
         panel.face(Vec(0.0, EYE_HEIGHT + 0.5, -1.8).metres(), 1.4f)
         pages.addChild(panel)
+    }
+
+    /** The sun's way across the sky. Made when the garden stands still: the way in does not wait for it. */
+    var path: PathInSky? = null
+        private set
+
+    fun drawPath(sun: Sun) {
+        if (!closed && path == null) path = PathInSky(sky.entity, sun)
     }
 
     private var party = 0f
@@ -606,7 +673,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun showHappy(ids: Set<String>) {
         happyIds = ids
         things.forEach { (id, it) -> it.plants?.feel(id in ids) }
-        blooming = garden.beds.filter { it.id in ids }
+        // Butterflies and bees would fly through the head of whoever sits in this one.
+        blooming = garden.beds.filter { it.id in ids && it.id != seat }
         happy = blooming.map { Vec(it.x, 0.0, it.z).metres() * (1 / BUTTERFLY) }
         animals.showBlooming(blooming)
     }
@@ -642,7 +710,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     fun moveSun(direction: Vec) {
         sky.moveSun(direction)
-        sunNearby = (Vec(spot.x, EYE_HEIGHT, spot.z) + direction * 2.0).metres()
+        sunNow = direction
+        placeSunNearby()
         animals.showSun(direction)
         placeHour(direction)
         // Somebody turns the lamps on at the ends of the day.
@@ -673,6 +742,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         leadRobin(seconds)
         animals.tick(seconds)
         sky.tick(time)
+        path?.tick(seconds)
     }
 
     /** Made for this visit, and closed with it. Those of the models stay for the next. */
@@ -688,6 +758,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         closed = true
         if (root.valid) root.destroy(true)
         sky.close()
+        path?.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
         models.release(place.house)
