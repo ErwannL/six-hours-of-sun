@@ -220,7 +220,7 @@ private const val RESTS = 1500L
 private const val TABLE_COMES = 20_000L
 
 /** How long a table that was out of sight takes to be seen, in milliseconds. */
-private const val TABLE_SHOWS = 250L
+private const val TABLE_SHOWS = 120L
 
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
@@ -305,6 +305,12 @@ private fun Table() {
             }
     }
     LaunchedEffect(Unit) {
+        // The app was opened once more, and has another table now. One is enough.
+        snapshotFlow { Visit.table }.first { it != null && it !== me }
+        Log.i(TAG, "another table takes over")
+        navigator.closeWindowContainer()
+    }
+    LaunchedEffect(Unit) {
         // The table goes only once the garden is there, and never leaves the player with neither.
         snapshotFlow { Visit.arrived }.first { it }
         goes()
@@ -371,7 +377,7 @@ private fun Inside() {
                 Log.w(TAG, "the table did not open yet", e)
             }
         },
-        onBack = {
+        onBack = { vanish ->
             try {
                 // Never without either of them. A table that does not come at all is asked for again.
                 while (true) {
@@ -381,8 +387,9 @@ private fun Inside() {
                 }
                 Visit.steps.done("the table stands")
                 Visit.shrinking = false
-                // Both for a moment, rather than none.
+                // Both for a moment, rather than none. Then the small garden is gone at once: two would be odd.
                 delay(TABLE_SHOWS)
+                vanish()
                 Visit.inside = false
             } catch (e: RuntimeException) {
                 if (e is CancellationException) throw e

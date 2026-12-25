@@ -232,6 +232,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         stand(pose.copy(scale = pose.scale * (SEED + (1 - SEED) * softly(part))))
     }
 
+    /** The end of the way back, where the table is seen already: [part] goes from 0, as it is there, to 1, nothing. */
+    fun vanish(part: Double) {
+        val pose = way?.straighten(0.0) ?: return
+        land.enabled = part < 1
+        stand(pose.copy(scale = pose.scale * (1 - (1 - SEED) * softly(part))))
+    }
+
     /** [part] goes from 0, small, to 1, all around the player. */
     fun grow(part: Double) {
         stand(way?.grow(part) ?: return)

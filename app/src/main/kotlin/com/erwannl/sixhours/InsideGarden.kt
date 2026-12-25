@@ -92,13 +92,17 @@ private const val GROW = 3.6
 private const val SHRINK = 2.2
 private const val LIE_BACK = 0.5
 
+/** How long it takes the small garden to shrink to nothing once the table is seen, in seconds. */
+private const val VANISH = 0.3
+
 /**
  * The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too.
  * [made] was made ready while the table was on show. [onShow] is told that it can be seen, and says whether it is
- * still wanted. The table can be built from [onLeave] on, while the garden gets small, and takes over in [onBack].
+ * still wanted. The table can be built from [onLeave] on, while the garden gets small, and takes over in
+ * [onBack], which makes the small garden vanish.
  */
 @Composable
-fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend () -> Unit) {
+fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend (vanish: suspend () -> Unit) -> Unit) {
     val context = LocalContext.current
     val scene = remember {
         // Everything is there, so it can start as the model that stood on the table a moment ago.
@@ -139,7 +143,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             animate(SHRINK) { scene.grow(1 - it) }
             animate(LIE_BACK) { scene.straighten(1 - it) }
             Visit.steps.done("the garden is small again")
-            onBack()
+            onBack { animate(VANISH, scene::vanish) }
         }
     }
     TourInside(tour, playing, { scene.atRest }, onPlay = { playing = true }, onLeave = ::leave)
