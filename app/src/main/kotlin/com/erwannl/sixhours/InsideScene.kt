@@ -199,6 +199,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         root.addChild(pinchRoom())
         // The table must not drop this house while it is wanted here.
         models.keep(place.house)
+        models.keep(place.country)
         stand(Pose(spot.around(Vec(0.0, 0.0, 0.0)), 1.0, spot.turn, 0.0))
         block.enabled = false
     }
@@ -313,12 +314,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             breathe()
         }
         steps.done("garden")
-        val meadow = models.make("meadow")
-        meadow.shadows(casts = false)
-        // Far things need no shadows, and must not cost any.
-        listOf("hedges", "country").forEach { meadow.findEntity(it)?.shadows(casts = false, receives = false) }
-        country = COUNTRY.mapNotNull(meadow::part)
-        land.addChild(meadow)
+        val around = listOf(models.make(MEADOW), models.make(place.country))
+        for (it in around) {
+            it.shadows(casts = false)
+            // The wall is in both, so they turn together.
+            if (place.land.turned(place.latitude)) it.quaternion = aboutY(180f)
+            // Far things need no shadows, and must not cost any.
+            FAR_AWAY.forEach { far -> it.findEntity(far)?.shadows(casts = false, receives = false) }
+            land.addChild(it)
+        }
+        country = COUNTRY.mapNotNull { name -> around.firstNotNullOfOrNull { it.part(name) } }
         steps.done("meadow")
         for (it in lawn) {
             land.addChild(ModelEntity(it.mesh().mine(), turf).shadows(casts = false))
@@ -682,13 +687,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
         models.release(place.house)
+        models.release(place.country)
     }
 }
 
 /** From the middle of the plot to the outside of the bricks around it. */
 private const val EDGING = 5.12f
 
-/** What the model of the meadow holds besides those bricks, which belong to the plot. */
+private val FAR_AWAY = listOf("hedges", "country")
+
+/** What the meadow and the land beyond hold besides those bricks, which belong to the plot. */
 private val COUNTRY = listOf("country", "meadow", "wall", "tufts", "hedges")
 
 /** Where this is in [range]: 0 before it and 1 after it, with soft ends. */

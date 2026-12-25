@@ -1,11 +1,13 @@
-"""What lies around the full-size garden: clouds, a meadow, hedges and hills. Run: python3 sky.py [names].
+"""What lies around the full-size garden: clouds, a meadow, and beyond its wall another country for each place.
 
-Makes meadow.glb, clouds.png and skylight.png. One unit is one metre; the plot is the 10 m square in the middle.
+Run: python3 sky.py [names]. Makes meadow.glb, clouds.png, skylight.png, and a land_*.glb for each of the places in
+lands.py. One unit is one metre; the plot is the 10 m square in the middle, and north is +y.
 """
 import math
 import os
 import random
 import sys
+from dataclasses import dataclass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
@@ -21,11 +23,15 @@ from surfaces import Cloth, soft
 EDGE = 5.0
 # A mown path runs around the garden. The game stands a bench and a barrel on it, and a hedgehog walks there.
 PATH = 1.1
-NEAR = 21.0
+# So far the ground is flat, in every place.
+NEAR = 22.0
 # The land ends here, and three ridges stand behind it. The game's sky begins at 90 m.
 FAR = 60.0
-# (distance, height) of each ridge: no higher than the first minutes of the sun.
-RIDGES = ((61.0, 3.3), (71.0, 4.7), (82.0, 6.1))
+RIDGES = (61.0, 69.0, 77.0)
+# How far a ridge goes back from its foot to its crest.
+DEEP = 5.0
+# The sea ends where the eye of a standing player says that it does.
+HORIZON = 1.55
 
 
 def srgb(px):
@@ -61,12 +67,14 @@ class Noise:
 HILLS = Noise(21)
 
 
-def ground(x, y):
-    """Flat around the garden, then rolling."""
-    r = math.hypot(x, y)
-    rise = min(max((r - 15) / (FAR - 15), 0), 1)
-    rise = rise * rise * (3 - 2 * rise)
-    return -0.02 + rise * (-0.3 + 3.4 * float(HILLS.rough(x / 26 + 50, y / 26 + 50, 3)) ** 1.5) - 0.02 * rise
+def compass(x, y):
+    """The direction of a place in degrees, clockwise from north."""
+    return np.degrees(np.arctan2(x, y)) % 360
+
+
+def apart(a, b):
+    """How many degrees lie between two directions."""
+    return np.abs((np.asarray(a) - b + 180) % 360 - 180)
 
 
 # ---------------------------------------------------------------- pictures
@@ -126,8 +134,8 @@ def reach(r):
     return (r / FAR) ** 0.7
 
 
-def country(size=1024):
-    """The land from above, from the meadow to the first ridge: fields that pale and turn blue with distance."""
+def country(land, size=1024):
+    """The land from above, from the wall of the meadow to the first ridge: fields, and water, that pale with distance."""
     n = Noise(33)
     c = (np.arange(size) + 0.5) / size * 2 - 1
     x, y = np.meshgrid(c, c)
@@ -135,54 +143,67 @@ def country(size=1024):
     r = np.minimum(out, 1.05) ** (1 / 0.7) * FAR
     x, y = x / np.maximum(out, 1e-6) * r, y / np.maximum(out, 1e-6) * r
     wx, wy = x + 5 * n.rough(x / 18, y / 18, 3), y + 5 * n.rough(x / 18 + 40, y / 18, 3)
-    grass = mean_grass()
-    tones = np.array([grass, *[linear(h)[:3] for h in ("#6A8540", "#597A38", "#9C9058", "#64833E", "#7F8C4C")]])
+    tones = np.array([linear(h)[:3] for h in land.fields])
     a, b = wx / 27 + 0.3, wy / 21 + 0.4
     which = (np.floor(a).astype(int) * 7 + np.floor(b).astype(int) * 11) % len(tones)
     px = tones[which]
     # Rows of the plough in some of the fields, and a ragged dark line where two of them meet.
-    rows = 1 + 0.07 * np.sin(np.where(which % 2, wx, wy) * 5.2) * (which % 3 != 0) * np.clip(1.6 - r / 32, 0, 1)
+    rows = 1 + land.rows * np.sin(np.where(which % 2, wx, wy) * 5.2) * (which % 3 != 0) * np.clip(1.6 - r / 32, 0, 1)
     px = px * rows[..., None]
-    line = np.minimum(np.minimum(a % 1, 1 - a % 1) * 27, np.minimum(b % 1, 1 - b % 1) * 21) + 0.5 * n.rough(x * 1.3, y * 1.3, 3) - 0.25
-    px = px + (np.array(linear("#42592F")[:3]) - px) * (1 - soft(line, 0.1, 0.8))[..., None] * 0.75
-    part = np.clip((r - NEAR - 1) / 7, 0, 1)[..., None]
-    px = grass * (1 - part) + px * part
+    if land.borders:
+        line = np.minimum(np.minimum(a % 1, 1 - a % 1) * 27, np.minimum(b % 1, 1 - b % 1) * 21) + 0.5 * n.rough(x * 1.3, y * 1.3, 3) - 0.25
+        px = px + (np.array(linear(land.borders)[:3]) - px) * (1 - soft(line, 0.1, 0.8))[..., None] * 0.75
+    scrub = soft(n.rough(x * 0.55 + 9, y * 0.55, 4, 0.6), 0.52, 0.62) * land.scrub[1]
+    px = px + (np.array(linear(land.scrub[0])[:3]) - px) * scrub[..., None]
     px = px * (0.80 + 0.4 * n.rough(x * 0.9, y * 0.9, 5, 0.65))[..., None]
-    far = np.clip((r - 20) / (FAR - 20), 0, 1)[..., None] ** 0.8 * 0.35
+    if land.water:
+        wet = land.wet(x, y)
+        px = px + (np.array(linear(land.shore)[:3]) * (0.85 + 0.3 * n.rough(x * 2, y * 2, 3))[..., None] - px) * soft(wet, -2.6, -1.4)[..., None]
+        # Wind draws long pale lanes on the water, across the view.
+        t, k = np.arctan2(y, x), np.log(np.maximum(r, 1))
+        lanes = soft(n.rough(t * 5 + 20, k * 26, 4, 0.55), 0.45, 0.7)
+        deep, pale = (np.array(linear(h)[:3]) for h in land.sea)
+        px = px + (deep + (pale - deep) * (0.6 * lanes + 0.3 * np.clip((r - 30) / 30, 0, 1))[..., None] - px) * soft(wet, -0.7, -0.1)[..., None]
+    far = np.clip((r - 20) / (FAR - 20), 0, 1)[..., None] ** 0.8 * land.mist
     return picture("country", srgb(px * (1 - far) + HAZE * far), (size, size), False)
 
 
-def ridge_picture(width=1024, height=512):
-    """Three hills in a row, each further into the haze: woods and fields that are hardly more than a colour."""
+def ridge_picture(land, width=1024, height=512):
+    """The slopes of three ridges in a row, each further into the haze. From the foot of a slope to the highest top
+    there is, each shows what grows or lies at that height, with ragged borders."""
     c = Cloth(width, 71)
-    broad, woods, fine = (c.grain(*q)[:height] for q in ((2, 9, 1.0, 1, 0.4), (5, 60, 0.8, 1, 0.5), (60, 300, 0.4)))
+    broad, woods, fine = (c.grain(*q)[:height] for q in ((3, 14, 0.9, 1, 0.5), (12, 90, 0.8, 0.6, 1), (60, 300, 0.4)))
+    crags = c.grain(5, 70, 0.9, 1, 0.35)[:height]
     v = (np.arange(height) + 0.5)[:, None] / height * 3
     band, up = np.minimum(v.astype(int), 2), v % 1
     px = np.zeros((height, width, 3))
-    for k, veil in enumerate((0.45, 0.64, 0.80)):
-        field, crop, wood = (np.array(linear(h)[:3]) for h in ("#66843F", "#948C56", "#304C2C"))
-        base = field + (crop - field) * soft(broad, 0.3, 0.9)[..., None]
-        base = base + (wood * (1 + 0.25 * fine)[..., None] - base) * soft(woods + 1.6 * up - 1.0, 0, 0.35)[..., None]
+    for k, (veil, slope) in enumerate(zip(land.veils, land.slopes)):
+        at = up + (0.05 * broad + 0.045 * woods) * np.clip(up * 8, 0, 1)
+        base = np.broadcast_to(np.array(linear(slope[0][1])[:3]), px.shape)
+        for start, colour in slope[1:]:
+            base = base + (np.array(linear(colour)[:3]) - base) * soft(at, start - 0.03, start + 0.03)[..., None]
+        if land.cliffs:
+            base = base + (np.array(linear(land.cliffs)[:3]) - base) * (soft(crags, 0.35, 0.7) * soft(at, 0.25, 0.35))[..., None]
+        base = base * (1 + 0.16 * woods + 0.10 * fine + 0.08 * broad)[..., None]
         # Mist lies in the valleys.
-        haze = veil + 0.2 * (1 - up)
+        haze = np.clip(veil + 0.16 * (1 - up) ** 3, 0, 1)
         px = np.where((band == k)[..., None], base * (1 - haze[..., None]) + HAZE * haze[..., None], px)
-    return picture("ridges", srgb(px), (width, height), False)
+    return picture("ridges", srgb(np.clip(px, 0, 1)), (width, height), False)
 
 
-BANDS = {"oak": (0.0, 0.2), "ash": (0.2, 0.4), "poplar": (0.4, 0.57), "bush": (0.57, 0.80), "far": (0.80, 0.95), "bark": (0.95, 1.0)}
+# Each kind of foliage has a band of the picture. What is painted in one colour finds it in the ink.
+BANDS = {"first": (0.0, 0.2), "second": (0.2, 0.4), "third": (0.4, 0.57), "bush": (0.57, 0.77), "far": (0.77, 0.90), "bark": (0.90, 0.95), "ink": (0.95, 1.0)}
+INKS = 16
 
 
-def crowns_picture(size=1024):
+def crowns_picture(land, size=1024):
     """Leaves by the thousand, painted from the dark inside to the light outside. Each band is a kind of foliage:
     around it left to right without a seam, and from its deep shade at the bottom to the sun at its top."""
     rng = np.random.default_rng(12)
     px = np.zeros((size, size, 3))
-    for (dark, light, warm), (low, high), count, long in (
-        (("#24391A", "#64853A", "#93A04B"), BANDS["oak"], 6500, 13), (("#33491F", "#86A049", "#B3B45E"), BANDS["ash"], 7500, 10),
-        (("#22392A", "#58804A", "#7F9A5A"), BANDS["poplar"], 6500, 9), (("#21391C", "#5E833C", "#8C9F4E"), BANDS["bush"], 8000, 11),
-        (("#46614A", "#74906A", "#8A9F74"), BANDS["far"], 3500, 7),
-    ):
+    for name, (dark, light, warm, count, long, slim) in land.leaves.items():
         dark, light, warm = (np.array(linear(h)[:3]) for h in (dark, light, warm))
+        low, high = BANDS[name]
         first, last = int(low * size), int(high * size)
         tall = last - first
         px[first:last] = dark * 0.7
@@ -192,7 +213,7 @@ def crowns_picture(size=1024):
             half = int(long)
             v, u = np.mgrid[-half : half + 1, -half : half + 1].astype(float)
             t = rng.uniform(0, math.pi)
-            a, b = (u * math.cos(t) + v * math.sin(t)) / (long * rng.uniform(0.6, 1)), (-u * math.sin(t) + v * math.cos(t)) / (long * rng.uniform(0.3, 0.42))
+            a, b = (u * math.cos(t) + v * math.sin(t)) / (long * rng.uniform(0.6, 1)), (-u * math.sin(t) + v * math.cos(t)) / (long * rng.uniform(0.85, 1.15) * slim)
             leaf = np.abs(b) < (1 - a * a) * 0.95
             tone = 0.15 + 0.75 * depth**1.5 * rng.uniform(0.55, 1.1) + 0.12 * (b > 0) - 0.1 * (np.abs(b) < 0.1)
             colour = dark + (light + (warm - light) * rng.random() ** 3 - dark) * np.clip(tone, 0, 1.1)[..., None]
@@ -200,15 +221,19 @@ def crowns_picture(size=1024):
             old = px[rows, columns]
             px[rows, columns] = np.where(leaf[..., None], colour, old)
         up = np.linspace(0, 1, tall)[:, None, None]
-        shade = 0.34 + 0.76 * up if low < 0.8 else 0.7 + 0.35 * up
-        px[first:last] *= shade
-    first = int(BANDS["bark"][0] * size)
-    grain = Cloth(size, 6).grain(20, 300, 0.4, 1.0, 0.3)[: size - first]
-    px[first:] = np.array(linear("#6B5B48")[:3]) * np.clip(0.75 + 0.3 * grain, 0.3, 1.4)[..., None]
+        px[first:last] *= 0.7 + 0.35 * up if name == "far" else 0.34 + 0.76 * up
+    # Two kinds of bark, side by side.
+    first, last = (int(q * size) for q in BANDS["bark"])
+    grain = Cloth(size, 6).grain(20, 300, 0.4, 1.0, 0.3)[: last - first]
+    for i, tone in enumerate(land.barks):
+        side = slice(i * size // 2, (i + 1) * size // 2)
+        px[first:last, side] = np.array(linear(tone)[:3]) * np.clip(0.75 + 0.3 * grain[:, side], 0.3, 1.4)[..., None]
+    for i, tone in enumerate(land.inks.values()):
+        px[last:, i * size // INKS : (i + 1) * size // INKS] = linear(tone)[:3]
     return picture("crowns", srgb(px), (size, size), False)
 
 
-def rubble_picture(width=1024, height=256):
+def rubble_picture(tones, lichen, width=1024, height=256):
     """A dry stone wall, four metres of it: flat stones laid by eye, with lichen."""
     c = Cloth(width, 29)
     rng = np.random.default_rng(29)
@@ -223,13 +248,37 @@ def rubble_picture(width=1024, height=256):
         second = np.where(closer, first, np.minimum(second, far))
         which, first = np.where(closer, k, which), np.where(closer, far, first)
     edge = second - first
-    tone = np.array([linear(h)[:3] for h in ("#B9AE97", "#A79C86", "#C9BFA6", "#988F7E", "#B5A78A")])[rng.integers(0, 5, len(points))][which]
+    tone = np.array([linear(h)[:3] for h in tones])[rng.integers(0, 5, len(points))][which]
     grain, sand = c.grain(8, 90, 0.9)[:height], c.grain(100, 400, 0.2)[:height]
     px = tone * (1 + 0.1 * grain + 0.05 * sand)[..., None] * (0.62 + 0.38 * soft(edge, 2, 12))[..., None]
-    px = px + (np.array(linear("#A9AE72")[:3]) - px) * (0.55 * soft(c.grain(5, 40, 0.8)[:height], 0.9, 1.6))[..., None]
+    px = px + (np.array(linear(lichen)[:3]) - px) * (0.55 * soft(c.grain(5, 40, 0.8)[:height], 0.9, 1.6))[..., None]
     px = np.where((edge < 2.2)[..., None], np.array(linear("#3B352B")[:3]), px)
     px = px * (0.7 + 0.3 * soft(np.linspace(0, 1, height), 0, 0.35))[:, None, None]
     return picture("rubble", srgb(px), (width, height), False)
+
+
+def timber_picture(tones, width=1024, height=256):
+    """Split wood that has stood in the rain for years. The grain runs from left to right."""
+    c = Cloth(width, 31)
+    grain, long, worn = c.grain(200, 400, 0.3, 0.03, 1)[:height], c.grain(30, 120, 0.6, 0.06, 1)[:height], c.grain(3, 16, 0.8)[:height]
+    dark, light, moss = (np.array(linear(h)[:3]) for h in tones)
+    px = dark + (light - dark) * np.clip(0.5 + 0.22 * grain + 0.25 * long, 0, 1)[..., None]
+    px = px + (moss - px) * (0.5 * soft(worn, 0.6, 1.8))[..., None]
+    return picture("timber", srgb(px), (width, height), False)
+
+
+def earthen_picture(tones, width=1024, height=256):
+    """A wall of rammed earth, four metres of it, layer on layer. Its top fifth is the clay of the tiles that cover it."""
+    c = Cloth(width, 37)
+    broad, grain, sand = (c.grain(*q)[:height] for q in ((3, 20, 0.9, 1, 0.5), (20, 90, 0.8), (100, 400, 0.2)))
+    dark, light, clay = (np.array(linear(h)[:3]) for h in tones)
+    up = (np.arange(height) + 0.5)[:, None] / height
+    px = dark + (light - dark) * np.clip(0.55 + 0.22 * broad + 0.10 * grain + 0.07 * sand, 0, 1)[..., None]
+    layer = np.abs((up / 0.8 * 5 + 0.03 * broad) % 1 - 0.5) > 0.46
+    px = px * np.where(layer, 0.72, 1.0)[..., None] * (0.6 + 0.4 * soft(up, 0, 0.2))[..., None]
+    row = np.abs(np.sin(np.arange(width) / width * 24 * math.pi))[None, :]
+    px = np.where((up > 0.8)[..., None], clay * ((0.45 + 0.6 * row) * (1 + 0.12 * grain))[..., None], px)
+    return picture("earthen", srgb(px), (width, height), False)
 
 
 def grass():
@@ -253,107 +302,49 @@ def patch(name, verts, faces, uv, image, rough, normals=None):
     return finish(ob, {"colour": image, "roughness": rough})
 
 
-def rings(radii, sides):
-    v = [(math.cos(2 * math.pi * s / sides) * r, math.sin(2 * math.pi * s / sides) * r) for r in radii for s in range(sides)]
-    f = []
-    for k in range(len(radii) - 1):
-        for s in range(sides):
-            t = (s + 1) % sides
-            f.append((k * sides + s, (k + 1) * sides + s, (k + 1) * sides + t, k * sides + t))
-    return [(x, y, ground(x, y)) for x, y in v], f
+# Where the field of the garden ends, clockwise from the north-west: (from, to). Between the first two is an opening.
+SIDES = [((-14.5, 16.5), (5.0, 17.5)), ((8.6, 17.1), (16.5, 15.5)), ((16.5, 15.5), (17.5, -4)), ((17.5, -4), (15.5, -15.5)), ((15.5, -15.5), (-16.5, -14.5)), ((-16.5, -14.5), (-14.5, 16.5))]
+CORNERS = [(-14.5, 16.5), (16.5, 15.5), (17.5, -4), (15.5, -15.5), (-16.5, -14.5)]
+
+
+def border(t):
+    """How far it is to that line in the direction [t]."""
+    x, y = math.cos(t), math.sin(t)
+    for (ax, ay), (bx, by) in zip(CORNERS, CORNERS[1:] + CORNERS[:1]):
+        dx, dy = bx - ax, by - ay
+        cross = x * dy - y * dx
+        r, along = (ax * dy - ay * dx) / cross, (ax * y - ay * x) / cross
+        if r > 0 and -1e-9 <= along <= 1 + 1e-9:
+            return r
+
+
+def bearings(sides):
+    """[sides] directions, of which one runs through each corner of the field."""
+    corners = sorted(math.atan2(y, x) % (2 * math.pi) for x, y in CORNERS)
+    out = []
+    for a, b in zip(corners, corners[1:] + [corners[0] + 2 * math.pi]):
+        n = round((b - a) / (2 * math.pi) * sides)
+        out += [a + (b - a) * i / n for i in range(n)]
+    return out
+
+
+def ringed(ways, radii, height):
+    """Rings around the garden. [radii]: how far each of them is out in a given direction."""
+    n = len(ways)
+    v = [(math.cos(t) * r(t), math.sin(t) * r(t)) for r in radii for t in ways]
+    f = [(k * n + s, (k + 1) * n + s, (k + 1) * n + (s + 1) % n, k * n + (s + 1) % n) for k in range(len(radii) - 1) for s in range(n)]
+    return [(x, y, height(x, y)) for x, y in v], f
+
+
+FLOOR = -0.02
 
 
 def meadow(image):
+    """All that is the same in every place: the field of the garden, up to its wall."""
     # The middle is left open under the plot, which has a lawn of its own.
-    v, f = rings([4.6, 8, 12, 16, NEAR + 1], 60)
+    v, f = ringed(bearings(60), [lambda t: 4.6, lambda t: 8.0, lambda t: 11.0, border], lambda x, y: FLOOR)
     near = patch("meadow", v, f, [(x / plants.SWARD, y / plants.SWARD) for x, y, _ in v], grass(), 0.95)
-    v, f = rings([NEAR, 23, 25, 28, 31, 35, 39, 44, 49, 54, FAR, FAR + 4], 80)
-    spread = [reach(min(math.hypot(x, y), FAR * 1.04)) / math.hypot(x, y) / 2 for x, y, _ in v]
-    land = patch("country", [(x, y, z - (0.03 if math.hypot(x, y) < NEAR + 0.5 else 0)) for x, y, z in v], f, [(x * k + 0.5, y * k + 0.5) for (x, y, _), k in zip(v, spread)], country(), 1.0)
-    land = join([land, ridges()], "country")
-    crowns = crowns_picture()
-    return [near, land, edging(), wall(), tufts(image), hedges(crowns)]
-
-
-def ridges():
-    """Hills cut out like scenery, one behind the other. Trees stand along the top of the nearer two."""
-    v, f, uv, n = [], [], [], []
-    sides, again = 256, 4
-    for k, (away, high) in enumerate(RIDGES):
-        start = len(v)
-        for s in range(sides + 1):
-            t = 2 * math.pi * s / sides
-            x, y = math.cos(t), math.sin(t)
-            hill = float(HILLS.rough(x * 2.2 + 20 * k + 40, y * 2.2 + 60, 2))
-            top = high * (0.35 + 0.65 * min(max((hill - 0.25) * 2, 0), 1))
-            # A wood on the skyline has a ragged edge.
-            wood = max(float(HILLS.rough(x * 7 + 9 * k + 90, y * 7 + 30, 2)) - 0.5, 0) * (3.2 - k)
-            top += wood * float(HILLS.at(s % sides * 0.9 + 0.3, 12.5 + 3 * k))
-            out = away / math.cos(math.pi / sides)
-            v += [(x * out, y * out, -1.5), (x * (out + 1), y * (out + 1), top)]
-            uv += [(s / sides * again, (k + 0.02) / 3), (s / sides * again, (k + 0.9) / 3)]
-            # Haze has the same light wherever the sun stands.
-            n += [(-x * 0.2, -y * 0.2, 1.0)] * 2
-        f += [(start + 2 * s, start + 2 * s + 1, start + 2 * s + 3, start + 2 * s + 2) for s in range(sides)]
-    return patch("ridges", v, f, uv, ridge_picture(), 1.0, n)
-
-
-def lines():
-    """Where the field of the garden ends: a wall on two sides, a clipped hedge on the others. [(from, to, kind)]"""
-    a, b = 14.5, 16.5
-    return [((-a, b), (5.0, b + 1), "wall"), ((8.6, b + 0.6), (b, b - 1), "wall"), ((b, b - 1), (b + 1, -4), "wall"), ((-b, -a), (-a, b), "hedge"), ((b + 1, -4), (b - 1, -a - 1), "hedge"), ((b - 1, -a - 1), (-b, -a), "hedge")]
-
-
-def wall():
-    """Dry stones, waist high, with a row of them on edge along the top. It sags here and there."""
-    v, f, uv, n = [], [], [], []
-
-    def face(points, where, normal):
-        start = len(v)
-        v.extend(tuple(p) for p in points)
-        uv.extend(where)
-        n.extend([tuple(normal)] * len(points))
-        f.append(tuple(range(start, start + len(points))))
-
-    for (x1, y1), (x2, y2), kind in lines():
-        if kind != "wall":
-            continue
-        a, b = Vector((x1, y1, 0)), Vector((x2, y2, 0))
-        long = (b - a).length
-        way = (b - a) / long
-        out = Vector((way.y, -way.x, 0))
-        steps = round(long / 0.9)
-        rows = []
-        for i in range(steps + 1):
-            p = a.lerp(b, i / steps) + out * random.uniform(-0.03, 0.03)
-            p.z = ground(p.x, p.y)
-            rows.append((p, 0.82 + random.uniform(-0.05, 0.04), i / steps * long / 4))
-        for (p, h, u), (q, g, w) in zip(rows, rows[1:]):
-            for s in (1, -1):
-                foot, head = out * 0.3 * s, out * 0.19 * s
-                up = Vector((0, 0, 1))
-                quad = [p + foot - up * 0.1, q + foot - up * 0.1, q + head + up * g, p + head + up * h]
-                where = [(u, 0), (w, 0), (w, 0.95), (u, 0.95)]
-                order = (0, 1, 2, 3) if s > 0 else (1, 0, 3, 2)
-                face([quad[k] for k in order], [where[k] for k in order], (out * s + up * 0.25).normalized())
-        at = 0.0
-        while at < long - 0.1:
-            thick = random.uniform(0.14, 0.3)
-            p = a + way * (at + thick / 2)
-            k = min(int(at / long * steps), steps - 1)
-            z = ground(p.x, p.y) + rows[k][1] - 0.05
-            high, deep, lean = random.uniform(0.18, 0.3), random.uniform(0.2, 0.25), random.uniform(-0.05, 0.05)
-            t = thick / 2 - 0.008
-            foot = [p + way * sx * t + out * sy * deep + Vector((0, 0, z - p.z)) for sx, sy in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
-            head = [q + Vector((0, 0, high)) + way * lean + (p - Vector((q.x, q.y, p.z))) * 0.22 for q in foot]
-            u, w = random.random(), random.uniform(0.35, 0.6)
-            patch_ = [(u, w), (u + thick / 4, w), (u + thick / 4, w + 0.25), (u, w + 0.25)]
-            for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
-                side = (foot[i] + foot[j]) / 2 - p
-                face([foot[i], foot[j], head[j], head[i]], patch_, (Vector((side.x, side.y, 0)).normalized() + Vector((0, 0, 0.4))).normalized())
-            face(head, patch_, (0, 0, 1))
-            at += thick
-    return patch("wall", v, f, uv, rubble_picture(), 0.95, n)
+    return [near, edging(), tufts(image)]
 
 
 def edging():
@@ -403,7 +394,7 @@ def outside(reach):
 
 
 def tufts(image):
-    """Grass nobody mows, with poppies, daisies and dry stalks."""
+    """Grass nobody mows. The flowers in it belong to the land."""
     p = plants.Plant()
     patches = Noise(8)
     for _ in range(230):
@@ -420,7 +411,7 @@ def tufts(image):
             a, b, w = random.uniform(0, 2 * math.pi), random.uniform(0, 2 * math.pi), random.uniform(0.006, 0.012) * (1 if near else 1.6)
             lean = tall * random.uniform(0.1, 0.5)
             s = len(p.v)
-            z = ground(x, y)
+            z = FLOOR
             foot, top = Vector((math.cos(a) * w, math.sin(a) * w, 0)), Vector((math.cos(b) * lean, math.sin(b) * lean, tall))
             at = Vector((x, y, z))
             mid = at + top * 0.55 + Vector((-top.x * 0.2, -top.y * 0.2, tall * 0.06))
@@ -435,38 +426,21 @@ def tufts(image):
             p.uv += [p.cell(kind, 0.3, 0.3, 0.1), p.cell(kind, 0.3, 0.7, 0.1), p.cell(kind, 0.62 + dim, 0.3, 0.6), p.cell(kind, 0.62 + dim, 0.7, 0.6), p.cell(kind, 0.85, 0.5, 0.9)]
             p.n += [Vector((top.x, top.y, tall * 2)).normalized()] * 5
             p.thin += [(s, s + 1, s + 3, s + 2), (s + 2, s + 3, s + 4)]
-    for _ in range(34):
-        cx, cy = outside(12.5)
-        kind = random.choices(("fruit", "flower", "bloom", "lilac", "sun"), (4, 5, 1, 2, 2))[0]
-        for _ in range(random.randint(9, 20)):
-            x, y = cx + random.gauss(0, 0.5), cy + random.gauss(0, 0.5)
-            if max(abs(x), abs(y)) < EDGE + PATH:
-                continue
-            z = ground(x, y)
-            tall = random.uniform(0.3, 0.52)
-            sway = Vector((random.gauss(0, 0.05), random.gauss(0, 0.05), 0))
-            head = Vector((x, y, z + tall)) + sway
-            p.stem([(x, y, z), tuple(head)], [0.003, 0.002], "stem", 0.6, 3)
-            petals, long, wide = (5, 0.052, 0.066) if kind == "fruit" else (7, 0.042, 0.026)
-            single = len(p.thin)
-            for k in range(petals):
-                a = k * 2 * math.pi / petals + sway.x * 9
-                p.leaf(head, (math.cos(a), math.sin(a), 0.55 if kind == "fruit" else 0.2), (0, 0, 1), long, wide, kind, 0.92, 0, 0, 1, tip=0.8)
-            # Nobody looks at them from below.
-            for face in p.thin[single:]:
-                a, b, c = (p.v[i] for i in face[:3])
-                p.f.append(face if (b - a).cross(c - a).z > 0 else face[::-1])
-            del p.thin[single:]
-            p.ball(head + Vector((0, 0, 0.005)), 0.012, "seed" if kind == "fruit" else "sun", 0.9, 2, 5)
     return p.done("tufts", image, 0.8)
 
 
 class Crowns:
     """Foliage in the far picture: round shapes with the light of a round shape, and single leaves along their outline."""
 
-    def __init__(self):
+    def __init__(self, land):
+        self.land = land
         self.v, self.f, self.uv, self.n = [], [], [], []
         self.lumps = Noise(14)
+
+    def ink(self, points, colour, normal=None):
+        """A flat piece in one colour of the land. Its corners run left around, seen from its front."""
+        normal = normal or (points[1] - points[0]).cross(points[2] - points[0]).normalized()
+        self.f.append(tuple(self.corner(p, normal, (self.land.ink(colour) + 0.5) / INKS, 0.5, "ink") for p in points))
 
     def corner(self, at, n, u, light, kind):
         low, high = BANDS[kind]
@@ -538,7 +512,8 @@ class Crowns:
                     continue
                 self.spray(at, d, round_(at, d), long * random.uniform(0.7, 1.3), tone(at, d) + random.uniform(-0.12, 0.26), kind)
 
-    def trunk(self, foot, top, r):
+    def trunk(self, foot, top, r, bark=0):
+        """[bark]: which of the two kinds."""
         rings_ = []
         for t, q in ((-0.05, r * 1.6), (0.1, r), (0.55, r * 0.8), (1.0, r * 0.5)):
             ring = []
@@ -546,32 +521,37 @@ class Crowns:
             for s in range(6):
                 a = 2 * math.pi * s / 5
                 out = Vector((math.cos(a), math.sin(a), 0))
-                ring.append(self.corner(at + out * q, out, s * 0.05, 0.1 + 0.8 * t, "bark"))
+                ring.append(self.corner(at + out * q, out, bark / 2 + 0.05 + s * 0.05, 0.1 + 0.8 * t, "bark"))
             rings_.append(ring)
         for a, b in zip(rings_, rings_[1:]):
             self.f += [(a[s], a[s + 1], b[s + 1], b[s]) for s in range(5)]
 
-    def tree(self, x, y, size, kind, near):
-        """[size]: half the height of the tree. An oak is broad, an ash is tall and open, a poplar is a feather."""
-        foot = Vector((x, y, ground(x, y)))
-        wide, stem, count, deep = {"oak": (0.92, 0.42, 7, 0.40), "ash": (0.62, 0.60, 6, 0.36), "poplar": (0.26, 0.28, 5, 0.30)}[kind]
-        wide *= random.uniform(0.9, 1.15)
+    def tree(self, x, y, size, kind, near=True):
+        """[size]: half the height of the tree."""
+        k = TREES[kind]
+        foot = Vector((x, y, self.land.ground(x, y)))
+        wide = k.wide * random.uniform(0.9, 1.15)
         lean = Vector((random.uniform(-0.08, 0.08), random.uniform(-0.08, 0.08), 0)) * size
-        low, high = foot.z + size * stem, foot.z + size * 2
+        low, high = foot.z + size * k.stem, foot.z + size * 2
         middle = Vector((x, y, (low + high) / 2)) + lean
         half = (high - low) / 2
-        self.trunk(foot, middle + Vector((0, 0, half * 0.3)), size * (0.055 if kind == "poplar" else 0.075))
-        if kind == "poplar":
-            clumps = [(Vector((x, y, low + half * 2 * (k + 0.5) / count)) + lean * k / count, Vector((1, 1, 0)) * size * wide * math.sin(0.55 + 2.1 * k / count) + Vector((0, 0, half * 0.34))) for k in range(count)]
+        fork = middle + Vector((0, 0, half * (-0.7 if k.open else 0.3)))
+        self.trunk(foot, fork, size * k.trunk, k.bark)
+        count = k.count if near else 4
+        if k.feather:
+            clumps = [(Vector((x, y, low + half * 2 * (i + 0.5) / count)) + lean * i / count, Vector((1, 1, 0)) * size * wide * math.sin(0.55 + 2.1 * i / count) + Vector((0, 0, half * 0.34))) for i in range(count)]
         else:
-            clumps = [(middle, Vector((wide * 0.62, wide * 0.62, half / size * 0.72)) * size)]
-            for k in range(count if near else 4):
-                t = k * 2.4 + random.uniform(-0.5, 0.5)
-                up = -0.55 + 1.35 * (k + random.uniform(0.1, 0.9)) / (count if near else 4)
+            clumps = [] if k.open else [(middle, Vector((wide * 0.62, wide * 0.62, half / size * 0.72)) * size)]
+            for i in range(count):
+                t = i * 2.4 + random.uniform(-0.5, 0.5)
+                up = -0.55 + 1.35 * (i + random.uniform(0.1, 0.9)) / count
                 out = math.sqrt(max(1 - up * up, 0.08)) * random.uniform(0.55, 0.75)
-                r = deep * random.uniform(0.75, 1.2)
-                clumps.append((middle + Vector((math.cos(t) * out * wide * size, math.sin(t) * out * wide * size, up * half * 0.8)), Vector((r * wide * 1.25, r * wide * 1.25, r * 0.85)) * size))
-        self.crown(middle, clumps, kind if near else "far", {"oak": 760, "ash": 640, "poplar": 430}[kind] if near else 110, size * (0.125 if near else 0.24), 5 if near else 4, 7 if near else 5)
+                r = k.deep * random.uniform(0.75, 1.2)
+                at = middle + Vector((math.cos(t) * out * wide * size, math.sin(t) * out * wide * size, up * half * 0.8))
+                clumps.append((at, Vector((r * wide * 1.25, r * wide * 1.25, r * k.flat)) * size))
+                if k.open:
+                    self.trunk(fork, at, size * k.trunk * 0.42, k.bark)
+        self.crown(middle, clumps, k.leaf if near else "far", k.sprays if near else 90, size * (k.twig if near else 0.24), 4, 6 if near else 5)
 
     def row(self, a, b, high, deep, kind, leaves):
         """A hedge from [a] to [b]: one long body, broader at its foot, clipped by somebody without a ruler."""
@@ -587,7 +567,7 @@ class Crowns:
             bump = float(self.lumps.rough(p.x * 0.9 + 80, p.y * 0.9 + h * 1.6 + x + 80, 3)) - 0.5
             grown = 1 + 0.55 * bump
             p = p + out * x * deep * grown
-            p.z = ground(p.x, p.y) - 0.05 + h * high * (1 + 0.4 * bump)
+            p.z = self.land.ground(p.x, p.y) - 0.05 + h * high * (1 + 0.4 * bump)
             return p, bump
 
         def light(h, bump):
@@ -622,45 +602,225 @@ class Crowns:
         return patch(name, [tuple(p) for p in self.v], self.f, self.uv, image, 0.9, [tuple(q) for q in self.n])
 
 
-def hedges(image):
-    """The hedge of the garden's own field, trees and bushes beyond it, and woods in the haze."""
-    c = Crowns()
-    for a, b, kind in lines():
+@dataclass
+class Tree:
+    """How a kind of tree is built. All lengths are parts of half its height."""
+
+    wide: float  # the crown, from its middle to its side
+    stem: float  # how high the crown begins
+    count: int  # how many balls of twigs it has
+    deep: float  # how large each of them is
+    leaf: str  # the band of its foliage
+    trunk: float = 0.075
+    bark: int = 0
+    sprays: int = 600
+    twig: float = 0.125
+    flat: float = 0.85
+    open: bool = False  # one sees its branches, and the sky between them
+    feather: bool = False  # one ball above the other
+
+
+TREES = {
+    "oak": Tree(0.92, 0.42, 7, 0.40, "first", sprays=700),
+    "ash": Tree(0.62, 0.60, 6, 0.36, "second"),
+    "stone pine": Tree(1.0, 1.32, 8, 0.36, "second", 0.06, flat=0.6, sprays=560, twig=0.10, open=True),
+    "olive": Tree(0.95, 0.55, 6, 0.42, "third", 0.10, 1, 480, 0.12),
+    "cypress": Tree(0.17, 0.14, 6, 0.30, "first", 0.04, sprays=420, twig=0.10, feather=True),
+    "rowan": Tree(0.66, 0.62, 6, 0.36, "second", 0.05, 1, 520, 0.11),
+    "scots pine": Tree(0.62, 1.05, 6, 0.34, "third", 0.055, 0, 480, 0.12, 0.6, open=True),
+    "birch": Tree(0.42, 0.50, 8, 0.36, "first", 0.035, 1, 480, 0.10, 1.0),
+    "willow": Tree(1.0, 0.30, 6, 0.45, "second", 0.06, 0, 380, 0.15),
+    "gum": Tree(0.80, 0.85, 8, 0.31, "first", 0.055, 1, 620, 0.13, 0.72, open=True),
+    "wattle": Tree(0.90, 0.45, 6, 0.42, "third", 0.05, 0, 420, 0.11),
+    "blue gum": Tree(0.36, 0.55, 7, 0.40, "first", 0.045, 1, 480, 0.13, 1.1),
+    "jungle": Tree(1.05, 1.05, 8, 0.38, "second", 0.06, 1, 560, 0.12, 0.6, open=True),
+    "mango": Tree(0.95, 0.38, 7, 0.42, "first", 0.08, 0, 640),
+}
+
+
+def land_of(land):
+    """Everything beyond the field of the garden, with the wall around it and the flowers in it."""
+    v, f = ringed(bearings(96), [border] + [lambda t, r=r: r for r in (23, 25, 28, 31, 35, 39, 44, 49, 54, FAR, FAR + 4)], land.ground)
+
+    def drawn(v):
+        spread = [reach(min(math.hypot(x, y), FAR * 1.04)) / math.hypot(x, y) / 2 for x, y, _ in v]
+        return [(x * k + 0.5, y * k + 0.5) for (x, y, _), k in zip(v, spread)]
+
+    picture_ = country(land)
+    parts = [patch("country", v, f, drawn(v), picture_, 1.0), ridges(land)]
+    if land.water:
+        # A sheet that the land dips under: the shore is where they meet.
+        v, f = ringed([2 * math.pi * s / 96 for s in range(96)], [lambda t, r=r: r for r in (25, 29, 33, 38, 44, 51, 58, FAR + 4)], lambda x, y: land.level(math.hypot(x, y)))
+        f = [q for q in f if any(land.wet(v[i][0], v[i][1]) > -2 for i in q)]
+        parts.append(patch("water", v, f, drawn(v), picture_, 0.22, [(0, 0, 1)] * len(v)))
+    out = [join(parts, "country"), wall(land)]
+    crowns = Crowns(land)
+    for (a, b), (kind, high) in zip(SIDES, land.sides):
         if kind == "hedge":
-            c.row(a, b, 1.25, 0.42, "bush", round(math.dist(a, b) * 15))
-    # Trees in groups of their own kinds, old ones and young ones, with open views between them. None stands high
-    # enough to steal the evening. (Direction, distance, what grows there, half its height.)
-    groups = (
-        (0.35, 25, (("ash", 2.7), ("oak", 2.0))), (1.05, 31, (("oak", 3.4), ("ash", 2.2))), (1.95, 24, (("oak", 2.6),)),
-        (2.45, 34, (("poplar", 3.6), ("poplar", 4.0), ("poplar", 3.3), ("poplar", 3.7))), (3.3, 27, (("ash", 3.0), ("ash", 2.2), ("oak", 1.5))),
-        (4.1, 30, (("oak", 3.3), ("oak", 2.3))), (4.75, 25, (("ash", 1.7), ("ash", 2.5))), (5.4, 35, (("poplar", 3.9), ("poplar", 3.4), ("oak", 2.7))), (6.0, 28, (("oak", 2.9),)),
-    )
-    for t, r, kinds in groups:
-        for i, (kind, size) in enumerate(kinds):
-            close = 0.07 if kind == "poplar" else 0.16
-            q, s = r + random.uniform(-1.5, 2.5) + (0 if kind == "poplar" else i * 2.0), t + i * close + random.uniform(-0.02, 0.02)
-            c.tree(math.cos(s) * q, math.sin(s) * q, size, kind, True)
-        for i in range(2):
-            s, q = t + random.uniform(-0.3, 0.3), r - random.uniform(1, 4)
-            x, y, size = math.cos(s) * q, math.sin(s) * q, random.uniform(0.6, 1.2)
-            middle = Vector((x, y, ground(x, y) + size * 0.4))
-            clumps = [(middle + Vector((random.uniform(-0.8, 0.8), random.uniform(-0.8, 0.8), random.uniform(-0.1, 0.2))) * size, Vector((1, 1, random.uniform(0.7, 1.1))) * size * random.uniform(0.45, 0.75)) for _ in range(3)]
-            c.crown(middle, clumps, "bush" if i else "ash", 90, 0.24, 3, 6)
-    for _ in range(9):
-        t, q = random.uniform(0, 2 * math.pi), random.uniform(46, 55)
-        for i in range(random.randint(2, 5)):
-            s = t + i * random.uniform(0.045, 0.075)
-            c.tree(math.cos(s) * (q + i % 2 * 2), math.sin(s) * (q + i % 2 * 2), random.uniform(1.9, 3.2), random.choice(("oak", "oak", "ash")), False)
-    return c.done("hedges", image)
+            crowns.row(a, b, high, 0.42, "bush", round(math.dist(a, b) * 13))
+    land.grow(crowns)
+    return out + [crowns.done("hedges", crowns_picture(land))]
+
+
+def ridges(land):
+    """Hills one behind the other, with slopes that take the light of the low sun."""
+    v, f, uv, n = [], [], [], []
+    again, rows = 5, 4
+    for k, away in enumerate(RIDGES):
+        sides = 288
+        start = len(v)
+        ways = np.arange(sides + 1) / sides * 360
+        x, y = np.sin(np.radians(ways)), np.cos(np.radians(ways))
+        crest = land.crest(k, ways)
+        crest[-1] = crest[0]
+        grid = []
+        for j in range(rows + 1):
+            t = j / rows
+            # Ribs and gullies run down from the top.
+            rib = HILLS.rough(x * 9 + 7 * k + 90, y * 9 + 30 + t * 0.6, 3) - 0.5
+            high = crest * (t ** land.steep) * (1 + land.ribs * rib * math.sin(math.pi * t) * 2) - 1.5 * (1 - t)
+            out = away + DEEP * t + land.ribs * 5 * rib * math.sin(math.pi * t)
+            grid.append(np.stack([x * out, y * out, high], 1))
+        grid = np.array(grid)
+        grid[:, -1] = grid[:, 0]
+        along = np.roll(grid[:, :-1], -1, 1) - np.roll(grid[:, :-1], 1, 1)
+        up = np.gradient(grid[:, :-1], axis=0)
+        normal = np.cross(up, along)
+        normal /= np.linalg.norm(normal, axis=2, keepdims=True) + 1e-9
+        normal *= np.where(normal[..., 2:] < 0, -1, 1)
+        # Haze has the same light wherever the sun stands: the further away, the less of a slope is left.
+        normal = normal * (0.75, 0.5, 0.35)[k] + np.array((0, 0, 0.45))
+        normal = np.concatenate([normal, normal[:, :1]], 1)
+        normal /= np.linalg.norm(normal, axis=2, keepdims=True)
+        for j in range(rows + 1):
+            for s in range(sides + 1):
+                v.append(tuple(grid[j, s]))
+                n.append(tuple(normal[j, s]))
+                up_ = min(max(grid[j, s, 2] / land.top, 0), 1)
+                uv.append((s / sides * again, (k + 0.03 + 0.93 * up_) / 3))
+        w = sides + 1
+        for j in range(rows):
+            for s in range(sides):
+                # What the land or the sea hides is not built.
+                if max(grid[j + 1, s, 2], grid[j + 1, s + 1, 2]) > -0.3:
+                    f.append((start + j * w + s, start + j * w + s + 1, start + (j + 1) * w + s + 1, start + (j + 1) * w + s))
+    return patch("ridges", v, f, uv, ridge_picture(land), 1.0, n)
+
+
+def wall(land):
+    """What the field ends with where there is no hedge: dry stones, rammed earth, or timber."""
+    v, f, uv, n = [], [], [], []
+
+    def face(points, where, normal):
+        if (points[1] - points[0]).cross(points[2] - points[0]).dot(normal) < 0:
+            points, where = points[::-1], where[::-1]
+        start = len(v)
+        v.extend(tuple(p) for p in points)
+        uv.extend(where)
+        n.extend([tuple(normal)] * len(points))
+        f.append(tuple(range(start, start + len(points))))
+
+    up = Vector((0, 0, 1))
+
+    def beam(a, b, r, s):
+        """A split pole from [a] to [b]."""
+        way = (b - a).normalized()
+        side = (way.cross(up) if abs(way.z) < 0.9 else way.cross(Vector((1, 0, 0)))).normalized()
+        over = side.cross(way)
+        q, long = random.random(), (b - a).length / 4
+        turn = random.uniform(0.5, 1.1)
+        ring = [side * math.cos(turn + i * math.pi / 2) * r + over * math.sin(turn + i * math.pi / 2) * r * s for i in range(4)]
+        for i in range(4):
+            g, h = ring[i], ring[(i + 1) % 4]
+            low = q + i * 0.25
+            face([a + g, a + h, b + h, b + g], [(q, low), (q, low + 0.12), (q + long, low + 0.12), (q + long, low)], (g + h).normalized())
+        face([b + g for g in ring], [(q, q), (q + 0.02, q), (q + 0.02, q + 0.08), (q, q + 0.08)], way)
+
+    def fence(a, b, long, way, high):
+        count = round(long / 2.3)
+        posts = [a.lerp(b, i / count) + Vector((0, 0, FLOOR)) for i in range(count + 1)]
+        for p in posts:
+            lean = Vector((random.uniform(-0.04, 0.04), random.uniform(-0.04, 0.04), 0))
+            beam(p - up * 0.1, p + up * (high + random.uniform(0.02, 0.12)) + lean, 0.075, 1)
+        for p, q in zip(posts, posts[1:]):
+            for level in land.rails:
+                sag = [up * (high * level + random.uniform(-0.03, 0.03)) for _ in range(2)]
+                over = way * random.uniform(0.05, 0.2)
+                beam(p + sag[0] - over, q + sag[1] + over, 0.05, 1)
+
+    def slabs(a, b, long, way, high):
+        """The body of a wall. Gives back how high it is at each step."""
+        out = Vector((way.y, -way.x, 0))
+        steps = round(long / 0.9)
+        rows = []
+        for i in range(steps + 1):
+            p = a.lerp(b, i / steps) + out * random.uniform(-0.03, 0.03)
+            p.z = FLOOR
+            rows.append((p, high + random.uniform(-0.05, 0.04), i / steps * long / 4))
+        top = 0.79 if land.wall == "earthen" else 0.95
+        for (p, h, u), (q, g, w) in zip(rows, rows[1:]):
+            for s in (1, -1):
+                foot, head = out * 0.3 * s, out * 0.19 * s
+                quad = [p + foot - up * 0.1, q + foot - up * 0.1, q + head + up * g, p + head + up * h]
+                where = [(u, 0.01), (w, 0.01), (w, top), (u, top)]
+                order = (0, 1, 2, 3) if s > 0 else (1, 0, 3, 2)
+                face([quad[k] for k in order], [where[k] for k in order], (out * s + up * 0.25).normalized())
+                if land.wall == "earthen":
+                    # Tiles on both sides of a ridge keep the rain off.
+                    eave, ridge = out * 0.36 * s - up * 0.02, up * 0.17
+                    quad = [p + eave + up * h, q + eave + up * g, q + ridge + up * g, p + ridge + up * h]
+                    where = [(u, 0.82), (w, 0.82), (w, 0.99), (u, 0.99)]
+                    face([quad[k] for k in order], [where[k] for k in order], (out * s * 0.45 + up).normalized())
+        return rows
+
+    def coping(a, long, way, rows):
+        """Stones on edge along the top."""
+        out = Vector((way.y, -way.x, 0))
+        at = 0.0
+        while at < long - 0.1:
+            thick = random.uniform(0.2, 0.42)
+            p = a + way * (at + thick / 2)
+            k = min(int(at / long * (len(rows) - 1)), len(rows) - 2)
+            z = FLOOR + rows[k][1] - 0.05
+            high, deep, lean = random.uniform(0.16, 0.26), random.uniform(0.2, 0.25), random.uniform(-0.05, 0.05)
+            t = thick / 2 - 0.008
+            foot = [p + way * sx * t + out * sy * deep + Vector((0, 0, z - p.z)) for sx, sy in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+            head = [q + Vector((0, 0, high)) + way * lean + (p - Vector((q.x, q.y, p.z))) * 0.22 for q in foot]
+            u, w = random.random(), random.uniform(0.35, 0.6)
+            patch_ = [(u, w), (u + thick / 4, w), (u + thick / 4, w + 0.25), (u, w + 0.25)]
+            for i, j in ((0, 1), (1, 2), (2, 3), (3, 0)):
+                side = (foot[i] + foot[j]) / 2 - p
+                face([foot[i], foot[j], head[j], head[i]], patch_, (Vector((side.x, side.y, 0)).normalized() + Vector((0, 0, 0.4))).normalized())
+            face(head, patch_, up)
+            at += thick
+
+    for (a, b), (kind, high) in zip(SIDES, land.sides):
+        a, b = Vector((*a, 0)), Vector((*b, 0))
+        long, way = (b - a).length, (b - a).normalized()
+        if kind == "fence":
+            fence(a, b, long, way, high)
+        elif kind == "wall":
+            rows = slabs(a, b, long, way, high)
+            if land.wall == "stone":
+                coping(a, long, way, rows)
+    image = {"stone": lambda: rubble_picture(*land.stones), "earthen": lambda: earthen_picture(land.stones), "timber": lambda: timber_picture(land.stones)}[land.wall]()
+    return patch("wall", v, f, uv, image, 0.95, n)
 
 
 if __name__ == "__main__":
-    wanted = sys.argv[1:] or ["clouds", "skylight", "meadow"]
-    random.seed("meadow")
+    from lands import LANDS
+
+    wanted = sys.argv[1:] or ["clouds", "skylight", "meadow", *LANDS]
     if "clouds" in wanted:
         clouds()
     if "skylight" in wanted:
         skylight()
     if "meadow" in wanted:
+        random.seed("meadow")
         clear()
         export(meadow(plants.foliage_picture()), os.path.join(OUT, "meadow.glb"))
+    for name in LANDS:
+        if name in wanted:
+            random.seed(name)
+            clear()
+            export(land_of(LANDS[name]), os.path.join(OUT, f"land_{name}.glb"), coarse=True)

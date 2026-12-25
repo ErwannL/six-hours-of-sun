@@ -26,6 +26,19 @@ class OwnGardenTest {
     }
 
     @Test
+    fun `every latitude has a country and a house that go together`() {
+        assertEquals(listOf(Land.MELBOURNE, Land.RIO, Land.QUITO, Land.TOULON, Land.EDINBURGH, Land.TROMSO), LANDMARKS.map { it.land })
+        // Each place the gardens are in sees its own country the right way round.
+        assertTrue(LANDMARKS.none { it.land.turned(it.latitude) })
+        // From the equator on, the same countries come again, but for the gum trees.
+        assertEquals(listOf(Land.TROMSO, Land.EDINBURGH, Land.MELBOURNE, Land.RIO, Land.QUITO), (-80..0).map { placeAt(it.toDouble()).land }.distinct())
+        assertEquals(listOf(Land.QUITO, Land.RIO, Land.TOULON, Land.EDINBURGH, Land.TROMSO), (0..80).map { placeAt(it.toDouble()).land }.distinct())
+        assertTrue(Land.TROMSO.turned(-70.0) && Land.EDINBURGH.turned(-55.0) && Land.RIO.turned(15.0))
+        assertTrue((-9..9).none { Land.QUITO.turned(it.toDouble()) })
+        for (at in -80..-51) assertEquals(Style.EDINBURGH, placeAt(at.toDouble()).style)
+    }
+
+    @Test
     fun `places with a name are easy to find, and every degree can be reached`() {
         assertEquals(43.1, tidyLatitude(44.4, reach = 1.5))
         assertEquals(45.0, tidyLatitude(44.7, reach = 1.5))

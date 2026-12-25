@@ -34,7 +34,7 @@ The first garden teaches this in three steps. The game saves itself and opens wh
 
 ## The gardens
 
-There are twelve, in six places from Melbourne to Tromsø. Some have to work on two dates at once. A garden solved in
+There are twelve, in six places from Melbourne to Tromsø. At full size each place has a country of its own around it. Some have to work on two dates at once. A garden solved in
 the fewest possible moves earns three stars, and there are always gardens open beyond the ones you have solved.
 
 Each comes with a letter from Odile, who plans gardens, and an answer when it is solved. Together the twelve letters
@@ -89,7 +89,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 198 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 202 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

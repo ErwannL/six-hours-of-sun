@@ -200,6 +200,15 @@ private const val LOST = 40_000L
 val Place.house
     get() = "house_" + style.name.lowercase()
 
+/** The country around it. */
+val Place.country
+    get() = LAND + land.name.lowercase()
+
+private const val LAND = "land_"
+
+/** Of all the countries only the one of [place] stays, and what a garden still shows. */
+fun Models.leaveOthers(place: Place) = names.filter { it.startsWith(LAND) && it != place.country }.forEach(::forget)
+
 val Crop.model
     get() = name.lowercase()
 
@@ -212,7 +221,7 @@ fun modelsOf(thing: Thing, place: Place, happy: Boolean? = null) =
     }
 
 /** The models of a whole garden, as it looks to somebody who stands in it. */
-fun List<Thing>.atFullSize(place: Place) = flatMap { modelsOf(it, place) }.distinct()
+fun List<Thing>.atFullSize(place: Place) = flatMap { modelsOf(it, place) }.distinct() + place.country
 
 /** This entity and everything under it. */
 fun Entity.family(): List<Entity> = listOf(this) + getChildren().flatMap { it.family() }

@@ -41,6 +41,14 @@ class ModelFile(name: String) {
         return used.map { piece(list(head, "accessors")[(it as Double).toInt()].int("bufferView")) }
     }
 
+    /** Every corner of the part called [name], as x, height and z. */
+    fun corners(name: String): List<Triple<Float, Float, Float>> =
+        list(list(head, "meshes")[list(head, "nodes").first { it["name"] == name }.int("mesh")], "primitives").flatMap { part ->
+            val places = list(head, "accessors")[(part["attributes"] as Map<*, *>).int("POSITION")]
+            val bytes = ByteBuffer.wrap(piece(places.int("bufferView"))).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+            List(places.int("count")) { Triple(bytes[3 * it], bytes[3 * it + 1], bytes[3 * it + 2]) }
+        }
+
     private fun piece(view: Int): ByteArray {
         val v = list(head, "bufferViews")[view]
         val start = 28 + headLength + v.int("byteOffset")

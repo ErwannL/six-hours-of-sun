@@ -345,7 +345,10 @@ private fun Table() {
             // The table began with small pictures. The same things at full size need the others. The tour
             // sees to that itself, because it only steps into one garden.
             snapshotFlow { if (game.touring) emptyList() else game.fullSize }
-                .collectLatest { Visit.models.fetchQuietly(it) { game.placing || opening } }
+                .collectLatest {
+                    if (it.isNotEmpty()) Visit.models.leaveOthers(game.level.place)
+                    Visit.models.fetchQuietly(it) { game.placing || opening }
+                }
         }
         Visit.models.fetchQuietly(listOf(MEADOW)) { game.placing || opening }
         SkyDome.fetchPictures(app)

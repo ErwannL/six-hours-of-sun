@@ -1,5 +1,7 @@
 package sixhours
 
+import kotlin.math.abs
+
 data class Season(val label: String, val dayOfYear: Int)
 
 val APRIL = Season("1 April", 91)
@@ -20,6 +22,7 @@ enum class Style {
          */
         fun at(latitude: Double) =
             when {
+                latitude < COLD_SOUTH -> EDINBURGH
                 latitude < 25 -> MELBOURNE
                 latitude < 50 -> TOULON
                 else -> EDINBURGH
@@ -27,7 +30,43 @@ enum class Style {
     }
 }
 
-data class Place(val label: String, val latitude: Double, val style: Style = Style.at(latitude))
+/** South of this the summers are as cool as in Scotland. */
+private const val COLD_SOUTH = -50.0
+
+/** The country around a garden at full size: one for each of the places the gardens are in. */
+enum class Land(private val north: Boolean) {
+    TOULON(true),
+    EDINBURGH(true),
+    TROMSO(true),
+    QUITO(false),
+    RIO(false),
+    MELBOURNE(false);
+
+    /**
+     * Whether it is turned about at [latitude]. High hills stand only where its sun is never low. On the other half
+     * of the earth that is the other side. On the equator both are alike.
+     */
+    fun turned(latitude: Double) = abs(latitude) >= TROPICS && north != latitude > 0
+
+    companion object {
+        private const val TROPICS = 10
+
+        /** What the country looks like at [latitude]. Far south it is again much as it is far north. */
+        fun at(latitude: Double) =
+            when {
+                abs(latitude) < TROPICS -> QUITO
+                abs(latitude) < 25 -> RIO
+                latitude in COLD_SOUTH..0.0 -> MELBOURNE
+                abs(latitude) < 50 -> TOULON
+                abs(latitude) < 62 -> EDINBURGH
+                else -> TROMSO
+            }
+    }
+}
+
+data class Place(val label: String, val latitude: Double, val style: Style = Style.at(latitude)) {
+    val land = Land.at(latitude)
+}
 
 /** A garden to fix. Every bed must be happy on every one of [seasons]. */
 data class Level(

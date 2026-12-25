@@ -18,7 +18,7 @@ private const val TAG = "SixHours"
 /** What stands around the full-size garden and lives in it: all that may come a moment later. */
 val GUESTS = listOf("robin", "bee", "cat", "hedgehog") + Prop.entries.map { it.model }
 
-/** The country around the plot, which the table does not need. Without it there is no stepping in. */
+/** The field around the plot, up to its wall. What lies beyond is another one in each place: see [country]. */
 const val MEADOW = "meadow"
 
 /**
@@ -27,6 +27,7 @@ const val MEADOW = "meadow"
  */
 suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
     while (wanted()) {
+        models.leaveOthers(game.level.place)
         val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
@@ -59,7 +60,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     try {
         coroutineScope {
             // All that needs no render thread, side by side.
-            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + MEADOW) }
+            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + MEADOW + place.country) }
             val lawn = async(Dispatchers.Default) { lawnModels(garden, spot) }
             val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
             val soil =
