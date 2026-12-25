@@ -10,7 +10,7 @@ import bmesh  # Only known once bpy is there.
 from mathutils import Matrix, Vector
 
 from kit import *
-from plants import Plant, climb, foliage_picture, posy
+from plants import Plant, climb, flat, foliage_picture, posy
 from surfaces import FOOT, LANES, surface
 
 HOUSE = (6.0, 2.5, 4.5)
@@ -606,28 +606,99 @@ def fence():
     return [ob, planks, p.done("vine", foliage_picture(), 0.85)]
 
 
+def weathered(along):
+    """The boards of a bed: grey and split on top where rain stands, dark and green at the foot where they touch the grass."""
+    p = Paint("weathered")
+    grain = p.noise(2.4, 9, 0.7, p.stretch((0.45, 9, 9) if along == "X" else (9, 0.45, 9)), 0.7)
+    base = p.ramp(grain, (0.28, "#5E4129"), (0.5, "#8F6A46"), (0.7, "#C39C6E"))
+    base = p.mix(0.85, base, p.ramp(p.piece, (0.0, "#A48C78"), (0.3, "#F4E6D4"), (0.6, "#C2A488"), (1.0, "#FFF6E8")), "MULTIPLY")
+    blot = p.noise(3.1, 6, 0.65)
+    high = p.math("ADD", p.height(), p.math("MULTIPLY", p.math("SUBTRACT", blot, 0.5), 0.16))
+    # Silver from above, in the grain.
+    grey = p.math("MULTIPLY", p.ramp(high, (0.13, "#1C1C1C"), (0.27, "#D8D8D8")), p.ramp(p.noise(5, 6), (0.32, "#404040"), (0.6, "#FFFFFF")))
+    base = p.mix(grey, base, p.ramp(grain, (0.3, "#6F675C"), (0.68, "#BDB5A8")))
+    split = p.ramp(grain, (0.24, "#FFFFFF"), (0.31, "#000000"))
+    base = p.mix(split, base, "#2B1D12")
+    # Damp climbs out of the ground, and moss goes where it is damp.
+    damp = p.ramp(high, (0.03, "#FFFFFF"), (0.12, "#000000"))
+    base = p.mix(p.math("MULTIPLY", damp, 0.72), base, "#33261A")
+    moss = p.math("MULTIPLY", p.ramp(high, (0.05, "#FFFFFF"), (0.17, "#000000")), p.ramp(p.noise(13, 8, 0.7), (0.5, "#000000"), (0.6, "#FFFFFF")))
+    base = p.mix(p.math("MULTIPLY", moss, 0.8), base, "#66753A")
+    return p.done(base, 0.88, p.math("SUBTRACT", grain, split), 0.012, edge=0.009, worn="#B5A78F")
+
+
 def bed():
+    """Two boards on each side, screwed to posts, and the grass that no mower reaches along its foot."""
     w, d, h = 1.5, 1.0, 0.26
-    boards = wood("#C99C68", "#7F5936", "X", 0.45, edge=0.01)
+    boards = {"X": weathered("X"), "Y": weathered("Y")}
+    iron = plain("#4B3A2E", 0.6, name="screw")
     parts = []
     for side in (-1, 1):
         for i in range(2):
             z = 0.065 + i * 0.13
-            parts.append(box((w, 0.045, 0.122), (0, side * (d / 2 - 0.022), z), boards))
-            parts.append(box((0.045, d - 0.09, 0.122), (side * (w / 2 - 0.022), 0, z), boards))
-        for x in (-w / 2 + 0.07, w / 2 - 0.07):
-            parts.append(box((0.06, 0.06, h + 0.03), (x, side * (d / 2 - 0.07), (h + 0.03) / 2), boards))
+            # No board is quite straight after two winters.
+            tilt = random.uniform(0.004, 0.008) * random.choice((-1, 1)) * i
+            parts.append(box((w, 0.045, 0.122), (0, side * (d / 2 - 0.0225 - 0.004 * i), z), boards["X"], turn=Matrix.Rotation(tilt, 3, "Y")))
+            parts.append(box((0.045, d - 0.09, 0.122), (side * (w / 2 - 0.0265 + 0.004 * i), 0, z + 0.003 * i), boards["Y"], turn=Matrix.Rotation(-tilt * 1.5, 3, "X")))
+            for x in (-w / 2 + 0.05, -w / 2 + 0.09, w / 2 - 0.09, w / 2 - 0.05):
+                parts.append(lathe([(0.0065, 0), (0.0045, 0.003)], (x, side * (d / 2 - 0.0005 - 0.004 * i), z + random.uniform(-0.03, 0.03)), iron, 5, Matrix.Rotation(side * -math.pi / 2, 3, "X")))
+        for x in (-w / 2 + 0.075, w / 2 - 0.075):
+            parts.append(box((0.065, 0.065, h + 0.045), (x, side * (d / 2 - 0.077), (h + 0.045) / 2), boards["X"], 0.008))
     parts.append(box((w - 0.1, d - 0.1, 0.17), (0, 0, 0.085), plain("#1A110A", 0.95, name="dark")))
-    # Earth that somebody has raked.
+    # Earth that somebody has raked, in crumbs and clods, a little higher in the middle.
     nx, ny = 44, 30
-    v = [
-        ((i / nx - 0.5) * (w - 0.08), (j / ny - 0.5) * (d - 0.08), 0.21 + 0.018 * math.sin(j * 1.1) + random.uniform(-0.013, 0.013))
-        for j in range(ny + 1)
-        for i in range(nx + 1)
-    ]
+    v = []
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            x, y = (i / nx - 0.5) * (w - 0.08), (j / ny - 0.5) * (d - 0.08)
+            rim = min(1, (0.5 * w - 0.04 - abs(x)) / 0.09, (0.5 * d - 0.04 - abs(y)) / 0.09)
+            v.append((x, y, 0.193 + 0.02 * rim + 0.013 * math.sin(j * 1.1 + 0.5 * math.sin(i * 0.4)) + random.uniform(-0.012, 0.012)))
     f = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
-    parts.append(solid(v, f, soil(), smooth=True))
-    return [bake(bury(join(parts, "bed")), 1024)]
+    earth_ = tilth()
+    parts.append(solid(v, f, earth_, smooth=True))
+    for _ in range(80):
+        r = random.uniform(0.007, 0.02)
+        at = Vector((random.uniform(-0.64, 0.64), random.uniform(-0.4, 0.4), 0.21))
+        c = [at + Vector((q[0], q[1], q[2] * 0.75)) * r * random.uniform(0.7, 1.25) for q in ((1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+        parts.append(solid(c, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)], earth_, smooth=True))
+    ob = bake(bury(join(parts, "bed")), 1024)
+    g = Plant()
+    for _ in range(230):
+        # In tufts, more of them at the corners, and some bare places.
+        q, along = random.randrange(4), random.uniform(-1, 1)
+        along = math.copysign(abs(along) ** 0.8, along)
+        if math.sin(along * 7 + q * 2) < -0.35:
+            continue
+        half, off = (w / 2, d / 2) if q % 2 else (d / 2, w / 2)
+        out = flat(q * math.pi / 2)
+        side = flat(q * math.pi / 2 + math.pi / 2)
+        foot = out * (off + random.uniform(0.002, 0.03)) + side * along * half
+        tall = random.uniform(0.07, 0.16) * (1.15 if abs(along) > 0.8 else 0.9)
+        for k in range(5):
+            way = side * random.uniform(-0.5, 0.5) + out * random.uniform(-0.02, 0.5) + Vector((0, 0, 1))
+            start = foot + side * random.uniform(-0.02, 0.02)
+            g.blade(start, start + way.normalized() * tall * random.uniform(0.6, 1.1), random.uniform(0.008, 0.014), "grass", random.uniform(0.2, 0.95))
+    # Daisies like it there too.
+    for x, y in ((-0.5, -0.525), (-0.44, -0.54), (0.62, -0.53), (0.78, 0.2), (-0.78, 0.33), (0.3, 0.53)):
+        g.stem([(x, y, 0), (x * 1.01, y * 1.02, 0.075)], [0.003, 0.002], "grass", 0.7, 3)
+        r = 0.017
+        for k in range(7):
+            g.star(Vector((x * 1.01, y * 1.02, 0.076)), flat(k * 0.898), r, r * 0.6, "flower", 0.95, bend=0.1)
+        g.star(Vector((x * 1.01 - 0.004, y * 1.02, 0.078)), (1, 0, 0), 0.009, 0.009, "sun", 0.95, bend=0)
+    return [ob, g.done("tufts", foliage_picture(), 0.85)]
+
+
+def tilth():
+    """Garden earth after a dry morning: pale crust on what stands up, dark and moist between."""
+    p = Paint("tilth")
+    lumps, crumbs = p.noise(9, 10, 0.75), p.noise(46, 5, 0.7)
+    base = p.ramp(lumps, (0.3, "#24180F"), (0.52, "#4A3423"), (0.72, "#7A5E43"))
+    base = p.mix(0.6, base, p.ramp(crumbs, (0.34, "#6A6A6A"), (0.6, "#FFFFFF")), "MULTIPLY")
+    dry = p.math("ADD", p.height(), p.math("MULTIPLY", p.math("SUBTRACT", p.noise(5, 5), 0.5), 0.05))
+    base = p.mix(p.math("MULTIPLY", p.ramp(dry, (0.205, "#000000"), (0.232, "#FFFFFF")), 0.55), base, "#93775A")
+    bits = p.cells(38)
+    base = p.mix(p.ramp(bits.outputs[0], (0.13, "#FFFFFF"), (0.17, "#000000")), base, "#9A8B74")
+    return p.done(base, 0.96, p.math("ADD", lumps, p.math("MULTIPLY", crumbs, 0.4)), 0.05)
 
 
 # ---------------------------------------------------------------- the tray

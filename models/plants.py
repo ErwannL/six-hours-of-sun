@@ -17,6 +17,7 @@ TONES = {
     "sun": ("#EE8E00", "#FFCB12"), "seed": ("#2E1A0E", "#6E4522"), "lilac": ("#8E6BC2", "#D0B4F2"),
     "straw": ("#B08D3E", "#F0D994"), "grape": ("#3A1D4E", "#7E4C96"), "red": ("#6E1F2C", "#B4473F"),
     "hedge": ("#2F6130", "#6FA548"), "vine": ("#33601F", "#87A846"), "dead": ("#4B3622", "#9A784A"),
+    "oak": ("#7A1F2E", "#C2564A"), "disc": ("#24130A", "#C98A2B"), "grass": ("#3F6426", "#9DBB55"),
 }
 COLUMNS = list(TONES)
 GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge", "vine", "dead")
@@ -56,10 +57,18 @@ def foliage_picture():
                 mix = mix + 0.35 * side - 0.1
             if name in ("sun", "bloom"):
                 mix = 0.1 + 0.8 * v + 0.2 * side + speck
+            if name == "oak":
+                # A red lettuce is only red where the sun gets at it: green at its heart, and pale along the rib.
+                mix = mix + 0.2 * side
             if name == "seed":
                 mix = mix + 0.35 * np.sin(u * 40) * np.sin(v * 40)
             shade = (0.36, 0.60, 0.82, 1.0)[row]
             cell = dark + (light - dark) * np.clip(mix, 0, 1)[..., None]
+            if name == "oak":
+                heart = np.clip(1.75 - 1.7 * v - 0.8 * side + 3 * speck, 0, 1)[..., None]
+                cell = cell + (np.array(linear("#A9C766")[:3]) * (0.7 + 0.5 * mix[..., None]) - cell) * heart
+            if name == "disc":
+                cell = seed_head(u, v)
             if name in ("sad", "dead"):
                 # It dies from its edges inwards, in blotches, and stays green longest along its rib.
                 blotch = np.clip((side * 0.7 + v * 0.35 + speck * 9 - 0.62) * 2.6, 0, 1)[..., None]
@@ -70,6 +79,18 @@ def foliage_picture():
             cell = cell * shade
             px[row * CELL : (row + 1) * CELL, c * CELL : (c + 1) * CELL] = cell
     return srgb(px)
+
+
+def seed_head(u, v):
+    """The face of a sunflower: seeds in two sets of spirals, green and closed in the middle, in bloom at the rim."""
+    count, x, y = 330, (u - 0.5) / 0.46, (v - 0.5) / 0.46
+    i = np.arange(count) + 0.5
+    r, a = np.sqrt(i / count), i * math.pi * (3 - math.sqrt(5))
+    far = np.hypot(x[..., None] - r * np.cos(a), y[..., None] - r * np.sin(a)).min(-1) * math.sqrt(count)
+    at = np.hypot(x, y)
+    ring = np.array([linear(c)[:3] for c in ("#8C9440", "#6E5A22", "#3A1E0E", "#4A2810", "#B8761E", "#D99A2A")])
+    colour = np.stack([np.interp(at, (0, 0.25, 0.42, 0.68, 0.86, 1), ring[:, k]) for k in range(3)], -1)
+    return colour * (1.35 - 1.0 * np.clip(far - 0.15, 0, 0.95))[..., None]
 
 
 class Plant:
@@ -149,6 +170,17 @@ class Plant:
             self.n.append((face + across * u * 0.5 + way * v * 0.4).normalized())
         self.f += [(start, start + 1, start + 2), (start, start + 2, start + 3)]
 
+    def blade(self, at, tip, wide, kind, light):
+        """A blade of grass: one triangle, for either side."""
+        at, tip = Vector(at), Vector(tip)
+        across = (tip - at).cross(rand_dir()).normalized() * wide / 2
+        start = len(self.v)
+        for p, u, v in ((at - across, 0.2, 0), (at + across, 0.8, 0), (tip, 0.5, 1)):
+            self.v.append(p)
+            self.uv.append(self.cell(kind, light, u, v))
+            self.n.append((Vector((0, 0, 1)) + (tip - at).normalized() * 0.3).normalized())
+        self.thin.append((start, start + 1, start + 2))
+
     def oval(self, at, way, face, long, wide, kind, light, bend=0.2, round_from=None, under=True):
         """A small leaf with a round outline, in four triangles. Without [under] it has no underside."""
         way = Vector(way).normalized()
@@ -167,6 +199,39 @@ class Plant:
             self.thin += faces
         else:
             self.f += faces
+
+    def ruffle(self, at, a, rise, curl, long, wide, kind, light, frill=0.09, loose=0.45):
+        """A broad leaf of lettuce towards the angle [a]: it starts as steep as [rise], in radians, and bends by [curl]
+        until its end. Its margin has more cloth than room, and lies in waves."""
+        rows, half = 5, 2
+        out, across = flat(a), flat(a + math.pi / 2)
+        grid, spot, phase = [], Vector(at), random.uniform(0, 6)
+        for i in range(rows + 1):
+            t = i / rows
+            e = rise + curl * t
+            ahead, up = out * math.cos(e) + Vector((0, 0, math.sin(e))), out * -math.sin(e) + Vector((0, 0, math.cos(e)))
+            if i:
+                spot = spot + ahead * long / rows
+            broad = wide / 2 * (0.24 + 0.76 * math.sin(math.pi * min(0.1 + t * 0.62, 0.6))) * (1 if i < rows else 0.72)
+            line = []
+            for j in range(-half, half + 1):
+                s = j / half
+                wave = frill * long * (abs(s) ** 1.5 * math.sin(phase + i * 2.0 + s * 1.7) + (0.5 * math.sin(phase + j * 2.6) if i == rows else 0)) * min(1, t * 1.8)
+                # Rounded at the end, hollow like a hand.
+                line.append(self.rest(spot + across * broad * s - ahead * long * 0.13 * s * s * t + up * (wave + loose * broad * s * s)))
+            grid.append(line)
+        start, wide_ = len(self.v), 2 * half + 1
+        for i, line in enumerate(grid):
+            for j, p in enumerate(line):
+                along = grid[min(i + 1, rows)][j] - grid[max(i - 1, 0)][j]
+                side = line[min(j + 1, 2 * half)] - line[max(j - 1, 0)]
+                self.v.append(p)
+                self.uv.append(self.cell(kind, light, j / (2 * half), i / rows))
+                self.n.append((along.cross(side).normalized() + Vector((0, 0, 0.35))).normalized())
+        for i in range(rows):
+            for j in range(2 * half):
+                k = start + i * wide_ + j
+                self.thin.append((k, k + wide_, k + wide_ + 1, k + 1))
 
     # Half the outline of a vine leaf, from its stalk to its tip: (aside, along). Its corners all see the stalk.
     PALM = ((0.40, -0.04), (0.39, 0.22), (0.56, 0.46), (0.27, 0.56))
@@ -333,6 +398,11 @@ def tree(image):
         end = Vector((math.cos(a) * out, math.sin(a) * out, low + random.uniform(0.6, 1.1)))
         start = Vector((0.02, 0, low - 0.05))
         third = start.lerp(end, 0.3) + Vector((0, 0, -0.07))
+        if i < 5:
+            # The lowest limbs carry most of the crown, and are seen from below: they leave the trunk in a wide fork.
+            start = Vector((0.02, 0, low - 0.25))
+            wood_.limb([start, start.lerp(end, 0.25) + Vector((0, 0, -0.03)), start.lerp(end, 0.6) + Vector((random.uniform(-0.07, 0.07), random.uniform(-0.07, 0.07), 0.05)), end + Vector((0, 0, 0.15))], [0.1, 0.075, 0.05, 0.016], 8, 0.5)
+            continue
         wood_.limb([start, third, start.lerp(end, 0.65) + Vector((random.uniform(-0.06, 0.06), random.uniform(-0.06, 0.06), -0.03)), end], [0.075, 0.05, 0.034, 0.012], 7, 0.4)
     # Somebody has hung a box for the robin.
     front, boards = Vector((0.03, -0.24, 1.55)), wood("#D9B27C", "#94683C", "Z", 0.1)
@@ -346,35 +416,39 @@ def tree(image):
     # The dark heart of the crown: where leaves would hide one another, and no light comes through.
     for _ in range(9):
         d = rand_dir()
-        p.ball(centre + d * 0.42, random.uniform(0.5, 0.62), "tree", 0.1, 6, 9)
-    # Leaves sit in clumps like small clouds, and the clumps cover the ball evenly.
-    clumps = []
-    for i in range(62):
-        z = 1 - 2 * (i + 0.5) / 62
+        p.ball(centre + d * 0.36, random.uniform(0.4, 0.5), "tree", 0.1, 5, 8)
+    # A crown is made of boughs, each with a round top in the light and a dark hollow under it. They fill the ball,
+    # and the hollows between them let the eye see that it is no ball.
+    boughs = 16
+    for i in range(boughs):
+        z = 1 - 2 * (i + 0.5) / boughs
         r = math.sqrt(1 - z * z)
-        d = (Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)) + rand_dir() * 0.16).normalized()
-        clumps.append((centre + d * size * random.uniform(0.62, 0.86), random.uniform(0.26, 0.42), random.uniform(-0.14, 0.12)))
-    for c, radius, tone in clumps:
+        d = (Vector((r * math.cos(i * 2.4), r * math.sin(i * 2.4), z)) + rand_dir() * 0.2).normalized()
+        big = random.uniform(0.5, 0.64)
+        c, tone, lump = centre + d * (size - big), random.uniform(-0.1, 0.1), random.uniform(0, 6)
         # What hangs before the eyes of somebody under the tree is smaller and finer.
-        low = c.z < centre.z - 0.2
-        for _ in range(118 if low else 84):
-            d = rand_dir()
-            at = c + d * radius * random.random() ** 0.35
+        low = z < -0.25
+        for _ in range(610 if low else 515):
+            q = rand_dir()
+            if q.dot(d) < -0.35:
+                continue
+            swell = 1 + 0.13 * math.sin(q.x * 5 + lump) * math.sin(q.y * 5 + 2 * lump) + 0.06 * math.sin(q.z * 9 + lump)
+            deep = random.random() ** 2.2
+            at = c + q * big * swell * (1 - 0.45 * deep)
             off = at - centre
             far = off.length / size
-            if far > 0.97 or far < 0.5:
+            if far > 0.985 or far < 0.45:
                 continue
-            up = (at.z - c.z) / radius
-            light = tone + 0.42 * far**3 + 0.4 * up + 0.1 * off.z / size + random.uniform(-0.12, 0.18)
-            way = (d + rand_dir() * 0.9 + off.normalized() * 0.4 + Vector((0, 0, -0.1))).normalized()
-            long = random.uniform(0.095, 0.15) if low else random.uniform(0.125, 0.19)
-            # The clump has its own roundness, and the crown lends it some of hers.
-            face = off.normalized() + Vector((0, 0, 0.6)) + rand_dir() * 0.7
-            soul = c.lerp(centre, 0.2)
-            if far < 0.8 and not low:
-                p.leaf(at, way, face, long, long * 0.6, "tree", max(light, 0.02), 0.25, 0.12, 1, round_from=soul)
+            light = (0.62 if low else 0.52) + tone + 0.34 * q.z - 0.5 * deep + 0.5 * (far - 0.85) + 0.08 * off.z / size + random.uniform(-0.13, 0.15)
+            # Leaves hang over one another like tiles: away from the bough and a little down.
+            way = (q * 0.55 + rand_dir() * 0.75 + Vector((0, 0, -0.45))).normalized()
+            long = random.uniform(0.1, 0.15) if low else random.uniform(0.125, 0.19)
+            face = q + Vector((0, 0, 0.7)) + rand_dir() * 0.5
+            soul = c.lerp(centre, 0.15) - Vector((0, 0, 0.3))
+            if deep > 0.12 and not low:
+                p.leaf(at, way, face, long, long * 0.62, "tree", max(light, 0.02), 0.25, 0.12, 1, round_from=soul)
             else:
-                p.oval(at, way, face, long, long * 0.6, "tree", max(light, 0.02), 0.25, soul, under=off.z < size * 0.2)
+                p.oval(at, way, face, long, long * 0.6, "tree", max(light, 0.02), 0.3, soul, under=off.z < size * 0.2)
     return [wood_.done("trunk"), house_ob, p.done("leaves", image, 0.95)]
 
 
@@ -445,18 +519,23 @@ def tomatoes(image, sad):
 def lettuces(image, sad):
     """Green heads and red ones in turn: from above the bed looks like a chequered cloth."""
     p = bedding()
+    # From the outside in: (leaves, how steep they start, how they bend, length, light). The heart closes over itself.
+    rings = [(7, 0.5, -0.45, 0.25, 0.55), (6, 0.85, -0.25, 0.225, 0.78), (6, 1.15, 0.25, 0.19, 0.9), (5, 1.25, 0.95, 0.16, 1.0)]
     for n, (x, y) in enumerate(SPOTS):
-        size = 0.75 if sad else 1.12
+        size = (0.8 if sad else 0.96) * random.uniform(0.92, 1.06)
         turn = random.uniform(0, 6)
-        head = "red" if (n % 4) in (1, 2) else "lettuce"
-        for ring, (count, rise, long, light) in enumerate([(9, 0.12, 0.2, 0.45), (8, 0.55, 0.185, 0.7), (7, 1.2, 0.15, 0.85), (6, 2.6, 0.11, 0.98)]):
+        head = "oak" if (n % 4) in (1, 2) else "lettuce"
+        for ring, (count, rise, curl, long, light) in enumerate(rings):
             for i in range(count):
-                a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.12, 0.12)
-                kind = wilted(head, 0.1 + 0.1 * ring, 0.4 - 0.15 * ring) if sad and ring < 3 else "lettuce" if ring == 3 else head
-                p.leaf(
-                    Vector((x, y, GROUND + 0.012 + 0.012 * ring)) + flat(a) * 0.012, flat(a, rise * (0.35 if sad else 1)), flat(a) * -0.4 + Vector((0, 0, 1)),
-                    long * size * random.uniform(0.9, 1.1), long * size * 0.95, kind, light, 0.75 if sad else 0.12, 0.28, 5, tip=0.5, frill=0.05 if sad else 0.08,
-                )
+                a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.14, 0.14)
+                kind = wilted(head, 0.1 + 0.1 * ring, 0.4 - 0.15 * ring) if sad and ring < 3 else head
+                size_ = long * size * random.uniform(0.88, 1.1)
+                if sad:
+                    rise_, curl_ = rise * 0.55 + random.uniform(-0.1, 0.2), -0.9 if ring < 3 else 0.6
+                else:
+                    rise_, curl_ = rise + random.uniform(-0.1, 0.1), curl + random.uniform(-0.12, 0.12)
+                foot = Vector((x, y, GROUND + 0.012 + 0.012 * ring)) + flat(a) * 0.03
+                p.ruffle(foot, a, rise_, curl_, size_, size_ * (0.8 if sad else 1.1), kind, light - random.uniform(0, 0.12), 0.06 if sad else 0.07, 0.8 if sad else 0.45)
     return [p.done("plants", image, 0.8)]
 
 
@@ -472,6 +551,8 @@ def ferns(image, sad):
             way = flat(a, rise).normalized()
             cross = way.cross(Vector((0, 0, 1))).normalized()
             hang = random.uniform(0.85, 1.35) if sad else 0.45
+            # Old fronds are dark and lie low, the young ones in the middle are nearly yellow.
+            age = random.uniform(-0.12, 0.14) + (0.26 if i > fronds - 5 else -0.05)
             n = 17
             pts = [p.rest(Vector((x, y, GROUND)) + way * long * t + Vector((0, 0, -1)) * hang * long * t * t) for t in np.linspace(0, 1, n + 1)]
             if sad:
@@ -483,7 +564,7 @@ def ferns(image, sad):
                 ahead = (pts[k] - pts[k - 1]).normalized()
                 wing = long * 0.32 * math.sin(math.pi * min(0.18 + 0.82 * t, 0.97)) ** 0.8
                 up = cross.cross(ahead)
-                light = 0.4 + 0.55 * t + random.uniform(-0.08, 0.08)
+                light = (0.4 + 0.55 * t if sad else 0.05 + 0.62 * t + age) + random.uniform(-0.08, 0.08)
                 for s in (-1, 1):
                     if sad:
                         # Its leaflets close along the stalk and curl, the ones at the end first.
@@ -569,20 +650,24 @@ def sunflowers(image, sad):
         other = face.cross(side)
         wide = 0.12 if sad else random.uniform(0.125, 0.15)
         start = len(p.v)
-        for r, high, light in ((0, 0.028, 0.7), (0.45, 0.032, 0.35), (0.8, 0.03, 0.9), (1, 0.0, 0.5), (0.7, -0.04, 0.5)):
-            for s in range(14):
-                a = 2 * math.pi * s / 14
-                p.v.append(hub + (side * math.cos(a) + other * math.sin(a)) * wide * 0.92 * r + face * high)
-                p.n.append((face * (1 if high > 0 else -1) + (side * math.cos(a) + other * math.sin(a)) * r * 0.6).normalized())
-                p.uv.append(p.cell("seed" if high > 0 else "stem", light, 0.5 + 0.45 * math.cos(a) * r, 0.5 + 0.45 * math.sin(a) * r))
-        p.f += [(start + k * 14 + s, start + k * 14 + (s + 1) % 14, start + (k + 1) * 14 + (s + 1) % 14, start + (k + 1) * 14 + s)[::-1] for k in range(4) for s in range(14)]
-        for ring, (count, long, lift) in enumerate(((16, 1.25, 0.05), (16, 1.05, 0.35))):
+        # The rim is there twice: once as the last seeds, once as the green back.
+        rings = ((0, 0.018), (0.4, 0.032), (0.75, 0.034), (0.95, 0.018), (1, 0.0), (1, -0.0005), (0.7, -0.04))
+        for r, high in rings:
+            for s in range(18):
+                a = 2 * math.pi * s / 18
+                away = side * math.cos(a) + other * math.sin(a)
+                p.v.append(hub + away * wide * 0.92 * r + face * high)
+                p.n.append((face * (1 if high >= 0 else -1) + away * r * r * 0.9).normalized())
+                p.uv.append(p.cell("disc" if high >= 0 else "stem", 0.6 if sad else 0.95, 0.5 + 0.5 * math.cos(a) * r, 0.5 + 0.5 * math.sin(a) * r))
+        p.f += [(start + k * 18 + s, start + k * 18 + (s + 1) % 18, start + (k + 1) * 18 + (s + 1) % 18, start + (k + 1) * 18 + s)[::-1] for k in range(len(rings) - 1) for s in range(18)]
+        # Three rows of petals, long and pointed, and no two alike: some look forward, some have let go.
+        for ring, (count, long, lift) in enumerate(((17, 1.3, -0.08), (17, 1.2, 0.16), (13, 0.85, 0.45))):
             for k in range(count):
-                a = (k + ring / 2) * 2 * math.pi / count + random.uniform(-0.06, 0.06)
+                a = (k + ring / 2) * 2 * math.pi / count + random.uniform(-0.1, 0.1)
                 way = side * math.cos(a) + other * math.sin(a)
-                if sad and random.random() < 0.4:
+                if sad and (ring == 2 or random.random() < 0.4):
                     continue
-                p.leaf(hub + way * wide * 0.8, way + face * (1.2 if sad else lift), face, wide * long * random.uniform(0.85, 1.1), wide * 0.42, "sad" if sad and ring else "sun", 0.95 if ring else 0.75, 0.1, 0.1, 2, round_from=hub - (Vector((0, 0, 0.3)) if sad else face * 0.3))
+                p.leaf(hub + way * wide * 0.78 - face * 0.006 * (1 - ring), way + face * ((1.2 if sad else lift) + random.uniform(-0.12, 0.12)), face + way.cross(face) * random.uniform(-0.35, 0.35), wide * long * random.uniform(0.85, 1.12), wide * 0.36, "sad" if sad and ring else "sun", (0.7, 0.95, 0.95)[ring], random.uniform(0.0, 0.22), 0.2, 3)
         for k in range(10):
             a = k * 0.628
             way = side * math.cos(a) + other * math.sin(a)

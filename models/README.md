@@ -54,6 +54,7 @@ Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the me
 | --- | --- |
 | `house_*`, `cold_frame` | `glass`: painted by the game, so that lamps can be lit |
 | `tree` | `leaves`: sways; `trunk` wears a bark that repeats; `nest_box` |
+| `bed` | `bed`, and `tufts`: the grass along its foot, which moves with it |
 | `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |
 | `robin` | `body`, `head`, `wing_left`, `wing_right`: origins sit in the joints; turn a wing about the game's z to flap |
 | `bee` | `body`, `wing_left`, `wing_right` |
