@@ -49,7 +49,13 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
 import sixhours.Celebrations
+import sixhours.DOTS_PER_METRE
+import sixhours.LARGER
 import sixhours.LEVELS
+import sixhours.PANEL_AT
+import sixhours.PANEL_LARGER
+import sixhours.PANEL_PITCH
+import sixhours.PANEL_YAW
 import sixhours.SunMap
 import sixhours.Thing
 import sixhours.Vec
@@ -92,7 +98,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     var standing by remember { mutableIntStateOf(-1) }
     var painted by remember { mutableStateOf(false) }
     TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside) { moment.skip(takesSun = true) }
-    val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp }
+    val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 
     LaunchedEffect(Unit) {
         scene.load(game.garden.things, game.level.place)
@@ -231,9 +237,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             content.addEntity(scene.root)
             attachments.entity(PANEL)?.let { panel ->
                 panel.components[TransformComponent::class.java]?.apply {
-                    position = Vector3(0.43f, -0.02f, 0.1f)
-                    eulerAngles = EulerAngles(-8f, -18f, 0f)
-                    scaleVector = Vector3(1.15f, 1.15f, 1.15f)
+                    position = PANEL_AT.metres()
+                    eulerAngles = EulerAngles(PANEL_PITCH.toFloat(), PANEL_YAW.toFloat(), 0f)
+                    scaleVector = Vector3(1f, 1f, 1f) * PANEL_LARGER.toFloat()
                 }
                 scene.root.addChild(panel)
             }
@@ -482,7 +488,7 @@ private class Hand(
     /** Where the hand took the edge. If that is unclear, it took the side in front of the player. */
     private fun onEdge(start: Offset3D): Vector3 {
         val from = inRoom(start)?.let(scene::fromMiddle)
-        return from?.takeIf { hypot(it.x, it.z) in 0.2f..0.55f } ?: Vector3(0f, 0f, 0.3f)
+        return from?.takeIf { hypot(it.x, it.z) in 0.2f * DRAWN..0.55f * DRAWN } ?: Vector3(0f, 0f, 0.3f * DRAWN)
     }
 
     private fun inRoom(at: Offset3D) =
@@ -497,6 +503,6 @@ private class Hand(
 }
 
 /** How near the middle of the table a hand cannot turn it, in metres. */
-private const val TOO_CLOSE = 0.06
+private const val TOO_CLOSE = 0.06 * LARGER
 
 private fun Vector3.asVec() = Vec(x.toDouble(), y.toDouble(), z.toDouble())

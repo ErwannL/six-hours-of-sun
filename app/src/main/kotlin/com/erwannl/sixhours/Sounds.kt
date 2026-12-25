@@ -331,7 +331,7 @@ private val EFFECTS =
 private const val RUSTLE = "pick_leaves0"
 
 /** The panel stands to the right of the garden. */
-private val PANEL_SIDE = Vector3(0.3f, 0f, 0f)
+private val PANEL_SIDE = Vector3(0.3f * DRAWN, 0f, 0f)
 
 /** Between two sounds that are loaded, and the longest wait for anything else to be finished, in milliseconds. */
 private const val BREATH = 120L

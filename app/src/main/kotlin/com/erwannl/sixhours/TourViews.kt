@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
+import sixhours.LARGER
 import sixhours.Level
 import sixhours.Thing
 import sixhours.Vec
@@ -49,10 +50,14 @@ import sixhours.landing
 const val CAPTION = "caption"
 
 /** How wide the line above the table may get, in metres: as far as the volume goes on its left. */
-private const val CAPTION_WIDE = 0.88f
+internal const val CAPTION_WIDE = 0.88f * DRAWN
 
 /** Above the sun's path and the hour the sun carries, and below the top of the volume. */
-private val CAPTION_AT = Vector3(EASEL_AT.x.toFloat(), 0.4f, 0.1f)
+internal val CAPTION_AT = Vec(EASEL_AT.x, 0.4 * LARGER, 0.1 * LARGER)
+
+/** Turned to the player, in degrees, and its height as a part of its width. */
+internal const val CAPTION_YAW = 10f
+internal const val CAPTION_HIGH = 0.085f
 
 /** The hand of the tour on the table. It does what the player's hand does, and with the same sounds. */
 private class TourHand(
@@ -197,9 +202,9 @@ fun TourInside(tour: TourGuide, playing: Boolean, still: () -> Boolean, onPlay: 
 /** Hangs the words of the tour above the table. */
 fun Entity.hangCaption(panel: Entity) {
     panel.components[TransformComponent::class.java]?.apply {
-        position = CAPTION_AT
+        position = CAPTION_AT.metres()
         // Its face to the player, who sits a little to the right.
-        eulerAngles = EulerAngles(0f, 10f, 0f)
+        eulerAngles = EulerAngles(0f, CAPTION_YAW, 0f)
     }
     addChild(panel)
 }
@@ -207,7 +212,7 @@ fun Entity.hangCaption(panel: Entity) {
 /** Above the table: as wide as there is room, whatever the density of the headset. */
 @Composable
 fun TableCaption(tour: TourGuide) {
-    val wide = CAPTION_WIDE.metersToDp.let { if (it.value in 300f..4000f) it else 1000.dp }
+    val wide = CAPTION_WIDE.metersToDp.let { if (it.value in 300f..4000f) it else 1540.dp }
     Caption(tour, wide)
 }
 
@@ -227,7 +232,7 @@ fun Caption(tour: TourGuide, wide: Dp) {
     }
     // Sizes follow from the width alone: 46 letters fit on the line, and the text size of the headset is left out.
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
-        Box(Modifier.width(wide).height(wide * 0.085f), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(wide).height(wide * CAPTION_HIGH), contentAlignment = Alignment.Center) {
             val line = words ?: return@Box
             Box(
                 Modifier.alpha(ink.value).card(paper = Paper, edge = Brass, edgeWidth = 2.dp)

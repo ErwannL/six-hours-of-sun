@@ -1,6 +1,6 @@
 # Six Hours of Sun
 
-A garden puzzle for PICO OS 6 in which the shadow is the puzzle. A ten-metre garden stands as a model, 56 cm
+A garden puzzle for PICO OS 6 in which the shadow is the puzzle. A ten-metre garden stands as a model, 78 cm
 wide, in front of you, with the sun above it on its true path. Tomatoes need six hours of direct light, ferns want
 less than four, and a house in the wrong place ruins both. Pull the sun and watch the shadows move. Then move
 the garden until every bed is happy, or let it grow around you and do the same at full size.

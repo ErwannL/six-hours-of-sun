@@ -64,6 +64,7 @@ class LandingTest {
                 val plate = level.garden.signSpot(bed, stand) + Vec(0.0, signHeight(bed) + SIGN / 2, 0.0)
                 assertTrue(level.garden.isLit(plate, (eye - plate).unit()), "${level.title}: ${bed.id}")
             }
+            assertTrue(level.garden.signsRead(stand), "${level.title}: a sign covers another")
         }
     }
 

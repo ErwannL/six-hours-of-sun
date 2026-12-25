@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.LEVELS
+import sixhours.VOLUME
 import sixhours.standingSpot
 
 class SixHoursApp : Application() {
@@ -207,7 +208,7 @@ fun sixHours(scope: SpatialAppScope) =
         WindowContainer(
             id = TABLE,
             form = Form.Volumetric,
-            defaultSize = WindowContainerSize(1.5f, 0.9f, 0.9f, LengthUnit.Meters),
+            defaultSize = VOLUME.run { WindowContainerSize(x.toFloat(), y.toFloat(), z.toFloat(), LengthUnit.Meters) },
             enableMaterialBackground = false,
             worldScale = WorldScale.Fixed,
         ) {

@@ -23,7 +23,7 @@ const val NAME_SHARP = 1.6f
  * darker than on the table, to stand out before a bright sky and a bright wall. The glow lies on top of the grass.
  */
 private class AtTrueSize(private val eyes: Vec) :
-    RayLook(0.5f, 0x2A3F9C, 0.27f, sparks = 5, spark = 0.0015f, sparkRun = 8 * SCALE, glowDrop = 0.0050f) {
+    RayLook(0.5f, 0x2A3F9C, 0.27f, sparks = 5, spark = 0.0015f, sparkRun = 8 * SCALE, glowDrop = 0.0050f * DRAWN) {
     override fun light(garden: Garden, from: Vec, way: Vec) = lightEnd(from, way, eyes)
 
     override fun shade(from: Vec, stop: Vec) = shadeEnds(from, stop, eyes)

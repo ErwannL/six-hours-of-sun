@@ -8,10 +8,10 @@ import kotlin.math.sin
 import sixhours.Thing
 
 /** How high a thing is lifted, in metres on the table. */
-private const val LIFT = 0.014f
+private const val LIFT = 0.014f * DRAWN
 
 /** Much gentler than the real one, or a fall of a centimetre is over before anybody sees it. */
-private const val GRAVITY = 0.45f
+private const val GRAVITY = 0.45f * DRAWN
 private const val BOUNCE = 0.42f
 
 /** The most a thing leans, in degrees. */
@@ -71,7 +71,7 @@ class Mover(private val entity: Entity) {
 
     /** Off the ground for a moment, to turn. */
     fun hop() {
-        fall = 0.09f
+        fall = 0.09f * DRAWN
         awake = true
     }
 
@@ -111,19 +111,19 @@ class Mover(private val entity: Entity) {
             height += fall * seconds
             if (height <= 0f) {
                 height = 0f
-                fall = if (fall < -0.025f) -fall * BOUNCE else 0f
+                fall = if (fall < -0.025f * DRAWN) -fall * BOUNCE else 0f
             }
         }
 
         // The top lags behind the foot. A thing at rest in the hand still hangs a little askew.
         val swing = 1 - exp(-seconds * 9f)
         val askew = if (held) 2.5f else 0f
-        leanX += ((-stepZ / seconds * 40f).coerceIn(-LEAN, LEAN) - leanX) * swing
-        leanZ += ((stepX / seconds * 40f + askew).coerceIn(-LEAN, LEAN) - leanZ) * swing
+        leanX += ((-stepZ / seconds * 40f / DRAWN).coerceIn(-LEAN, LEAN) - leanX) * swing
+        leanZ += ((stepX / seconds * 40f / DRAWN + askew).coerceIn(-LEAN, LEAN) - leanZ) * swing
 
         shake = (shake - seconds / 0.45f).coerceAtLeast(0f)
         bob += ((if (bobbing) 1f else 0f) - bob) * (1 - exp(-seconds * 5f))
-        val rise = height + 0.005f * bob * (0.5f + 0.5f * sin(time * 4f))
+        val rise = height + 0.005f * DRAWN * bob * (0.5f + 0.5f * sin(time * 4f))
 
         val still =
             !held && !bobbing && height == 0f && fall == 0f && shake == 0f && bob < 0.01f &&

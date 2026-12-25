@@ -29,6 +29,7 @@ import sixhours.EASEL_AT
 import sixhours.EYE
 import sixhours.Garden
 import sixhours.Kind
+import sixhours.LARGER
 import sixhours.Plate
 import sixhours.SUN_PATH
 import sixhours.SUN_RADIUS
@@ -39,14 +40,14 @@ import sixhours.VOLUME
 import sixhours.Vec
 import sixhours.clearOf
 import sixhours.signHeight
-import sixhours.signSpot
+import sixhours.signSpots
 
 /** The size of a name in the room, in metres. */
-const val NAME_WIDE = 0.176
-private const val HIGH = 0.060
+const val NAME_WIDE = 0.176 * LARGER
+internal const val NAME_HIGH = 0.060 * LARGER
 
 /** Where a name waits that nobody needs: behind the tray and under it, in nobody's way. */
-private val AWAY = EASEL_AT + Vec(0.0, -0.20, -0.28)
+private val AWAY = EASEL_AT + Vec(0.0, -0.20, -0.28) * LARGER
 
 /** The highest a name may be, measured from the middle of the plot. */
 private val CEILING = VOLUME.y / 2 - EASEL_AT.y - 0.015
@@ -126,12 +127,13 @@ class ThiefNames(private val room: Entity) {
     fun show(thieves: Thieves?, garden: Garden, stand: Stand, sun: Vec) {
         val taken = mutableListOf<Plate>()
         if (thieves != null) {
+            val feet = garden.signSpots(stand)
             garden.beds.take(SIGNS).mapTo(taken) { bed ->
-                val top = garden.signSpot(bed, stand) + Vec(0.0, signHeight(bed), 0.0)
+                val top = feet.getValue(bed.id) + Vec(0.0, signHeight(bed), 0.0)
                 Plate(stand.toRoom(top * SCALE.toDouble()) + Vec(0.0, SIGN_WIDTH * 0.48, 0.002), SIGN_WIDTH / 2.0, SIGN_WIDTH / 2.0)
             }
             // The sun with its hour above it.
-            taken += Plate(stand.toRoom(sun * SUN_PATH) + Vec(0.0, 0.025, 0.05), 0.055, SUN_RADIUS + 0.035)
+            taken += Plate(stand.toRoom(sun * SUN_PATH) + Vec(0.0, 0.025, 0.05) * LARGER, 0.055 * LARGER, SUN_RADIUS + 0.035 * LARGER)
         }
         names.forEachIndexed { i, name ->
             val id = thieves?.named?.getOrNull(i)
@@ -139,7 +141,7 @@ class ThiefNames(private val room: Entity) {
             if (thieves == null || thing == null) {
                 name.leave()
             } else {
-                val place = Plate(above(thing, stand), NAME_WIDE / 2, HIGH / 2).clearOf(taken, EYE, CEILING)
+                val place = Plate(above(thing, stand), NAME_WIDE / 2, NAME_HIGH / 2).clearOf(taken, EYE, CEILING)
                 taken += place
                 name.say(thieves, thing.id, place.middle)
             }
@@ -153,7 +155,7 @@ class ThiefNames(private val room: Entity) {
     private fun above(thing: Thing, stand: Stand): Vec {
         // The roofs of the models are higher than the walls that the rules know.
         val top = thing.kind.height + if (thing.kind == Kind.HOUSE) 0.9 else 0.3
-        return stand.toRoom(Vec(thing.x, top, thing.z) * SCALE.toDouble()) + Vec(0.0, HIGH / 2 + 0.004, 0.0)
+        return stand.toRoom(Vec(thing.x, top, thing.z) * SCALE.toDouble()) + Vec(0.0, NAME_HIGH / 2 + 0.004, 0.0)
     }
 }
 
@@ -164,9 +166,9 @@ private val Shade = ShadeInk
 fun ThiefFace(name: ThiefName, perMetre: Dp) {
     val shape = RoundedCornerShape(14.dp)
     // The words grow with the plate, or they are cut where a metre has fewer dots.
-    val size = perMetre.value / 1360
+    val size = perMetre.value * DRAWN / 1360
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
-        Box(Modifier.size(perMetre * NAME_WIDE.toFloat(), perMetre * HIGH.toFloat()), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.size(perMetre * NAME_WIDE.toFloat(), perMetre * NAME_HIGH.toFloat()), contentAlignment = Alignment.BottomCenter) {
             if (!name.shows) return@Box
             Column(
                 Modifier.clip(shape).background(PaperLight).border(2.5.dp, Shade, shape).padding(horizontal = 12.dp * size, vertical = 3.dp * size),
