@@ -51,7 +51,7 @@ Inside `app`, `Game.kt` holds the state, and everything else only shows it or ch
 
 | Files | What they do |
 | --- | --- |
-| `App.kt` | The two spaces, a volume on the table and a full stage, and the one game they share |
+| `App.kt` | The two spaces, a volume on the table and a stage around the player, and the one game they share |
 | `GardenTable.kt`, `Scene.kt`, `Signs.kt`, `Life.kt`, `Touch*.kt` | The garden on the table: hands, shadows, signs at the beds, animals |
 | `Inside*.kt`, `SkyDome.kt` | The garden at its true size, under a sky that follows the sun |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden. `UiOwn.kt` has the pages of the player's own garden |

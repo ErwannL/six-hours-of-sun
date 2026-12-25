@@ -17,7 +17,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.Form
-import com.pico.spatial.ui.foundation.dsl.Immersion
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
 import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.foundation.dsl.WindowContainer
@@ -87,6 +86,12 @@ object Visit {
 
     /** Asked for on the command line, to look at the full-size garden without a hand on the button. */
     var stepInAtOnce = false
+
+    /**
+     * Mixed, although nothing of the room is to be seen: the sky and the ground of the garden cover it all.
+     * On a full stage the system fades to the room as soon as the player walks a few steps.
+     */
+    var style = StageStyle.Mixed
 }
 
 private const val GAME = "game"
@@ -106,11 +111,12 @@ fun saveGame(context: Context, game: Game) =
 class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
-        // and to stand in it: --ez inside true
+        // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             val level = intent.getIntExtra("level", 0)
             if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
             Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
+            if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
         }
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
@@ -139,7 +145,7 @@ fun sixHours(scope: SpatialAppScope) =
         ) {
             PicoTheme { Table() }
         }
-        Stage(id = GARDEN, immersion = Immersion(default = 100, min = 0, max = 100)) {
+        Stage(id = GARDEN) {
             PicoTheme { Inside() }
         }
     }
@@ -156,7 +162,7 @@ private fun Table() {
         scope.launch {
             try {
                 Visit.prepare(app)
-                val answer = navigator.openStage(GARDEN, StageStyle.Full)
+                val answer = navigator.openStage(GARDEN, Visit.style)
                 if (answer is OpenStageResult.Allowed) return@launch
                 Log.w(TAG, "the garden did not open: $answer")
                 Visit.drop()

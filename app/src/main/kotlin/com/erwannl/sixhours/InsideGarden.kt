@@ -168,8 +168,12 @@ fun InsideGarden(game: Game, onBack: () -> Unit) {
     LaunchedEffect(Unit) { sounds.follow(game) }
     LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunNearby } }
     LifecycleStartEffect(game.soundOn) {
+        Log.i(TAG, "the garden is on show")
         sounds.turn(game.soundOn)
-        onStopOrDispose { sounds.turn(false) }
+        onStopOrDispose {
+            Log.i(TAG, "the garden is hidden")
+            sounds.turn(false)
+        }
     }
     SpatialView(
         modifier =
