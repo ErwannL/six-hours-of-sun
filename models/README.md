@@ -42,7 +42,7 @@ fewer than 350 dots to the metre.
   picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow 60,000, a house 8,500, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow 60,000, a house 9,200, all else 8,000. Textures 1024, houses 2048.
 
 ## Nodes the game looks for
 

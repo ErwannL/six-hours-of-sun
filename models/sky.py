@@ -178,7 +178,7 @@ def crowns_picture(size=1024):
     rng = np.random.default_rng(12)
     px = np.zeros((size, size, 3))
     for (dark, light, warm), (low, high), count, long in (
-        (("#2F4A1C", "#8DB04A", "#C0CB62"), BANDS["tree"], 9000, 15), (("#274420", "#6F9A46", "#A3B85A"), BANDS["bush"], 9000, 12), (("#5F7C5C", "#9DB47E", "#B9C48E"), BANDS["far"], 5000, 8),
+        (("#2F4A1C", "#8DB04A", "#C0CB62"), BANDS["tree"], 9000, 15), (("#274420", "#6F9A46", "#A3B85A"), BANDS["bush"], 9000, 12), (("#4C6B45", "#88A565", "#A3B376"), BANDS["far"], 5000, 8),
     ):
         dark, light, warm = (np.array(linear(h)[:3]) for h in (dark, light, warm))
         first, last = int(low * size), int(high * size)
@@ -400,7 +400,7 @@ def tufts(image):
     """Grass nobody mows, with poppies, daisies and dry stalks."""
     p = plants.Plant()
     patches = Noise(8)
-    for _ in range(318):
+    for _ in range(285):
         cx, cy = outside(15.5)
         lush = float(patches.rough(cx / 3 + 20, cy / 3 + 20, 3))
         kind = random.choices(("stem", "lettuce", "sad", "tomato"), (5, 1.2, 1.6 * lush, 2))[0]
@@ -429,11 +429,11 @@ def tufts(image):
             p.uv += [p.cell(kind, 0.3, 0.3, 0.1), p.cell(kind, 0.3, 0.7, 0.1), p.cell(kind, 0.62 + dim, 0.3, 0.6), p.cell(kind, 0.62 + dim, 0.7, 0.6), p.cell(kind, 0.85, 0.5, 0.9)]
             p.n += [Vector((top.x, top.y, tall * 2)).normalized()] * 5
             p.thin += [(s, s + 1, s + 3, s + 2), (s + 2, s + 3, s + 4)]
-    for _ in range(80):
-        cx, cy = outside(14.0)
+    for _ in range(39):
+        cx, cy = outside(12.5)
         kind = random.choices(("fruit", "flower", "bloom", "lilac", "sun"), (4, 5, 1, 2, 2))[0]
-        for _ in range(random.randint(4, 9)):
-            x, y = cx + random.gauss(0, 0.35), cy + random.gauss(0, 0.35)
+        for _ in range(random.randint(9, 20)):
+            x, y = cx + random.gauss(0, 0.5), cy + random.gauss(0, 0.5)
             if max(abs(x), abs(y)) < EDGE + PATH:
                 continue
             z = ground(x, y)
@@ -441,7 +441,7 @@ def tufts(image):
             sway = Vector((random.gauss(0, 0.05), random.gauss(0, 0.05), 0))
             head = Vector((x, y, z + tall)) + sway
             p.stem([(x, y, z), tuple(head)], [0.003, 0.002], "stem", 0.6, 3)
-            petals, long, wide = (5, 0.036, 0.046) if kind == "fruit" else (7, 0.028, 0.017)
+            petals, long, wide = (5, 0.052, 0.066) if kind == "fruit" else (7, 0.042, 0.026)
             single = len(p.thin)
             for k in range(petals):
                 a = k * 2 * math.pi / petals + sway.x * 9
@@ -451,7 +451,7 @@ def tufts(image):
                 a, b, c = (p.v[i] for i in face[:3])
                 p.f.append(face if (b - a).cross(c - a).z > 0 else face[::-1])
             del p.thin[single:]
-            p.ball(head + Vector((0, 0, 0.005)), 0.008, "seed" if kind == "fruit" else "sun", 0.9, 2, 5)
+            p.ball(head + Vector((0, 0, 0.005)), 0.012, "seed" if kind == "fruit" else "sun", 0.9, 2, 5)
     return p.done("tufts", image, 0.8)
 
 
@@ -490,7 +490,7 @@ class Crowns:
 
         def tone(at, n):
             lump = float(self.lumps.rough(at.x * 1.3 + 70, at.y * 1.3 + at.z * 1.7 + 70, 2)) - 0.5
-            return 0.12 + 0.56 * (at.z - low) / (high - low) + 0.2 * n.z + 0.35 * lump
+            return 0.18 + 0.58 * (at.z - low) / (high - low) + 0.2 * n.z + 0.35 * lump
 
         for c, r in clumps:
 
@@ -551,7 +551,7 @@ class Crowns:
             out = math.sqrt(max(1 - high * high, 0.1)) * random.uniform(0.45, 0.62)
             clumps.append((middle + Vector((math.cos(t) * out, math.sin(t) * out, high * tall * 0.72)) * size, size * random.uniform(0.36, 0.5)))
         kind = "far" if math.hypot(x, y) > 45 else "tree" if random.random() < 0.6 else "bush"
-        self.crown(middle, size, clumps, kind, 150 if near else 24, 6 if near else 4, 9 if near else 7, 5.0 if near else 7.0)
+        self.crown(middle, size, clumps, kind, 130 if near else 24, 6 if near else 5, 9 if near else 7, 5.0 if near else 7.0)
 
     def row(self, a, b, high, deep, kind, leaves):
         """A hedge from [a] to [b]: one long body, broader at its foot, clipped by somebody without a ruler."""
@@ -600,12 +600,12 @@ def hedges(image):
     c = Crowns()
     for a, b, kind in lines():
         if kind == "hedge":
-            c.row(a, b, 1.25, 0.42, "bush", round(math.dist(a, b) * 20))
+            c.row(a, b, 1.25, 0.42, "bush", round(math.dist(a, b) * 15))
     # Trees in groups, with open views between them. None stands high enough to steal the evening.
     for t, r, count in ((0.35, 25, 2), (1.05, 31, 2), (1.95, 24, 1), (2.45, 33, 3), (3.3, 27, 2), (4.1, 30, 2), (4.75, 25, 1), (5.4, 34, 3), (6.0, 29, 1)):
         for i in range(count):
             q, s = r + random.uniform(-2, 3) + i * 2.0, t + i * 0.17 + random.uniform(-0.03, 0.03)
-            c.tree(math.cos(s) * q, math.sin(s) * q, random.uniform(1.9, 2.5) * q / 30, True)
+            c.tree(math.cos(s) * q, math.sin(s) * q, random.uniform(2.3, 3.0) * q / 30, True)
         for i in range(2):
             s, q = t + random.uniform(-0.3, 0.3), r - random.uniform(1, 4)
             x, y, size = math.cos(s) * q, math.sin(s) * q, random.uniform(0.6, 1.1)
@@ -616,7 +616,7 @@ def hedges(image):
         t, q = random.uniform(0, 2 * math.pi), random.uniform(46, 55)
         for i in range(random.randint(2, 5)):
             s = t + i * random.uniform(0.045, 0.075)
-            c.tree(math.cos(s) * (q + i % 2 * 2), math.sin(s) * (q + i % 2 * 2), random.uniform(1.7, 2.6), False)
+            c.tree(math.cos(s) * (q + i % 2 * 2), math.sin(s) * (q + i % 2 * 2), random.uniform(2.2, 3.3), False)
     return c.done("hedges", image)
 
 

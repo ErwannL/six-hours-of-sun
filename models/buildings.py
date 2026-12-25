@@ -315,10 +315,10 @@ def toulon():
     p = climb(Plant(), "bloom", leaves=145, inwards=1.7)
     for side in (-1, 1):
         for x in (-1.95, 1.95) if side < 0 else (-1.95, 0, 1.95):
-            posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 30, 0.14)
+            posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 22, 0.14)
         for x in (-0.86, 0.86, 1.06):
             posy(p, (x, side * (WALL + 0.1), 0.22), 0.07, "lilac" if x < 0 else "sun", 14)
-    return h.done(p.done("vine", foliage_picture(), 0.55), 2.06, "render")
+    return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "render")
 
 
 def edinburgh():
@@ -389,7 +389,7 @@ def edinburgh():
     for side in (-1, 1):
         for s in (-1, 1):
             posy(p, (s * 0.95, side * (WALL + 0.1), 0.24), 0.09, "flower", 16, 0.16)
-    return h.done(p.done("vine", foliage_picture(), 0.55), 2.06, "ashlar")
+    return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "ashlar")
 
 
 def melbourne():
@@ -473,7 +473,7 @@ def melbourne():
     for side in (-1, 1):
         for x in (-0.66, 0.66, 2.45):
             posy(p, (x, side * (WALL - 0.2), 0.32), 0.12, "bloom" if x > 1 else "flower", 16)
-    return h.done(p.done("vine", foliage_picture(), 0.55), 1.02, "brick")
+    return h.done(p.done("vine", foliage_picture(), 0.85), 1.02, "brick")
 
 
 # ---------------------------------------------------------------- shed, fence, bed
@@ -550,14 +550,14 @@ def shed():
     posy(p, (0.5, front - 0.08, 1.1), 0.33, "bloom", 60)
     posy(p, (0.16, front - 0.1, 0.18), 0.07, "sun", 18)
     posy(p, (0.95, front - 0.1, 0.2), 0.08, "flower", 20)
-    return [ob, planks, p.done("plants", foliage_picture(), 0.55)]
+    return [ob, planks, p.done("plants", foliage_picture(), 0.85)]
 
 
 def nail(board, lane):
     """A board out of the picture of boards. Its corners are in the garden already, not only its middle."""
     board.data.transform(board.matrix_world)
     board.matrix_world = Matrix()
-    return plank(board, lane, LANES, 0.15, 1.23)
+    return plank(board, lane, LANES, 0.139, 1.23)
 
 
 def panel(ob, paint):
@@ -602,7 +602,7 @@ def fence():
                 at.x, at.z = min(at.x, 1.92), min(max(at.z, 0.1), 1.78)
                 kind, long = ("lilac", 0.1) if random.random() < 0.35 else ("tree", 0.13)
                 p.leaf(at, (random.uniform(-1, 1), side * 0.4, random.uniform(-0.8, 0.5)), (0, side, 0.4), long, long * 0.8, kind, random.uniform(0.4, 1), 0.1, 0.15, 1)
-    return [ob, planks, p.done("vine", foliage_picture(), 0.55)]
+    return [ob, planks, p.done("vine", foliage_picture(), 0.85)]
 
 
 def bed():
