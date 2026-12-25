@@ -74,8 +74,9 @@ with `adb install`.
 
 ## Playing
 
-Drag the sun to look at another hour. Drag what you can move, tap it to turn it. "Undo" takes back
-one drag or one turn at a time, and "Reset" can be undone as well.
+Drag the sun to look at another hour. Drag what you can move, tap it to turn it. A bed
+shows who takes its light while you hold it, when you tap it and when you press its sign: the next tap turns it.
+"Undo" takes back one drag or one turn at a time, and "Reset" can be undone as well.
 
 Close the game whenever you like: it opens again on the same garden, with everything where you left it.
 

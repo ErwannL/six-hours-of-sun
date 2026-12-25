@@ -97,6 +97,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
                 val wanted = Triple(game.levelIndex, garden.things.map { it.id }, place.house)
                 if (wanted != built) scene.build(garden.things, place)
                 built = wanted
+                // The models that a hint is about may only have come now.
+                scene.showHint(hinted(game))
                 // The garden can have changed while its models were loading. Then it comes by again.
                 if (garden == game.garden) scene.place(garden)
                 Visit.tableStands = true
@@ -238,7 +240,15 @@ fun GardenTable(game: Game, opening: Boolean = false, onStepInside: (() -> Unit)
             AttachmentPanel(CAPTION) { TableCaption(tour) }
             AttachmentPanel(HOUR) { HourSign(game) }
             scene.signs.forEachIndexed { i, sign ->
-                AttachmentPanel("$BED_SIGN $i") { SignFace(game, sign, signWidth) { thieves.watch.toggle(it) } }
+                AttachmentPanel("$BED_SIGN $i") {
+                    SignFace(game, sign, signWidth) {
+                        // Like any other touch it ends the tour, or the golden day.
+                        if (!touch.taps()) {
+                            moment.skip()
+                            thieves.watch.toggle(it)
+                        }
+                    }
+                }
             }
             thieves.names.names.forEachIndexed { i, name ->
                 AttachmentPanel("$THIEF $i") { ThiefFace(name, signWidth / SIGN_WIDTH) }
@@ -358,7 +368,7 @@ private class Hand(
 ) {
     var content: SpatialViewContent? = null
     private var held: Entity? = null
-    private var level = 0
+    private var page = 0
     private var at = Vector3.ZERO
     private var travel = 0f
     private var releasedAt = 0L
@@ -367,7 +377,7 @@ private class Hand(
         // A second hand does not take the first one's thing away unfinished.
         if (held != null) release()
         held = entity
-        level = game.levelIndex
+        page = game.page
         travel = 0f
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
@@ -394,7 +404,7 @@ private class Hand(
         if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
         moment.skip()
         val id = thingOf(entity)?.id ?: return if (scene.isSun(entity)) thieves.tappedLawn(inRoom(spot)) else Unit
-        thieves.tapped(id)
+        if (!thieves.tapTurns(id)) return sounds.play(Sound.PICK, scene.positionOf(entity))
         val landing = game.garden.turning(id)
         val before = game.garden
         game.turn(id)
@@ -404,8 +414,8 @@ private class Hand(
 
     fun drag(step: Offset3D, kind: InteractionKind) {
         val entity = held ?: return
-        // Another garden was opened under the hand: what it holds may be on that table too, but nobody took it there.
-        if (game.levelIndex != level) return release()
+        // Another garden, or the tour, was opened under the hand: what it holds may be on that table too, but nobody took it there.
+        if (game.page != page) return release()
         val sun = scene.isSun(entity)
         // A thing held in the fingers goes where they go; one held by a glance or a ray follows the aim.
         val pointing = !sun && kind != InteractionKind.DirectPinch && kind != InteractionKind.Poke

@@ -26,16 +26,20 @@ class SunThieves(private val game: Game, private val scene: Scene) {
                 }
         }
         launch { snapshotFlow { game.hour }.collect { rays.showHour(it) } }
-        // Another garden, or a golden day that wants the table for itself.
-        launch { snapshotFlow { game.levelIndex }.drop(1).collect { watch.dismiss() } }
+        // Another garden, the tour, or a golden day that wants the table for itself.
+        launch { snapshotFlow { game.page }.drop(1).collect { watch.dismiss() } }
         launch { snapshotFlow { game.solved }.collect { if (it) watch.dismiss() } }
     }
 
     /** The player took hold of something. */
     fun grabbed(id: String?) = if (id != null && isBed(id)) watch.show(id) else watch.touch()
 
-    /** A short pinch on a thing: a bed shows its light, whatever else the pinch does. */
-    fun tapped(id: String) = grabbed(id)
+    /** A short pinch on a thing. True if it turns: a bed first shows its light. */
+    fun tapTurns(id: String): Boolean {
+        if (isBed(id)) return watch.tapTurns(id)
+        watch.touch()
+        return true
+    }
 
     /** A short pinch on the lawn, at [spot] in the volume. A bed that is dug in cannot be taken, but it can be asked. */
     fun tappedLawn(spot: Vector3?) {
