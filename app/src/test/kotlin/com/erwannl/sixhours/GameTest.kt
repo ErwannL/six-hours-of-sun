@@ -3,6 +3,8 @@ package com.erwannl.sixhours
 import kotlinx.coroutines.runBlocking
 import sixhours.Crop
 import sixhours.Kind
+import sixhours.LAST_LETTER
+import sixhours.LETTERS
 import sixhours.LEVELS
 import sixhours.OWN_START
 import sixhours.Progress
@@ -221,5 +223,73 @@ class GameTest {
         assertTrue("3 of 12" in shelfNote(3, all))
         assertTrue("pale" in shelfNote(7, all - Kind.HOUSE))
         assertTrue("first" in shelfNote(12, emptySet()))
+    }
+
+    @Test
+    fun `a letter opens its garden until it is read, and can be read again`() {
+        val game = Game().apply { resume(null) }
+        assertTrue(game.reading)
+        assertEquals(LETTERS[0], game.letter)
+        // Moving the sun leaves the letter open, taking a bed puts it away.
+        game.grab(placing = false)
+        game.release()
+        assertTrue(game.reading)
+        game.open(1)
+        assertTrue(game.reading)
+        game.drag("tomato", -3.0, -1.0)
+        assertFalse(game.reading)
+        assertEquals(listOf(LETTERS[1]), game.found)
+        game.openLetter()
+        assertTrue(game.reading)
+        game.putLetterAway()
+        game.open(0)
+        assertTrue(game.reading)
+        game.open(1)
+        assertFalse(game.reading)
+        game.openOwn()
+        game.openLetter()
+        assertFalse(game.reading)
+    }
+
+    @Test
+    fun `asking for a hint puts the letter away`() {
+        val game = Game().apply { open(2) }
+        runBlocking { game.hint() }
+        assertFalse(game.reading)
+        assertNotNull(game.hint)
+    }
+
+    @Test
+    fun `read letters stay read when the game starts again, whichever text comes first`() {
+        val old = Game().apply { open(1); putLetterAway() }
+        for (progressFirst in listOf(false, true)) {
+            val new = Game()
+            if (progressFirst) new.resumeProgress(old.progress())
+            new.resume(old.saved())
+            if (!progressFirst) new.resumeProgress(old.progress())
+            assertFalse(new.reading)
+            assertEquals(listOf(LETTERS[1]), new.found)
+        }
+        // A save from before there were letters: they arrive now, but not on top of a solved garden.
+        val solved = Game().apply { solve() }
+        val oldText = solved.progress().lines().filterNot { it.startsWith("letter") }.joinToString("\n")
+        val new = Game().apply { resume(solved.saved()); resumeProgress(oldText) }
+        assertTrue(new.solved && !new.reading)
+        assertEquals(listOf(LETTERS[0]), new.found)
+    }
+
+    @Test
+    fun `the last letter comes when every garden is solved, whichever was the last`() {
+        val game = Game()
+        for (i in LEVELS.indices.reversed()) {
+            assertFalse(game.lastLetterWaits)
+            game.open(i)
+            game.solve()
+        }
+        assertTrue(game.lastLetterWaits)
+        assertEquals(LETTERS + LAST_LETTER, game.found)
+        game.read(LAST_LETTER)
+        assertFalse(game.lastLetterWaits)
+        assertEquals(LETTERS + LAST_LETTER, game.found)
     }
 }

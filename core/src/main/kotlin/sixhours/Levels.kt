@@ -190,7 +190,7 @@ val LEVELS =
         ),
         Level(
             title = "The shortest day",
-            brief = "Toulon at Christmas: the sun gets up late, stays low and goes home early. The tomatoes were not our idea.",
+            brief = "The sun gets up late, stays low and goes home early. The tomatoes were not our idea.",
             place = TOULON,
             seasons = listOf(DECEMBER),
             garden =
@@ -208,7 +208,7 @@ val LEVELS =
         ),
         Level(
             title = "One tree, two beds",
-            brief = "Two beds of lettuce are burning and there is one tree, but its shadow has all day to get around.",
+            brief = "Two beds of lettuce are burning. There is one tree, and its shadow has all day.",
             place = TOULON,
             seasons = listOf(SEPTEMBER),
             garden =
@@ -226,7 +226,7 @@ val LEVELS =
         ),
         Level(
             title = "No shade at noon",
-            brief = "Rio at Christmas is midsummer: the sun goes straight overhead, and walls are no help at noon.",
+            brief = "Midsummer in December. The sun goes straight overhead, and walls are no help at noon.",
             place = RIO,
             seasons = listOf(DECEMBER),
             garden =
@@ -244,7 +244,7 @@ val LEVELS =
         ),
         Level(
             title = "Both sides of the house",
-            brief = "The ferns behind the house are fine in December and burn in June. On the equator, shade changes sides.",
+            brief = "The ferns are fine in December and burn in June. On the equator, shade changes sides.",
             place = QUITO,
             seasons = listOf(JUNE, DECEMBER),
             garden =
@@ -262,7 +262,7 @@ val LEVELS =
         ),
         Level(
             title = "The sun that never sets",
-            brief = "Tromsø in June, where the sun looks behind everything sooner or later. The ferns ask for one dark corner.",
+            brief = "The sun looks behind everything sooner or later. The ferns ask for one dark corner.",
             place = TROMSO,
             seasons = listOf(JUNE),
             garden =
@@ -280,7 +280,7 @@ val LEVELS =
         ),
         Level(
             title = "Home for the winter",
-            brief = "Toulon again, in September and December: three beds, three wishes, and you know the sun by now.",
+            brief = "Three beds, three wishes, two seasons. You know the sun by now.",
             place = TOULON,
             seasons = listOf(SEPTEMBER, DECEMBER),
             garden =

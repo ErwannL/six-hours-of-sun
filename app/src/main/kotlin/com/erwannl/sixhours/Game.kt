@@ -19,7 +19,9 @@ import sixhours.Hint
 import sixhours.History
 import sixhours.Kind
 import sixhours.LATITUDES
+import sixhours.LAST_LETTER
 import sixhours.LEVELS
+import sixhours.Letter
 import sixhours.Level
 import sixhours.MOST_THINGS
 import sixhours.OwnGarden
@@ -31,7 +33,10 @@ import sixhours.Thing
 import sixhours.Vec
 import sixhours.add
 import sixhours.bestTurn
+import sixhours.found
+import sixhours.has
 import sixhours.leastMoves
+import sixhours.letterOf
 import sixhours.remove
 import sixhours.restore
 import sixhours.save
@@ -118,6 +123,40 @@ class Game {
 
     var soundOn by mutableStateOf(true)
 
+    /** The letter that came with the garden. The player's own garden has none on its page. */
+    val letter: Letter?
+        get() = if (own) null else letterOf(level)
+
+    /** Whether that letter lies open on the page. */
+    var reading by mutableStateOf(false)
+        private set
+
+    /** The letters the player can read again, in the order of the story. */
+    val found: List<Letter> by derivedStateOf { done.found }
+
+    /** Whether every garden is solved and the player does not know yet what comes after. */
+    val lastLetterWaits by derivedStateOf { done.has(LAST_LETTER) && LAST_LETTER.garden !in done.letters }
+
+    fun openLetter() {
+        reading = letter != null
+    }
+
+    /** Going on with the garden puts its letter away too, so that it never has to be dismissed. */
+    fun putLetterAway() {
+        if (!reading) return
+        reading = false
+        letter?.let(::read)
+    }
+
+    fun read(letter: Letter) {
+        done = done.read(letter)
+    }
+
+    /** A letter opens its garden, but only until it has been read. */
+    private fun letterArrives() {
+        reading = !solved && letter?.let { it.garden !in done.letters } ?: false
+    }
+
     val isLast by derivedStateOf { levelIndex >= LEVELS.lastIndex }
 
     /** Opens a level, with its things where [garden] has them. */
@@ -144,6 +183,7 @@ class Game {
         val best = garden.bestTurn(TIP, level.place.latitude).toFloat()
         tableTurn = best + 360 * ((tableTurn - best) / 360).roundToInt()
         showHour(10.0)
+        letterArrives()
     }
 
     private fun keepOwn() {
@@ -190,6 +230,7 @@ class Game {
         if (title == level.title && garden != level.garden && !canUndo) history = History(garden, maxOf(moves, this.moves))
         // Solved in an older version, which wrote nothing down.
         if (best(levelIndex) == null) settle()
+        letterArrives()
     }
 
     /** From 0, not solved yet, to 3. */
@@ -203,6 +244,7 @@ class Game {
     /** Works out what to move next and shows it as [hint]. Takes a moment, but not on this thread. */
     suspend fun hint() {
         if (own || solved) return
+        putLetterAway()
         val level = level
         val garden = garden
         val found =
@@ -237,6 +279,7 @@ class Game {
 
     /** A change by hand: a hint may have been followed, and the garden may be solved. */
     private fun changed(change: (History) -> History) {
+        putLetterAway()
         val before = garden
         history = change(history)
         forgetHint(before)
@@ -289,6 +332,8 @@ class Game {
     /** Everything that moves between [grab] and [release] is taken back in one go. */
     fun grab(placing: Boolean) {
         this.placing = placing
+        // The sun may be moved while reading. Whoever takes a bed wants to see its hours.
+        if (placing) putLetterAway()
         inHand = garden
         history = history.grab()
     }

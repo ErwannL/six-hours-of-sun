@@ -35,9 +35,7 @@ import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
-import sixhours.BedDay
 import sixhours.Sun
-import sixhours.Thing
 
 /** Three stars, the won ones full and the others empty. */
 @Composable
@@ -75,7 +73,8 @@ fun ColumnScope.Solved(game: Game, onNext: () -> Unit) {
                 Words("All happy!", 28, color = Leaf, weight = FontWeight.Bold, book = true)
                 moves(game)?.let { Words(it, 20, color = Ink) }
             }
-            WayOn(if (game.isLast) "All gardens" else "Next garden", drawing = if (game.isLast) GARDENS else NEXT, onClick = onNext)
+            if (game.lastLetterWaits) WayOn("Last letter", drawing = MAIL, onClick = onNext)
+            else WayOn(if (game.isLast) "All gardens" else "Next garden", drawing = if (game.isLast) GARDENS else NEXT, onClick = onNext)
         }
         // The picture takes the room that is left, if there is enough of it.
         Canvas(
@@ -155,29 +154,6 @@ fun DrawScope.glowingSun(spot: Offset, side: Float, glow: Float) {
 /** A drawing at a size of its own, in the corner of whatever is being drawn. */
 fun DrawScope.sketchAt(drawing: Drawing, side: Float, tint: Color) =
     scale(side / size.minDimension, Offset.Zero) { sketch(drawing, tint) }
-
-/** Each bed in a few words, once there is nothing left to work out. */
-@Composable
-fun HappyRow(beds: List<Pair<Thing, BedDay>>) =
-    Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        beds.forEach { (bed, day) ->
-            val crop = bed.crop ?: return@forEach
-            Row(
-                Modifier.weight(1f).height(72.dp).card(edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Sketch(drawingOf(crop), Modifier.size(50.dp))
-                Column {
-                    Words(crop.label, 22, weight = FontWeight.Bold, book = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Sketch(CHECK, Modifier.size(18.dp), Leaf)
-                        Words(hours(day), 20, color = Leaf, weight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-    }
 
 /** How high the sun stands at noon, as an angle in radians. */
 fun noonHeight(sun: Sun) = asin(sun.direction(12.0).y.coerceIn(-1.0, 1.0))
