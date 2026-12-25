@@ -220,14 +220,6 @@ def slate():
     return p.done(base, 0.62, p.noise(12, 8), 0.012)
 
 
-def tin():
-    p = Paint("tin")
-    rust = p.noise(2.5, 9, 0.75, p.stretch((1, 1, 1)))
-    base = p.mix(p.ramp(rust, (0.56, "#000000"), (0.68, "#FFFFFF")), "#7E3B2C", "#5B3222")
-    base = p.mix(0.3, base, p.ramp(p.noise(5), (0.3, "#909090"), (0.7, "#FFFFFF")), "MULTIPLY")
-    return p.done(base, 0.5)
-
-
 def bark():
     p = Paint("bark")
     grain = p.noise(3.4, 10, 0.72, p.stretch((5, 5, 1.0)), 0.8)
@@ -292,10 +284,11 @@ def box(size, at, mat, bevel=0.0, turn=None):
 
 def tube(points, radii, mat, sides=8):
     """A branch through [points]."""
-    verts, faces = [], []
+    verts, faces, a = [], [], None
     for i, (p, r) in enumerate(zip(points, radii)):
         ahead = (Vector(points[min(i + 1, len(points) - 1)]) - Vector(points[max(i - 1, 0)])).normalized()
-        a = ahead.orthogonal().normalized() if abs(ahead.z) < 0.99 else Vector((1, 0, 0))
+        # Each ring keeps the direction of the last one, or the branch would wring itself.
+        a = a or (ahead.orthogonal() if abs(ahead.z) < 0.99 else Vector((1, 0, 0)))
         b = ahead.cross(a).normalized()
         a = b.cross(ahead)
         for s in range(sides):
@@ -407,7 +400,15 @@ def bury(ob, others=(), ground=True):
                 u, w = (i + 0.33) / n, (j + 0.33) / n
                 spots.append(a + (b - a) * u + (c - a) * w)
         spots += [q.lerp((a + b + c) / 3, 0.04) for q in (a, b, c)]
+        for _ in range(int(p.area * 600) if p.area > 0.1 else 0):
+            u, w = sorted((random.random(), random.random()))
+            spots.append(a * u + b * (w - u) + c * (1 - w))
         out = [(p.normal * 0.35 + r).normalized() for r in rays if r.dot(p.normal) > 0.02] + [p.normal]
+        # And straight along the face, out of the slit between two boards.
+        for r in (Vector(q) for q in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (0, -1, 1), (0, 1, 1), (1, 0, 1), (-1, 0, 1))):
+            along = r - p.normal * r.dot(p.normal)
+            if along.length > 0.5:
+                out += [(along.normalized() + p.normal * w).normalized() for w in (0.03, 0.12, 0.3)]
         if all(tree.ray_cast(q + p.normal * 0.0015, r)[0] for q in spots for r in out):
             gone.append(p.index)
     bm = bmesh.new()

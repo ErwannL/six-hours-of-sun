@@ -1,14 +1,20 @@
-"""Reads the finished models: python3 check.py. Counts triangles, measures sizes, and looks for faces that would flicker."""
+"""Reads the finished models: python3 check.py. Counts triangles, measures sizes, looks for faces that would
+flicker, and compares the shadow of each model with the shadow that the rules in core/Garden.kt give it."""
 import json
 import os
 import struct
 import sys
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "../app/src/main/assets/models")
 KIND = {5123: np.uint16, 5125: np.uint32, 5126: np.float32}
+
+
+# What the rules think stands there: width, height, depth.
+RULES = {"house_toulon": (6, 4.5, 2.5), "house_edinburgh": (6, 4.5, 2.5), "house_melbourne": (6, 4.5, 2.5), "shed": (2, 2.4, 1.5), "fence": (4, 1.8, 0.25)}
 
 
 def parts(path):
@@ -56,6 +62,41 @@ def flicker(tris, near=0.002):
     return area, sorted(worst)[::-1][:6]
 
 
+def block(w, h, d):
+    v = np.array([(x * w / 2, y * h, z * d / 2) for x in (-1, 1) for y in (0, 1) for z in (-1, 1)])
+    return v[[(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]]
+
+
+def crown():
+    """The tree of the rules: a ball of 1.5 m around a point 3.5 m up, on a trunk 0.3 m wide."""
+    a, b = np.meshgrid(np.linspace(0, np.pi, 19), np.linspace(0, 2 * np.pi, 37), indexing="ij")
+    v = np.stack([np.sin(a) * np.cos(b), np.cos(a), np.sin(a) * np.sin(b)], -1) * 1.5 + (0, 3.5, 0)
+    quads = [(v[i, j], v[i + 1, j], v[i + 1, j + 1], v[i, j + 1]) for i in range(18) for j in range(36)]
+    return np.concatenate([block(0.3, 3.5, 0.3), np.array([t for q in quads for t in (q[:3], (q[0], *q[2:]))])])
+
+
+def shadow(tris, high, turn, size=900, metre=30):
+    """The ground from above, white where the sun at [high] degrees up does not reach."""
+    long = 1 / np.tan(np.radians(high))
+    x = tris[..., 0] + tris[..., 1] * long * np.sin(np.radians(turn))
+    z = tris[..., 2] + tris[..., 1] * long * np.cos(np.radians(turn))
+    image = Image.new("1", (size, size))
+    pen = ImageDraw.Draw(image)
+    for t in np.stack([x, z], -1) * metre + size / 2:
+        pen.polygon([tuple(p) for p in t], 1)
+    return np.array(image)
+
+
+def truth(tris, rule):
+    """How much of the drawn shadow is in the wrong place, over suns from 20 to 65 degrees up."""
+    wrong = []
+    for high in (20, 35, 50, 65):
+        for turn in range(0, 180, 30):
+            a, b = shadow(tris, high, turn), shadow(rule, high, turn)
+            wrong.append((a != b).sum() / b.sum())
+    return f"  shadow wrong by {np.mean(wrong) * 100:.0f} %, at worst {max(wrong) * 100:.0f} %"
+
+
 if __name__ == "__main__":
     total = 0
     for file in sorted(os.listdir(MODELS)):
@@ -72,6 +113,9 @@ if __name__ == "__main__":
                 area, where = flicker(t)
                 if area > 0.002:
                     note += f"  FLICKER {name} {area:.3f} m2 near {where}"
+        rule = crown() if file == "tree.glb" else block(*RULES[file[:-4]]) if file[:-4] in RULES else None
+        if rule is not None:
+            note += truth(np.concatenate([t for _, t in found]), rule)
         size = " ".join(f"{a:.2f}..{b:.2f}" for a, b in zip(low, high))
         names = ", ".join(f"{n} {len(t)}" for n, t in found)
         print(f"{file:22} {os.path.getsize(path) // 1024:5} KB  {sum(len(t) for _, t in found):6} ({names})  {size}{note}")

@@ -1,0 +1,51 @@
+# The models
+
+Everything you see in the garden is built by the Python scripts in this folder, in Blender's Python module.
+Nothing is downloaded: shapes, bricks, wood grain, leaves and fur are all code.
+
+```
+python3 -m pip install bpy pillow
+python3 build.py                 # everything, about ten minutes on four cores
+python3 build.py tree robin      # only these
+DRAFT=1 python3 build.py shed    # small textures: enough to judge a shape
+python3 check.py                 # triangles, sizes, flicker and shadows of the finished files
+```
+
+The files go to `app/src/main/assets/models`. One unit is one garden metre. South, where the player stands, is
+`-y` in Blender and `+z` in the game.
+
+| File | What it makes |
+| --- | --- |
+| `kit.py` | paints made of nodes, simple shapes, baking, and writing small GLB files |
+| `buildings.py` | the three houses, shed, fence, bed, and the tray under the garden (`plot`) |
+| `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` |
+| `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
+| `animals.py` | robin, cat, hedgehog, bee |
+
+## The rule that comes first: a true shadow
+
+`core/Garden.kt` counts light with simple blocks: a house is 6 x 2.5 x 4.5 m, a tree is a ball of 1.5 m around a point
+3.5 m up. The models fill those shapes, so that the shadow the player sees is the shadow the game counts. `check.py`
+draws both shadows for 24 suns and prints how much of the area differs.
+
+## How a model stays small
+
+- `bury` throws away every triangle that no ray from outside can reach. Boxes may be piled up freely.
+- Round edges are baked into the normal map instead of being modelled.
+- A leaf is two triangles, folded along the middle, with a second pair for its underside. Nothing is transparent.
+- `squeeze` writes each corner once.
+
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, all else 8,000. Textures 1024, houses 2048.
+
+## Nodes the game looks for
+
+| Model | Nodes |
+| --- | --- |
+| `house_*`, `cold_frame` | `glass`: painted by the game, so that lamps can be lit |
+| `tree` | `leaves`: sways |
+| `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |
+| `robin` | `body`, `head`, `wing_left`, `wing_right`: origins sit in the joints; turn a wing about the game's z to flap |
+| `bee` | `body`, `wing_left`, `wing_right` |
+
+Sizes in metres: robin 0.19 from beak to tail, cat 0.45, hedgehog 0.3, bee 0.06. On the table a robin is 1 cm long: scale it by two.
+`strawberry`, `sunflower` and `mint` stand in `bed` like the first three crops, from 0.215 m up.

@@ -127,7 +127,7 @@ class House:
         if frame:
             for s in (-1, 1):
                 self.block(side, x + s * (w / 2 + 0.076), -back + 0.012, z, (0.14, 0.05, h + 0.02), frame)
-            self.block(side, x, -back + 0.02, z + h / 2 + 0.085, (w + 0.34, 0.08, 0.15), frame)
+            self.block(side, x, -back + 0.02, z + h / 2 + 0.072, (w + 0.34, 0.08, 0.15), frame)
         if shut:
             leafs, slats = shut
             for s in (-1, 1):
@@ -278,7 +278,7 @@ def toulon():
     sundial(h, 3.28)
     clay_roof(h, eaves, 0.37)
     h.add(box((0.5, 0.42, 0.6), (1.75, 0.35, 4.52), wall), box((0.6, 0.52, 0.05), (1.75, 0.35, 4.84), clay()))
-    p = climb(Plant(), "bloom", leaves=165, inwards=1.7)
+    p = climb(Plant(), "bloom", leaves=145, inwards=1.7)
     for side in (-1, 1):
         for x in (-1.95, 1.95) if side < 0 else (-1.95, 0, 1.95):
             posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 30, 0.14)
@@ -351,7 +351,7 @@ def edinburgh():
         h.add(box((0.36, 0.72, 0.3), (x, 0, 4.72), ashlar), box((0.44, 0.8, 0.06), (x, 0, 4.88), stone_))
         for y in (-0.22, 0, 0.22):
             h.add(lathe([(0.075, 0), (0.06, 0.13), (0.075, 0.14), (0.075, 0.16)], (x, y, 4.9), clay(), 8))
-    p = climb(Plant(), None, kind="hedge", leaves=250, inwards=1.0, height=3.9)
+    p = climb(Plant(), None, kind="hedge", leaves=215, inwards=1.0, height=3.9)
     for side in (-1, 1):
         for s in (-1, 1):
             posy(p, (s * 0.95, side * (WALL + 0.1), 0.24), 0.09, "flower", 16, 0.16)
@@ -452,7 +452,7 @@ def shed():
     parts = []
 
     def top(y):
-        return h + 0.08 - (y + d / 2) / d * 0.2
+        return h - (y + d / 2) / d * 0.16
 
     for side in (-1, 1):
         for i in range(13):
@@ -462,21 +462,21 @@ def shed():
             y = (i + 0.5) / 10 * d - d / 2
             z = top(y) - 0.03
             parts.append(box((0.04, d / 10 - 0.012, z), (side * (w / 2 - 0.02) + random.uniform(-0.007, 0.007), y, z / 2), boards))
-    parts.append(box((w - 0.07, d - 0.07, h - 0.16), (0, 0, (h - 0.16) / 2), plain("#241A12", 0.95, name="dark")))
+    parts.append(box((w - 0.07, d - 0.07, h - 0.2), (0, 0, (h - 0.2) / 2), plain("#241A12", 0.95, name="dark")))
     for x in (-1, 1):
         for y in (-1, 1):
             z = top(y * d / 2) - 0.02
             parts.append(box((0.1, 0.1, z), (x * (w / 2 - 0.035), y * (d / 2 - 0.035), z / 2), white))
-    pitch = math.atan2(-0.2, d)
+    pitch = math.atan2(-0.16, d)
     turn = Matrix.Rotation(pitch, 3, "X")
-    parts.append(box((w + 0.22, d + 0.26, 0.06), (0, 0, h - 0.01), white, turn=turn))
+    parts.append(box((w + 0.14, d + 0.16, 0.06), (0, 0, h - 0.07), white, turn=turn))
     cedar = wood("#C9B199", "#7D6955", "Y", 0.9, "shingles")
     for row in range(6):
-        y = -d / 2 - 0.02 + row * 0.27
+        y = -d / 2 + 0.03 + row * 0.262
         for c in range(11 + row % 2):
-            x = (c - (10 + row % 2) / 2) * 0.205
-            if abs(x) < 1.12:
-                parts.append(box((0.192, 0.33, 0.025), (x, y, top(y) + 0.055 + random.uniform(0, 0.008)), cedar, turn=Matrix.Rotation(pitch + 0.05, 3, "X")))
+            x = (c - (10 + row % 2) / 2) * 0.197
+            if abs(x) < 1.02:
+                parts.append(box((0.185, 0.32, 0.025), (x, y, top(y) + 0.055 + random.uniform(0, 0.008)), cedar, turn=Matrix.Rotation(pitch + 0.05, 3, "X")))
     front = -d / 2
     for i in range(5):
         parts.append(box((0.154, 0.035, 1.88), (-0.45 - 0.33 + i * 0.165, front - 0.02, 0.98), blue))
@@ -527,12 +527,12 @@ def fence():
         v = [(x, y, z) for z in (0.1, h - 0.07) for x, y in ((a, -0.062 + jut), (b, -0.036 + jut), (b, -0.01), (a, -0.01))]
         parts.append(solid(v, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], boards))
     parts.append(box((w, 0.05, 0.16), (0, -0.035, 0.08), rail))
-    parts.append(box((w, 0.13, 0.05), (0, -0.01, h - 0.045), rail, turn=Matrix.Rotation(0.12, 3, "X")))
+    parts.append(box((w, 0.2, 0.05), (0, 0.0, h - 0.035), rail, turn=Matrix.Rotation(0.08, 3, "X")))
     for z in (0.4, 1.0, 1.55):
         parts.append(box((w, 0.05, 0.09), (0, 0.013, z), rail))
     for x in (-w / 2 + 0.06, -0.65, 0.65, w / 2 - 0.06):
         parts.append(box((0.11, 0.1, h), (x, 0.06, h / 2), rail))
-        parts.append(box((0.15, 0.14, 0.035), (x, 0.055, h + 0.015), rail))
+        parts.append(box((0.16, 0.17, 0.035), (x, 0.045, h + 0.02), rail))
     ob = bake(bury(join(parts, "fence")), 1024)
     # A clematis has found it.
     p = Plant()
@@ -544,8 +544,8 @@ def fence():
             for _ in range(75):
                 t = random.uniform(0.2, 1) * 2
                 j = min(int(t), 1)
-                at = line[j].lerp(line[j + 1], t - j) + Vector((random.gauss(0, 0.12), side * random.uniform(-0.01, 0.04), random.gauss(0, 0.1)))
-                at.x, at.z = min(at.x, 1.95), min(at.z, 1.82)
+                at = line[j].lerp(line[j + 1], t - j) + Vector((random.gauss(0, 0.12), side * random.uniform(-0.03, 0.0), random.gauss(0, 0.1)))
+                at.x, at.z = min(at.x, 1.92), min(max(at.z, 0.1), 1.78)
                 kind, long = ("lilac", 0.1) if random.random() < 0.35 else ("tree", 0.13)
                 p.leaf(at, (random.uniform(-1, 1), side * 0.4, random.uniform(-0.8, 0.5)), (0, side, 0.4), long, long * 0.8, kind, random.uniform(0.4, 1), 0.1, 0.15, 1)
     return [ob, p.done("vine", foliage_picture(), 0.55)]
@@ -562,6 +562,7 @@ def bed():
             parts.append(box((0.045, d - 0.09, 0.122), (side * (w / 2 - 0.022), 0, z), boards))
         for x in (-w / 2 + 0.07, w / 2 - 0.07):
             parts.append(box((0.06, 0.06, h + 0.03), (x, side * (d / 2 - 0.07), (h + 0.03) / 2), boards))
+    parts.append(box((w - 0.1, d - 0.1, 0.17), (0, 0, 0.085), plain("#1A110A", 0.95, name="dark")))
     # Earth that somebody has raked.
     nx, ny = 44, 30
     v = [

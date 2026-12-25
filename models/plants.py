@@ -113,11 +113,12 @@ class Plant:
                 self.thin.append((a + s, a + s + 1, a + s + 4, a + s + 3))
 
     def stem(self, points, radii, kind="stem", light=0.6, sides=5):
-        start = len(self.v)
+        start, a = len(self.v), None
         for i, (p, r) in enumerate(zip(points, radii)):
             ahead = (Vector(points[min(i + 1, len(points) - 1)]) - Vector(points[max(i - 1, 0)])).normalized()
-            a = ahead.orthogonal().normalized()
-            b = ahead.cross(a)
+            a = a or ahead.orthogonal()
+            b = ahead.cross(a).normalized()
+            a = b.cross(ahead)
             for s in range(sides):
                 t = 2 * math.pi * s / sides
                 out = a * math.cos(t) + b * math.sin(t)
@@ -403,7 +404,7 @@ def sunflowers(image, sad):
                 way = side * math.cos(a) + other * math.sin(a)
                 if sad and random.random() < 0.4:
                     continue
-                p.leaf(hub + way * wide * 0.8, way + face * (1.2 if sad else lift), face, wide * long * random.uniform(0.85, 1.1), wide * 0.42, "sad" if sad and ring else "sun", 0.95 if ring else 0.75, 0.1, 0.1, 2, round_from=hub - face * 0.3)
+                p.leaf(hub + way * wide * 0.8, way + face * (1.2 if sad else lift), face, wide * long * random.uniform(0.85, 1.1), wide * 0.42, "sad" if sad and ring else "sun", 0.95 if ring else 0.75, 0.1, 0.1, 2, round_from=hub - (Vector((0, 0, 0.3)) if sad else face * 0.3))
         for k in range(10):
             a = k * 0.628
             way = side * math.cos(a) + other * math.sin(a)
