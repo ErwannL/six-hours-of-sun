@@ -1,26 +1,43 @@
 # Six Hours of Sun
 
-A garden on your table, with the real sun above it. Tomatoes need six hours of direct light, ferns
-want almost none, and a shed in the wrong place ruins both. Pick up the sun, drag it along its path
-and watch the shadows move. Then move the garden until everybody is happy.
+A garden puzzle for PICO OS 6 in which the shadow is the puzzle. A ten-metre garden stands as a model, 56 cm
+wide, in front of you, with the sun above it on its true path. Tomatoes need six hours of direct light, ferns want
+less than four, and a house in the wrong place ruins both. Pull the sun and watch the shadows move. Then move
+the garden until every bed is happy, or let it grow around you and do the same at full size.
 
-Built for PICO OS 6 in native Kotlin, as one volume that can stay open next to other apps.
+Native Kotlin on the PICO Spatial SDK: one volume for the model, one stage for the full-size garden, one game
+behind both. **So far it has only been tested in the official PICO emulator, never on a headset.**
 
-## What is real in it
+## Two minutes with it
 
-- The sun follows its true path for the latitude and the date: low over Edinburgh in September, in the
-  north over Melbourne, straight overhead in Rio at Christmas, and round the clock in Tromsø in June.
-- The colour of the soil is the number of hours of direct light each spot gets in the day. The dark
-  patches are the shadows at the hour you are holding.
-- Hours are solar time. At 12:00 the sun is at its highest, whatever your clock says.
-- Clouds, slopes and light through leaves are left out. A tree's crown is a solid ball.
+```sh
+adb install -r app-debug.apk
+adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ez tour true
+```
+
+The tour plays the real game by itself for about a minute and a half, plus loading. Any touch stops it. Without a
+command, press "Watch the tour" at the first start, or "Tour" on the "Gardens" page later. Your own game comes
+back as you left it.
+
+## Playing
+
+- **The sun.** Drag it along its path. It carries the hour.
+- **The garden.** Drag what can be moved. While you hold it, the lawn shows how many hours of sun each spot gets.
+- **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
+  what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
+- **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
+  there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
+- **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
+
+The first garden teaches this in three steps. The game saves itself and opens where you left it.
 
 ## The gardens
 
-There are twelve, in six places from Melbourne to Tromsø, and each one shows something else that the sun
-does. Some have to work on two dates at once. A garden solved in the fewest possible moves earns three
-stars, and two more gardens than you have solved are always open. If you are stuck, a hint names one
-thing and the spot to move it to.
+There are twelve, in six places from Melbourne to Tromsø. Some have to work on two dates at once. A garden solved in
+the fewest possible moves earns three stars, and there are always gardens open beyond the ones you have solved.
+
+Each comes with a letter from Odile, who plans gardens, and an answer when it is solved. Together the twelve letters
+tell one story, and a last one closes it. The story includes the death of a parent.
 
 | Crop | Direct sun it asks for |
 | --- | --- |
@@ -31,67 +48,69 @@ thing and the spot to move it to.
 | Sunflowers | 8 hours or more |
 | Mint | 3 to 6 hours |
 
-"Your own garden" is the thirteenth, and it is open from the start. It has no goal. Pick any latitude from
-80° south to 80° north and any day of the year, put in up to twelve things (houses, sheds, fences, trees and
-beds of every crop), and read how many hours each bed gets. It is a way to try out a real plot before
-anybody digs.
+"Your own garden" has no goal and is open from the start. Pick a latitude from 80° south to 80° north and a day of the
+year, put in up to twelve things, and read how many hours each bed gets.
 
-"Step into the garden" opens the garden on the table at its true size, with you standing in it.
+## What is true, and what is simplified
+
+- The sun's path is computed from latitude and date, in solar time: at 12:00 the sun is at its highest.
+- A bed's hours are counted every ten minutes from sunrise to sunset, at several spots of the bed.
+- Clouds, slopes and light through leaves are left out.
+- The rules count simple shapes: a house is a block, a tree's crown a ball, a fence a solid wall. The detailed models
+  are built to fill them. `models/check.py` compares both shadows for 24 suns: on average 5 to 11 % of the area
+  differs, depending on the model. The worst single case is the fence, with 30 %.
 
 ## How it is built
 
 | Part | What it does |
 | --- | --- |
-| `core` | Plain Kotlin: the sun, the shadows, the rules, the twelve gardens, the player's own one, the solver behind the hints, and saving. No Android. |
-| `app` | What the player sees and touches, on the PICO Spatial SDK. |
-| `models` | The Python scripts that build every model in Blender. See [models/README.md](models/README.md). |
-| `tools` | The script that makes every sound. |
+| `core` | Plain Kotlin, no Android: sun, shadows, rules, gardens, letters, the solver behind the hints, the script of the tour, saving |
+| `app` | What the player sees, hears and touches, on the PICO Spatial SDK |
+| `models` | Python scripts that build every model in Blender. See [models/README.md](models/README.md) |
+| `tools` | The script that makes every sound, and `check.sh`, which runs all checks |
 
-Inside `app`, `Game.kt` holds the state, and everything else only shows it or changes it:
+Inside `app`, `Game.kt` holds the state, and everything else shows it or changes it:
 
 | Files | What they do |
 | --- | --- |
-| `App.kt` | The two spaces, a volume on the table and a stage around the player, and the one game they share |
-| `GardenTable.kt`, `Scene.kt`, `Signs.kt`, `Life.kt`, `Touch*.kt` | The garden on the table: hands, shadows, signs at the beds, animals |
-| `Inside*.kt`, `SkyDome.kt` | The garden at its true size, under a sky that follows the sun |
-| `Panel.kt`, `Ui*.kt` | The page beside the garden. `UiOwn.kt` has the pages of the player's own garden |
-| `Sounds.kt` | The score and the sounds, each placed where it comes from |
+| `App.kt` | The volume, the stage, and the way from one to the other |
+| `GardenTable.kt`, `Scene.kt`, `Signs.kt`, `Touch*.kt` | The model: hands, shadows, signs, the solved moment |
+| `Rays*.kt` | The sun thieves |
+| `Inside*.kt`, `Sward.kt`, `SkyDome.kt` | The full-size garden, its lawn and its sky |
+| `Tour*.kt` | The tour |
+| `Panel.kt`, `Ui*.kt` | The page beside the garden |
+| `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
 
-The core is tested on its own. The tests hold the sun against known heights and day lengths, and check
-that what each garden says about the sun is true. For every garden they try all the ways to solve it in one
-move or two, and 100,000 random layouts. They fail if a garden solves itself, cannot be solved in the moves
-it promises, or is clearly easier than the one before. The solver has to find its way out of any muddle, in under
-three seconds a hint. The tests of `app` play whole games through `Game.kt`, without a headset.
+No model, texture or sound was downloaded: all come from the scripts in `models` and `tools`.
+
+## Build and test
+
+Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleDebug   # needs the Android SDK, platform 35
+./gradlew :core:test :app:testDebugUnitTest   # 179 tests, no headset needed
+./gradlew :app:assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The APK lands in `app/build/outputs/apk/debug`. Install it on a PICO headset or in the PICO Emulator
-with `adb install`.
+The tests hold the sun against known heights and day lengths, and check what the gardens say about it. For every garden they
+try all solutions of one or two moves and 100,000 random layouts. They fail if a garden cannot be solved, promises
+the wrong number of moves, or is clearly easier than the one before. They also play whole games and the tour.
 
-## Playing
+A debug build can be started in one place, after `adb shell am force-stop com.erwannl.sixhours`:
 
-Drag the sun to look at another hour. Drag what you can move, tap it to turn it. A bed
-shows who takes its light while you hold it, when you tap it and when you press its sign: the next tap turns it.
-"Undo" takes back one drag or one turn at a time, and "Reset" can be undone as well.
+| Extra | What it opens |
+| --- | --- |
+| `--ei level 4` | Garden 4, of 12 |
+| `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
+| `--ez tour true` | The tour |
 
-Close the game whenever you like: it opens again on the same garden, with everything where you left it.
-
-## Sound
-
-Every sound comes from the thing that makes it: the sun plays one note for each step of its climb, a
-bed chimes when it gets the hours it wants, a shed lands with the knock of wood and a tree with a
-rustle. A quiet score follows the day, from a dawn pad to a thumb piano at noon and a warm dusk, and
-gains a voice as the beds become happy. Birds sing in the tree at dawn, bees visit the beds at
-midday, and crickets wake in the lawn at sunset. All of it is made from scratch by
-`tools/make_sounds.py`, so there is nothing to license.
+It also writes its frame rate to the log every ten seconds: `adb logcat -s SixHours`.
 
 ## AI
 
-The code was written with Claude Code (Claude Opus 5.6).
+AI agents wrote the code, the scripts and the texts: Claude Code, running Claude Opus 5.6. A person set the goal, chose the
+direction and decided what to publish. No AI runs inside the game. [AGENT_LOOP.md](AGENT_LOOP.md) describes the
+work, with commits to check it against.
 
 ## Licence
 
