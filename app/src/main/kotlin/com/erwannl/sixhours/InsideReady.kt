@@ -47,8 +47,8 @@ fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level
 /** The lawn blade by blade, in place of the quick picture that is there before. Too late if the garden has changed. */
 suspend fun InsideScene.refine(context: Context, game: Game) {
     val painted = garden
-    val picture = Visit.lawn.paint(context, painted, game.sun)
-    showGround(picture) { garden == painted && !game.placing }
+    val lawn = Visit.lawn.paint(context, painted, game.sun)
+    if (garden == painted && !game.placing) showLawn(lawn)
 }
 
 /** Fills the scene. Better a garden with something missing than a player left at the door. */
@@ -65,7 +65,9 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             val soil =
                 async {
                     painter = Visit.lawn.keeper(context)
-                    withContext(Dispatchers.Default) { painter!!.quickly(Visit.light.of(garden, sun)) }
+                    // After a trip to the table the fine one is still there.
+                    if (Visit.lawn.ready(garden, sun) != null) null
+                    else withContext(Dispatchers.Default) { painter!!.quickly(Visit.light.of(garden, sun)) }
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
@@ -75,7 +77,10 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             sky.showAir(air.await())
             steps.done("air")
             moveSun(direction)
-            showGround(soil.await())
+            val coarse = soil.await()
+            val fine = Visit.lawn.ready(garden, sun)
+            if (fine != null) showLawn(fine)
+            else showGround(coarse ?: withContext(Dispatchers.Default) { painter!!.quickly(Visit.light.of(garden, sun)) })
             steps.done("sky and ground")
             loaded.await()
             steps.done("models")

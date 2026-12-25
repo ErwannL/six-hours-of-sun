@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import sixhours.Kind
 import sixhours.LEVELS
@@ -37,6 +38,27 @@ class TableCostTest {
             assertTrue(drawn.size + shadows.size < 130, "${level.title}: ${drawn.size} + ${shadows.size}")
             assertTrue(triangles < 260_000, "${level.title}: $triangles")
         }
+    }
+
+    @Test
+    fun `the first table asks for few pictures, and for the same shapes as the full-size garden`() {
+        for (level in LEVELS) {
+            val names = level.garden.things.flatMap { modelsOf(it, level.place) }.toSet()
+            val size = listOf("plot", "lawn").sumOf { file(it).pictureBytes } + names.sumOf { file("table/$it").pictureBytes }
+            println("${level.title}: ${size / 1_000_000} MB of pictures on the first table")
+            assertTrue(size < 45_000_000, "${level.title}: $size")
+            for (name in names) {
+                assertEquals(file(name).parts.map { Triple(it.name, it.triangles, it.points) }, file("table/$name").parts.map { Triple(it.name, it.triangles, it.points) }, name)
+            }
+        }
+    }
+
+    @Test
+    fun `a bed first shows its own mood`() {
+        val bed = LEVELS[0].garden.beds[0]
+        assertEquals(listOf("bed", "tomato"), modelsOf(bed, LEVELS[0].place, happy = true))
+        assertEquals(listOf("bed", "tomato_sad"), modelsOf(bed, LEVELS[0].place, happy = false))
+        assertEquals(listOf("bed", "tomato", "tomato_sad"), modelsOf(bed, LEVELS[0].place))
     }
 
     @Test

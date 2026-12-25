@@ -16,7 +16,6 @@ import com.pico.spatial.core.ecs.anchor.AnchorTarget
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
-import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.Resource
 import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.ecs.resource.TextureResource
@@ -648,18 +647,32 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     private var ground: TextureResource? = null
+    private var fine: FineLawn? = null
 
-    /**
-     * The fine picture has four million dots. To copy them takes seconds, so it is not the main thread that does it,
-     * and by then it may not be [wanted] any more.
-     */
-    suspend fun showGround(bitmap: Bitmap, wanted: () -> Boolean = { true }) {
+    /** The coarse picture of the lawn, for a garden that is changing. */
+    suspend fun showGround(bitmap: Bitmap) {
         // Not to be cancelled, or nobody would close what was made.
         val next = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(bitmap) }
-        if (closed || !wanted()) return next.close()
+        if (closed) return next.close()
         turf.setBaseColorTexture(next)
-        ground?.close()
+        leaveGround()
         ground = next
+    }
+
+    /** The fine one, which other visits show too. */
+    fun showLawn(lawn: FineLawn) {
+        if (closed || lawn === fine || !lawn.texture.valid) return
+        lawn.show()
+        turf.setBaseColorTexture(lawn.texture)
+        leaveGround()
+        fine = lawn
+    }
+
+    private fun leaveGround() {
+        ground?.takeIf { it.valid }?.close()
+        ground = null
+        fine?.hide()
+        fine = null
     }
 
     fun moveSun(direction: Vec) {
@@ -710,7 +723,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         closed = true
         if (root.valid) root.destroy(true)
         sky.close()
-        (made + turf + earth + window + body + wings + petalColours + brass + red + listOfNotNull(ground)).forEach { if (it.valid) it.close() }
+        (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
+        leaveGround()
         models.release(place.house)
     }
 }
@@ -735,7 +749,7 @@ val Prop.model
 /** Where a pinch can take this, in garden metres around its foot. */
 /** What cannot be moved can be pinched too, and then moves the sun: a hand never reaches through a wall. */
 private fun Entity.canBePinched(thing: Thing) {
-    components.set(CollisionComponent(thing.shapes(), PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+    components.set(CollisionComponent(thing.shapes(), touch()))
     components.set(InteractableComponent())
 }
 
@@ -778,7 +792,7 @@ private fun pinchRoom(): Entity {
             wall(size, 0.1f, size, 0f, -0.05f, 0f) +
             wall(size, 0.1f, size, 0f, size, 0f)
     return Entity().apply {
-        components.set(CollisionComponent(walls, PhysicsMaterialResource(0.5f, 0.5f, 0f)))
+        components.set(CollisionComponent(walls, touch()))
         components.set(InteractableComponent())
     }
 }

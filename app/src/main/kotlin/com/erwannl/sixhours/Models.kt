@@ -2,6 +2,9 @@ package com.erwannl.sixhours
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.pico.spatial.core.ecs.DynamicShadowComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
@@ -13,6 +16,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Crop
 import sixhours.Kind
 import sixhours.Place
@@ -42,6 +46,10 @@ internal fun <T : Resource> kept(name: String, make: () -> T): T =
         it.toGlobal()
         kept[name] = it
     }
+
+/** The same if it is there, and nothing otherwise. */
+@Suppress("UNCHECKED_CAST")
+internal fun <T : Resource> keptAlready(name: String): T? = kept[name]?.takeIf { it.valid } as T?
 
 /**
  * The models made by the scripts in models/. Each is loaded once for as long as the app runs, then copied
@@ -85,6 +93,13 @@ class Models {
 
     fun has(wanted: Collection<String>) = originals.keys.containsAll(wanted)
 
+    /** The file that is best for a table now: [name] itself if it is here, or else its twin with small pictures. */
+    fun onTable(name: String) = if (name in originals) name else TWIN + name
+
+    /** How many models came so far, for whoever waits for a better one. */
+    var came by mutableIntStateOf(0)
+        private set
+
     /** Loads side by side what is not here yet. A model that cannot be loaded is left out: the rules go on. */
     suspend fun fetch(wanted: Collection<String>) {
         start(wanted).awaitAll()
@@ -109,7 +124,11 @@ class Models {
 
     private suspend fun load(file: String) {
         try {
-            original(file)?.let { originals[file] = it }
+            // A model whose answer got lost is asked for again, rather than waited for without an end.
+            withTimeoutOrNull(LOST) { original(file) }?.let {
+                originals[file] = it
+                came++
+            } ?: Log.w("SixHours", "model $file did not come")
         } finally {
             coming.remove(file)
         }
@@ -122,6 +141,10 @@ class Models {
             Original(entity, share(entity, file)).also { steps.done("loaded") }
         } catch (e: ResourceLoadingException) {
             Log.e("SixHours", "no model $file", e)
+            null
+        } catch (e: UninitializedPropertyAccessException) {
+            // Asked for before the engine is there. The table asks again.
+            Log.w("SixHours", "too early for model $file", e)
             null
         }
     }
@@ -159,6 +182,20 @@ class Models {
     }
 }
 
+/** Where the twins are that models/table.py makes: the same shapes, with pictures as fine as the table shows them. */
+private const val TWIN = "table/"
+
+/** Whether this is such a twin. */
+val String.isTwin
+    get() = startsWith(TWIN)
+
+/** The model that this file shows, whether it is the twin or not. */
+val String.model
+    get() = removePrefix(TWIN)
+
+/** After so long without an answer a model is asked for again, in milliseconds. */
+private const val LOST = 40_000L
+
 /** Houses are built from what each place has under its feet. */
 val Place.house
     get() = "house_" + style.name.lowercase()
@@ -166,13 +203,16 @@ val Place.house
 val Crop.model
     get() = name.lowercase()
 
-/** The files that make up [thing]. */
-fun modelsOf(thing: Thing, place: Place) =
+/** The files that make up [thing]. Of a bed only what it shows first, if it is known whether it is [happy]. */
+fun modelsOf(thing: Thing, place: Place, happy: Boolean? = null) =
     when (thing.kind) {
         Kind.HOUSE -> listOf(place.house)
-        Kind.BED -> thing.crop!!.model.let { listOf("bed", it, "${it}_sad") }
+        Kind.BED -> thing.crop!!.model.let { well -> listOf("bed") + listOf(well, "${well}_sad").filterIndexed { i, _ -> happy == null || happy == (i == 0) } }
         else -> listOf(thing.kind.name.lowercase())
     }
+
+/** The models of a whole garden, as it looks to somebody who stands in it. */
+fun List<Thing>.atFullSize(place: Place) = flatMap { modelsOf(it, place) }.distinct()
 
 /** This entity and everything under it. */
 fun Entity.family(): List<Entity> = listOf(this) + getChildren().flatMap { it.family() }

@@ -1,7 +1,6 @@
 package com.erwannl.sixhours
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.Box
@@ -13,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -97,11 +97,16 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val touch = remember { TourTouch(tour) }
     var standing by remember { mutableIntStateOf(-1) }
     var painted by remember { mutableStateOf(false) }
+    // The hour of the first morning, which goes by while the first garden comes up.
+    var dawn by remember { mutableStateOf(Visit.sunrise()) }
+    val openingNow by rememberUpdatedState(opening)
     TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside) { moment.skip(takesSun = true) }
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 
     LaunchedEffect(Unit) {
         steps.done("first frame")
+        // Which plants come first depends on it.
+        scene.showHappy(game.happyNow)
         scene.load(game.garden.things, game.level.place)
         steps.done("tray and lawn")
         var built: Any? = null
@@ -124,6 +129,13 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         withTimeoutOrNull(1000) { repeat(2) { withFrameNanos {} } }
         steps.done("it stands")
         onStands()
+    }
+    LaunchedEffect(Unit) {
+        // What the player does not see yet, and better pictures for what they see.
+        snapshotFlow { standing to Visit.models.came }
+            .collectLatest { (level, _) ->
+                if (level >= 0) scene.finish { !game.placing && !game.touring && !openingNow && !Visit.inside }
+            }
     }
     LaunchedEffect(Unit) { snapshotFlow { Visit.shrinking }.collect { scene.root.shown(!it) } }
     LaunchedEffect(Unit) { scene.loadAnimals() }
@@ -152,6 +164,24 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     LaunchedEffect(Unit) { snapshotFlow { game.sun }.collect { scene.drawArc(it) } }
     LaunchedEffect(Unit) {
+        // The sun comes up over a table that is still empty, and the shadows are there when the things come.
+        val sun = game.sun
+        val aim = game.hour
+        if (dawn != null) {
+            var part = 0f
+            var last = withFrameNanos { it }
+            // Whoever takes the sun, or opens another garden, has it at once.
+            while (part < 1 && game.hour == aim && game.sun === sun) {
+                val eased = part * part * (3 - 2 * part)
+                val hour = sun.sunrise + (aim - sun.sunrise) * eased
+                dawn = hour
+                scene.moveSun(sun.direction(hour), coarse = true)
+                val now = withFrameNanos { it }
+                part += ((now - last) / 1e9f).coerceAtMost(0.1f) / DAWN
+                last = now
+            }
+            dawn = null
+        }
         snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
     }
     LaunchedEffect(Unit) {
@@ -168,10 +198,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
     LaunchedEffect(Unit) {
-        val lawn =
-            withContext(Dispatchers.IO) {
-                context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) }
-            }
+        val lawn = Visit.lawn.onTable(context)
         // The shadows are the real sun's work. The picture only holds the light of a whole day.
         snapshotFlow { Triple(game.garden, game.sun, game.placing) }
             .conflate()
@@ -192,7 +219,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             scene.tick(seconds)
             thieves.tick(seconds)
-            scene.showTrail(!knowsSun && game.page == 0, game.sun, game.hour)
+            scene.showTrail(!knowsSun && game.page == 0 && dawn == null, game.sun, game.hour)
             last = now
         }
     }
@@ -256,7 +283,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 }
             }
             AttachmentPanel(CAPTION) { TableCaption(tour) }
-            AttachmentPanel(HOUR) { HourSign(game) }
+            AttachmentPanel(HOUR) { HourSign { dawn ?: game.hour } }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") {
                     SignFace(game, sign, signWidth) {
@@ -274,6 +301,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         },
     )
 }
+
+/** How long the first morning takes, in seconds: about as long as the first garden needs to come. */
+private const val DAWN = 5f
 
 private const val TAG = "SixHours"
 private const val PANEL = "panel"

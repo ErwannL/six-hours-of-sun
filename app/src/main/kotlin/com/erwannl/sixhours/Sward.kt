@@ -3,7 +3,9 @@ package com.erwannl.sixhours
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.pico.spatial.core.ecs.resource.TextureResource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -127,24 +129,65 @@ class LightKept {
             ?: SunMap(garden, sun).also { last = Triple(garden, sun, it) }
 }
 
-/** The fine lawn of the full-size garden. It takes seconds, so the last one is kept. */
+/**
+ * The fine picture of a lawn as the headset has it: four million dots, and seconds of work. Every visit to the same
+ * garden shows the same one. It goes when there is a [newer] one and nobody shows it any more. Main thread only.
+ */
+class FineLawn(val garden: Garden, val sun: Sun, val texture: TextureResource) {
+    private var shown = 0
+    private var old = false
+
+    fun show() {
+        shown++
+    }
+
+    fun hide() {
+        shown--
+        tidyUp()
+    }
+
+    fun newer() {
+        old = true
+        tidyUp()
+    }
+
+    private fun tidyUp() {
+        if (old && shown <= 0 && texture.valid) texture.close()
+    }
+}
+
+/** Both lawns, painted before anybody asks. The fine one of the full-size garden takes seconds, so the last is kept. */
 class LawnAhead {
-    private class Painted(val garden: Garden, val sun: Sun, val picture: Bitmap)
 
     private val oneAtATime = Mutex()
     private var keeper: Greenkeeper? = null
-    private var last: Painted? = null
+    private var last: FineLawn? = null
+    private var small: Lawn? = null
+    private val oneSmall = Mutex()
 
     suspend fun keeper(context: Context) = oneAtATime.withLock { withContext(Dispatchers.Default) { hire(context) } }
 
     private fun hire(context: Context) = keeper ?: Greenkeeper(context).also { keeper = it }
 
-    /** The picture for [garden] on the day of [sun]: the last one, if nothing has changed since. */
-    suspend fun paint(context: Context, garden: Garden, sun: Sun): Bitmap =
+    /** For the table, which needs nothing else from here. */
+    suspend fun onTable(context: Context): Lawn =
+        oneSmall.withLock {
+            small ?: withContext(Dispatchers.IO) { context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) } }.also { small = it }
+        }
+
+    /** The one for [garden] on the day of [sun], if it is there already. */
+    fun ready(garden: Garden, sun: Sun) = last?.takeIf { it.garden == garden && it.sun === sun && it.texture.valid }
+
+    /** The same, painted now if it is not. */
+    suspend fun paint(context: Context, garden: Garden, sun: Sun): FineLawn =
         oneAtATime.withLock {
-            last?.takeIf { it.garden == garden && it.sun === sun }?.let { return it.picture }
-            withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), plainly = false) }
-                .also { last = Painted(garden, sun, it) }
+            ready(garden, sun)?.let { return it }
+            val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), plainly = false) }
+            // To copy it takes seconds too. Not to be cancelled, or nobody would close what was made.
+            val texture = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(picture) }
+            texture.toGlobal()
+            last?.newer()
+            FineLawn(garden, sun, texture).also { last = it }
         }
 }
 

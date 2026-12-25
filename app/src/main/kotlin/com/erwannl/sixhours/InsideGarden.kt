@@ -348,7 +348,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
-            AttachmentPanel(HOUR) { HourSign(game) }
+            AttachmentPanel(HOUR) { HourSign { game.hour } }
             scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed.id) } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { ThiefFace(name, perMetre * NAME_SHARP) } }
         },
@@ -361,7 +361,7 @@ private suspend fun animate(seconds: Double, show: (Double) -> Unit) {
     var last = withFrameNanos { it }
     while (part < 1) {
         val now = withFrameNanos { it }
-        part = (part + ((now - last) / 1e9).coerceAtMost(0.07) / seconds).coerceAtMost(1.0)
+        part = (part + ((now - last) / 1e9).coerceAtMost(0.1) / seconds).coerceAtMost(1.0)
         last = now
         show(part)
     }

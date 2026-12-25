@@ -295,7 +295,7 @@ private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> U
 
 /** The hour, carried by the sun itself. */
 @Composable
-fun HourSign(game: Game) {
+fun HourSign(hour: () -> Double) {
     val shape = RoundedCornerShape(50)
     Row(
         Modifier.clip(shape).background(PaperLight).border(2.dp, Brass, shape).padding(start = 10.dp, end = 16.dp, top = 5.dp, bottom = 5.dp),
@@ -303,6 +303,6 @@ fun HourSign(game: Game) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Sketch(SUN, Modifier.size(26.dp), Brass)
-        Words(clock(game.hour), 28, weight = FontWeight.Bold)
+        Words(clock(hour()), 28, weight = FontWeight.Bold)
     }
 }
