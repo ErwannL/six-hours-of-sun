@@ -112,10 +112,15 @@ object Visit {
 
     /**
      * Asks for the first table before there is a volume to put it in: the models come while the system is still
-     * opening it. What this does not manage, the table asks for again.
+     * opening it. What this does not manage, the table asks for again. That is also how it goes right after the
+     * headset was switched on: until the table is on show, the app stays as small as it can.
      */
     fun warmUp(context: Context) {
         if (warm) return
+        if (Memory.justStarted || Memory.short) {
+            Log.i(TAG, "nothing comes ahead: the headset is short of memory, or was only just switched on")
+            return
+        }
         warm = true
         models.startTable(game.garden.things, game.level.place, game.happyNow)
         val garden = game.garden

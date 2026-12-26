@@ -90,6 +90,9 @@ class SkyDome {
     private val lamp = Entity()
     private val sunlight = DirectionalLightComponent(Color4(1f, 0.91f, 0.74f, 1f), SUNLIGHT, true)
     private var picture: TextureResource? = null
+
+    /** The one on the veil: the same, unless it is closed over everything. */
+    private var worn: TextureResource? = null
     private var everywhere: StageEnvironmentLightingComponent? = null
 
     init {
@@ -160,7 +163,7 @@ class SkyDome {
         }
     }
 
-    /** Closes the sky over everything, from 0, open, to 1. Its colours are those of the hour, and it never turns while it is seen. */
+    /** Closes the sky over everything, from 0, open, to 1. Its colours are those of the hour when it began to close, and it never turns while it is seen. */
     fun cover(part: Float) {
         if (part == covered || !haze.valid) return
         if (covered == 0f) veil.quaternion = entity.quaternion
@@ -173,6 +176,8 @@ class SkyDome {
             }
         }
         covered = part
+        // Whatever hour it is by now behind the veil: that shows as the sky opens, and nobody sees the day race by.
+        if (part == 0f) wearAir()
         haze.setOpacity(part)
         veils.forEach { it.enabled = part > 0f }
         // The sun and the clouds would shine through.
@@ -236,9 +241,18 @@ class SkyDome {
 
     fun showAir(next: TextureResource) {
         air.setBaseColorTexture(next)
-        haze.setBaseColorTexture(next)
-        picture?.close()
+        picture?.let { if (it !== worn) it.close() }
         picture = next
+        if (covered == 0f) wearAir()
+    }
+
+    /** The veil keeps its colours for as long as it is seen, and then takes those of the hour. */
+    private fun wearAir() {
+        val next = picture ?: return
+        if (next === worn) return
+        haze.setBaseColorTexture(next)
+        worn?.close()
+        worn = next
     }
 
     /** Clouds drift too slowly to be felt, only noticed after a while. */
@@ -248,7 +262,7 @@ class SkyDome {
 
     /** Comes after the entities are gone. */
     fun close() {
-        (listOf(air, haze, clouds, disc, glow) + listOfNotNull(picture)).forEach { if (it.valid) it.close() }
+        (listOf(air, haze, clouds, disc, glow) + setOfNotNull(picture, worn)).forEach { if (it.valid) it.close() }
     }
 
     companion object {

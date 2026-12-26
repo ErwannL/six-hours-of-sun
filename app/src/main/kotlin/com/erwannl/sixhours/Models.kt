@@ -75,7 +75,7 @@ class Models {
     private val coming = mutableMapOf<String, Deferred<Unit>>()
     private val scope = MainScope()
 
-    /** Held by the one that is being loaded while memory is short. */
+    /** Held by the one that is being loaded while memory is short, or soon may be. */
     private val oneByOne = Mutex()
 
     /** Something on the table must not stutter now: what nobody waits for comes later. */
@@ -135,7 +135,7 @@ class Models {
             // A model whose answer got lost is asked for again, rather than waited for without an end.
             val model =
                 // Side by side their files and pictures are all there at once, before the first of them is done.
-                if (Memory.short) oneByOne.withLock { withTimeoutOrNull(LOST) { original(file) } }
+                if (Memory.short || Memory.justStarted) oneByOne.withLock { withTimeoutOrNull(LOST) { original(file) } }
                 else withTimeoutOrNull(LOST) { original(file) }
             model?.let {
                 originals[file] = it

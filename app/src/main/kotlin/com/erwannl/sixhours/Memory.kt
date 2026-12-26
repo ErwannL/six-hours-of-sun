@@ -2,6 +2,7 @@ package com.erwannl.sixhours
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import java.io.File
 import java.io.IOException
@@ -31,7 +32,17 @@ object Memory {
             last = short
             return short
         }
+
+    /**
+     * Whether the headset was switched on just now. Everything else starts then too, and until this app is on show it
+     * is among the first that Android closes, even if there still was memory a few seconds before.
+     */
+    val justStarted
+        get() = isJustStarted(SystemClock.elapsedRealtime())
 }
+
+/** The headset needs about a minute to start, and Android as long again to calm down. */
+internal fun isJustStarted(sinceStart: Long) = sinceStart < 180_000
 
 /** All the swap there is and how much of it is free, in kilobytes. Nothing, if the system does not tell. */
 private fun swap(): Pair<Long, Long> =
