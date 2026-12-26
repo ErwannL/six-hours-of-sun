@@ -11,7 +11,7 @@ The first ten commits carry Erwann's name as author, the later ones Claude's. Cl
 audit -> brief -> agents, each in its own worktree -> checks -> merge -> review -> emulator -> look -> next round
 ```
 
-**1. Audit.** An agent judged version 1, and the first draft of version 2 (`59895d6`), as a demanding contest judge would. It marked what it had seen, what it had measured and what was only its opinion.
+**1. Audit.** An agent judged version 1, the first draft of version 2 (`59895d6`) and a later version 2 (`c428b2e`) as a demanding contest judge would. It marked what it had seen, what it had measured and what was only its opinion.
 
 **2. Brief.** The findings became one short file for the building agents: the goal, the style, the commands, and the limits. Some of its real lines:
 
@@ -49,19 +49,29 @@ A later round, again six areas, all from commit `7a32d38`:
 | `v2d-story` | The letters | `37751d6` |
 | `v2d-tour` | The tour that plays itself | `b4cb74b` `02db880` |
 
+The last round, five areas, all from commit `c428b2e`. The judge had asked for each of them:
+
+| Branch | Area | Commits |
+| --- | --- | --- |
+| `v3-keep` | A start that waits for memory, one garden at a time on the way back, better first looks | `93f1573` `c570b21` |
+| `v3-sky` | The sun's path in the sky, and the garden seen from the place of a bed | `b927bab` `94a603e` `c2c7688` |
+| `v3-lesson` | The hand of light that shows the first garden | `403ecef` |
+| `v3-places` | A country for each of the six places | `8b91d37` |
+| `v3-sense` | Shade that is heard, and ticks of the controller | `5c01e5a` |
+
 Smaller rounds before and after these fixed what reviews and the emulator had shown.
-The branch names are local. The commits are in the history of `main`.
+The branch names are local. The commits of the first two tables are in the history of `main`, those of the last one on the branch `v2`.
 
 **4. Checks.** `tools/check.sh` runs what a machine can decide:
 
-- **Tests** of the sun, the shadows, the rules and the game: 194 at commit `94f4828`.
+- **Tests** of the sun, the shadows, the rules and the game: 257 at commit `6023e34`.
 - **The solver.** Every garden must be solvable in the number of moves we promise, and not clearly easier than the one before.
 - **The build.**
 - **The models.** `models/check.py` compares the shadow of each house, shed, fence and tree with the shadow the rules count. Above the limit, the check fails. Faces that may flicker only give a warning, and some models still have a few.
 
-**5. Merge.** The lead agent brings the branches together and connects the parts. First round: `2de123d` (sound), `f1c7cd5` (levels), `20266f4` (touch), `c2490da` (inside) and `744c561` (panel, and the wiring between all six). The models went straight onto `v2`. Later round: `268af31` to `2e83669`.
+**5. Merge.** The lead agent brings the branches together and connects the parts. First round: `2de123d` (sound), `f1c7cd5` (levels), `20266f4` (touch), `c2490da` (inside) and `744c561` (panel, and the wiring between all six). The models went straight onto `v2`. Later round: `268af31` to `2e83669`. Last round: `586128d` (sky), `09b018e` (sense), `0aa7593` (lesson) and `d2c53bb` (places). `v3-keep` came first and needed no merge.
 
-**6. Review.** Another agent reads the code and ranks its findings. It says how sure it is of each: read in the code, read in the SDK, or a guess for the emulator to settle. One finding in the version 2 base: plants would stop reacting from the fourth garden on, because the game looked them up by a name that two beds shared. A second review read the merged game, and `5c27b1a` holds its fixes.
+**6. Review.** Another agent reads the code and ranks its findings. It says how sure it is of each: read in the code, read in the SDK, or a guess for the emulator to settle. One finding in the version 2 base: plants would stop reacting from the fourth garden on, because the game looked them up by a name that two beds shared. A second review read the merged game, and `5c27b1a` holds its fixes. After the last round a review mended four things: waits that could have had no end (`a1309ca`), two tables that both wanted the hand of light (`6851ff1`), too much loading for the tour (`9813312`), and sounds that did not follow a player into a bed (`d9fd0b0`).
 
 **7. Look.** The app is installed in the official PICO emulator, played and photographed. The agent looks at the pictures and reads the log. What it sees goes into the next round.
 
@@ -89,15 +99,26 @@ Version 2:
 | `344a441`, `7a32d38` | An empty room, then black, on the way into the garden | It is made ready while the table is on show, and the table stays until the garden can be seen |
 | `4931ee8` | At full size the beds could not be taken, and the page with the way back was missing | Pages are hidden by scale, and touch shapes are set again after the growing |
 | `bcc4181`, `17fce77` | An empty room on the way back, and more than one table | The small garden stays until the table stands, and only one table is kept |
+| `c428b2e` | The emulator reported the head at zero every time, so code that used its place could not be tried | That code is taken out |
+| `c570b21` | Android closed the first launch after a boot, and two gardens showed at once on the way back | Large models wait until the table stands and memory is there. The small garden shrinks to a seed before the table grows from one. |
+| `445b254` | From a bed the first look was a door and nothing else, and the table opened at the ceiling for a player who had looked up | The first look goes to the edge of what takes the sun, and the table waits until the eyes are down |
+| `4d2ef67`, `4153cdd` | The player tried it and walked through the house, the tree and the ground | Walls, trunks and beds stop the player, and nobody flies |
+| `6023e34` | Since then ten gardens pushed the player out of the bed they had just sat down in, and the page was seen from behind | That bed no longer stops them, and a test sits down in every bed of every garden |
+
+The last row was found minutes after the build had gone public. The tests knew about walls and about beds, but not about both at once.
+Only the look at all twelve gardens showed it.
 
 ## What the last look measured
 
-In the emulator, on 25 December 2026, with the release build:
+In the emulator, on 26 December 2026, with the builds `51128d0` and `6023e34`. Between them only the place of the player in a bed has changed.
 
-- The garden stands around the player 7 to 11 seconds after the button is pressed.
-- A cold start takes about 13 seconds until the garden stands on the table.
-- Five trips into the garden and back: no crash, 341 MB before and 367 MB after.
-- Android closed the app once for lack of memory, when it was opened just after the emulator had started. The next start worked.
+- The first start on fresh data, a minute after the emulator had booted: the garden stands on the table after 7.8 seconds, and the lesson plays to its end.
+- The garden stands around the player 7 to 8 seconds after the button is pressed, and 17 in two gardens of eleven.
+- The way back to the table takes 4 to 6 seconds.
+- Frames a second, settled: 41 to 42 with the model, 47 to 48 at full size.
+- Eleven gardens in one run, in and back each time: no crash, 309 MB at the start and 349 MB at the end, flat after the fifth. Garden 12 was opened by itself.
+- The first look from a bed in each of the twelve gardens: the page is there and can be read.
+- Android can close the app if it is opened within seconds after the emulator has booted, for lack of memory. The next launch works.
 
 ## Run the checks
 
@@ -131,4 +152,6 @@ adb logcat -s SixHours
 
 - The game has not been tried on a real headset.
 - `tools/check.sh` does not measure frame rate or comfort.
-- In the emulator, the final build was opened at full size in gardens 1, 4, 7, 9 and 12, not in all twelve.
+- Nobody has felt the ticks of the controller, or judged the sounds by ear on a device.
+- Whoever runs at a wall faster than a person walks can see into it for up to half a second.
+- The lesson, the tour and the sounds were tried on `51128d0` and not again on `6023e34`.
