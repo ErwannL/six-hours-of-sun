@@ -54,7 +54,7 @@ class MemoryTest {
 
     @Test
     fun `right after the headset was switched on the app stays small`() {
-        assertTrue(isJustStarted(65_000))
-        assertFalse(isJustStarted(600_000))
+        assertTrue(isJustStarted(35_000))
+        assertFalse(isJustStarted(95_000))
     }
 }

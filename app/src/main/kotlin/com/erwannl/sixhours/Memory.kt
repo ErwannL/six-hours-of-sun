@@ -41,8 +41,8 @@ object Memory {
         get() = isJustStarted(SystemClock.elapsedRealtime())
 }
 
-/** The headset needs about a minute to start, and Android as long again to calm down. */
-internal fun isJustStarted(sinceStart: Long) = sinceStart < 180_000
+/** The emulator is ready after half a minute, and its memory is at its shortest in the half minute after that. */
+internal fun isJustStarted(sinceStart: Long) = sinceStart < 75_000
 
 /** All the swap there is and how much of it is free, in kilobytes. Nothing, if the system does not tell. */
 private fun swap(): Pair<Long, Long> =
