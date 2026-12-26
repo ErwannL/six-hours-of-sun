@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import sixhours.Crop
 import sixhours.Thing
 import sixhours.invitation
+import sixhours.onlyLeavesLit
 import sixhours.seenFrom
 import sixhours.until
 
@@ -127,14 +128,15 @@ fun BedsOwnWords(game: Game, bed: Thing) {
     val sun = game.sun
     val seen = remember(day) { game.garden.seenFrom(bed, sun) }
     val thief by remember(day) { derivedStateOf { seen.firstOrNull { game.hour < it.to }?.thief?.let(day.thieves::nameOf) } }
+    val skims by remember(day) { derivedStateOf { game.garden.onlyLeavesLit(bed, sun, game.hour) } }
     val over by remember(day) { derivedStateOf { !sun.neverSets && game.hour > sun.sunset - 0.01 } }
     val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, sun)) } }
     val mood = Mood.of(crop, day.hours)
     Words("As the ${crop.label.lowercase()} see${if (crop.label.endsWith("s")) "" else "s"} it", 24, weight = FontWeight.Bold, book = true)
     Words(
-        if (over) "The day is over" else thief?.let { "The $it takes the sun" } ?: "In the sun",
+        if (over) "The day is over" else thief?.let { "The $it takes the sun" } ?: if (skims) "Only the leaves have sun" else "In the sun",
         26,
-        color = if (!over && thief == null) BrassInk else ShadeInk,
+        color = if (!over && thief == null && !skims) BrassInk else ShadeInk,
         weight = FontWeight.Bold,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

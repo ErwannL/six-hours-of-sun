@@ -44,6 +44,15 @@ fun Garden.seenFrom(bed: Thing, sun: Sun): List<Span> {
 internal val EDGE_IN_VIEW = Math.toRadians(25.0)
 
 /**
+ * Whether the leaves of [bed] are in the sun at [hour] while most of its soil is not: the sun skims the roof. The rules
+ * count on the soil, so the hours stand still although the sun is in sight.
+ */
+fun Garden.onlyLeavesLit(bed: Thing, sun: Sun, hour: Double): Boolean {
+    val way = sun.direction(hour)
+    return isLit(Vec(bed.x, EYES_IN_BED, bed.z), way) && bed.bedPoints().count { isLit(it, way) } * 2 < BED_POINTS
+}
+
+/**
  * The place of [bed], looking to where most of its sun is lost: at the middle of the longest shadow the sun stands
  * right behind the thief. If that is so wide that the player would see nothing else, they look nearer to its edge,
  * where the sun goes or comes. A bed that nobody takes anything from looks to the sun of noon.

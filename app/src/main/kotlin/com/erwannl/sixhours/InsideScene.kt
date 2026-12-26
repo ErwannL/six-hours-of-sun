@@ -276,6 +276,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             val walks = pageWalks
             if (held == null && walks != null && walks.tick(inRoot(now), seconds.toDouble(), ::hasRoom)) showDesk()
         }
+        if (atRest && seat == null) turnSigns(inRoot(now).at)
         val next = Vec(gone.x, liftFor(eyes.y), gone.z).metres()
         if ((next - root.position).length() > 5e-4f) root.position = next
     }
@@ -719,6 +720,20 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun faceMarks(thing: Thing) = marks.face(aboutY(facing(spot.x - thing.x, spot.z - thing.z).toFloat()))
 
+    /** From where the signs are read, around the player's own place, and where they hang. */
+    private var reader = Vec(0.0, EYE_HEIGHT, 0.0)
+    private val signsAt = mutableMapOf<String, Vec>()
+
+    /** The signs turn to a player who walks: from behind, their words would be mirrored. */
+    private fun turnSigns(eyes: Vec) {
+        if (hypot(eyes.x - reader.x, eyes.z - reader.z) < 0.03) return
+        reader = Vec(eyes.x, EYE_HEIGHT, eyes.z)
+        signsAt.forEach { (id, at) ->
+            // Right under a sign there is no side to turn it to.
+            if (hypot(at.x - eyes.x, at.z - eyes.z) > 0.4) signs[id]?.lookAt(at.metres(), reader)
+        }
+    }
+
     fun carrySign(id: String, panel: Entity) {
         signs[id] = panel
         pages.addChild(panel)
@@ -727,17 +742,21 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun placeSigns() {
         val places = garden.signPlaces(spot, control, around)
-        signs.forEach { (id, sign) -> places[id]?.let { sign.showSign(it) } }
+        signs.forEach { (id, sign) -> places[id]?.let { sign.showSign(id, it) } }
     }
 
     /** The sign goes with its bed, right above the plants: its hours are what the player wants to see now. */
     private fun followSign(bed: Thing) {
         val crop = bed.crop ?: return
-        signs[bed.id]?.showSign(spot.around(Vec(bed.x, crop.tall + 0.55, bed.z)))
+        signs[bed.id]?.showSign(bed.id, spot.around(Vec(bed.x, crop.tall + 0.55, bed.z)))
     }
 
     /** Further signs are larger, to be read from here. */
-    private fun Entity.showSign(at: Vec) = face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 4.0).toFloat())
+    private fun Entity.showSign(id: String, at: Vec) {
+        signsAt[id] = at
+        face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 4.0).toFloat())
+        lookAt(at.metres(), reader)
+    }
 
     /** Where the names of those hang that take the light of a bed, around the player's feet, while the sun stands at [light]. */
     fun namePlaces(garden: Garden, thieves: List<String>, light: Vec) =
@@ -926,10 +945,17 @@ private fun Thing.shapes(): List<ShapeResource> {
 internal fun Entity.face(at: Vector3, size: Float, ahead: Float = 0f) {
     components[TransformComponent::class.java]?.apply {
         position = at
-        val up = atan2(at.y - EYE_HEIGHT.toFloat(), hypot(at.x, at.z + ahead))
-        eulerAngles = EulerAngles(Math.toDegrees(up.toDouble()).toFloat(), Math.toDegrees(atan2(-at.x, -at.z - ahead).toDouble()).toFloat(), 0f)
         scaleVector = Vector3(size, size, size)
     }
+    lookAt(at, Vec(0.0, EYE_HEIGHT, -ahead.toDouble()))
+}
+
+/** Turns a panel that hangs [at] a place on the stage to these [eyes]. */
+private fun Entity.lookAt(at: Vector3, eyes: Vec) {
+    val x = eyes.x - at.x
+    val z = eyes.z - at.z
+    components[TransformComponent::class.java]?.eulerAngles =
+        EulerAngles(Math.toDegrees(atan2(at.y - eyes.y, hypot(x, z))).toFloat(), Math.toDegrees(atan2(x, z)).toFloat(), 0f)
 }
 
 /** A room of invisible walls around the player: wherever a pinch points, it finds something to hold. */

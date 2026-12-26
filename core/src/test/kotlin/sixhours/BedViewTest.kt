@@ -100,4 +100,18 @@ class BedViewTest {
             Crop.entries.map { it.invitation },
         )
     }
+
+    @Test
+    fun `the page never says that the bed is in the sun while its hours stand still`() {
+        var skimmed = 0
+        for (seat in seats) for (i in 1 until 300) {
+            val hour = seat.sun.sunrise + seat.sun.dayLength * i / 300
+            val way = seat.sun.direction(hour)
+            val soil = seat.bed.bedPoints().count { seat.garden.isLit(it, way) }
+            val only = seat.garden.onlyLeavesLit(seat.bed, seat.sun, hour)
+            if (only) skimmed++
+            if (seat.garden.isLit(seat.eyes, way)) assertEquals(soil < 3, only)
+        }
+        assertTrue(skimmed > 0)
+    }
 }
