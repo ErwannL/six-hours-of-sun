@@ -64,7 +64,7 @@ The branch names are local. The commits of the first two tables are in the histo
 
 **4. Checks.** `tools/check.sh` runs what a machine can decide:
 
-- **Tests** of the sun, the shadows, the rules and the game: 258 at commit `f7048f5`.
+- **Tests** of the sun, the shadows, the rules and the game: 260 at commit `46ccf4d`.
 - **The solver.** Every garden must be solvable in the number of moves we promise, and not clearly easier than the one before.
 - **The build.**
 - **The models.** `models/check.py` compares the shadow of each house, shed, fence and tree with the shadow the rules count. Above the limit, the check fails. Faces that may flicker only give a warning, and some models still have a few.
@@ -105,8 +105,9 @@ Version 2:
 | `4d2ef67`, `4153cdd` | The player tried it and walked through the house, the tree and the ground | Walls, trunks and beds stop the player, and nobody flies |
 | `6023e34` | Since then ten gardens pushed the player out of the bed they had just sat down in, and the page was seen from behind | That bed no longer stops them, and a test sits down in every bed of every garden |
 | `f7048f5` | Signs were mirrored for a player behind them, and a page said "In the sun" while its hours stood still | The signs turn to the player, and the page says when only the leaves have sun |
+| `1789d28`, `46ccf4d` | The player tried it again and became a dwarf or a giant, since a mouse moves the head up and down. On film, a bed turned pale when one pointed at it | In the emulator the eyes stay at the height of a person. A bed at full size keeps its colours |
 
-The row before the last was found minutes after the build had gone public. The tests knew about walls and about beds, but not about both at once.
+The row about the bed was found minutes after the build had gone public. The tests knew about walls and about beds, but not about both at once.
 Only the look at all twelve gardens showed it.
 
 ## What the last look measured
