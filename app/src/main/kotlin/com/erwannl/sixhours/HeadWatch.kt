@@ -1,9 +1,12 @@
 package com.erwannl.sixhours
 
+import android.os.Build
 import android.util.Log
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
 import kotlin.math.atan2
 import kotlin.math.hypot
+import sixhours.EYES_BETWEEN
+import sixhours.EYES_OF_A_MOUSE
 import sixhours.Head
 import sixhours.Vec
 
@@ -26,6 +29,9 @@ class HeadWatch {
                 null
             }
     }
+
+    /** Between which heights this player can have their eyes. In the emulator a mouse moves the head, and nobody crouches. */
+    val eyesBetween = if (inEmulator) EYES_OF_A_MOUSE else EYES_BETWEEN
 
     /** None as long as the system does not know. */
     val now: Head?
@@ -62,5 +68,10 @@ class HeadWatch {
         }
     }
 }
+
+private val inEmulator =
+    listOf(Build.HARDWARE, Build.PRODUCT, Build.MODEL, Build.FINGERPRINT, Build.DEVICE).any { name ->
+        listOf("ranchu", "goldfish", "emulator", "emu64", "sdk_").any { it in name.lowercase() }
+    }.also { Log.i(TAG, "eyes of ${if (it) "the emulator" else "a headset"}: ${Build.HARDWARE}, ${Build.PRODUCT}, ${Build.MODEL}") }
 
 private const val TAG = "SixHours"

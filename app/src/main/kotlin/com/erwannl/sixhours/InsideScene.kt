@@ -277,7 +277,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             if (held == null && walks != null && walks.tick(inRoot(now), seconds.toDouble(), ::hasRoom)) showDesk()
         }
         if (atRest && seat == null) turnSigns(inRoot(now).at)
-        val next = Vec(gone.x, liftFor(eyes.y), gone.z).metres()
+        val next = Vec(gone.x, liftFor(eyes.y, head.eyesBetween), gone.z).metres()
         if ((next - root.position).length() > 5e-4f) root.position = next
     }
 
@@ -290,7 +290,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     /** As the garden's own stage has it, which has gone along with the player. */
-    private fun inRoot(head: Head) = head.copy(at = head.at - Vec(gone.x, liftFor(head.at.y), gone.z))
+    private fun inRoot(now: Head) = now.copy(at = now.at - Vec(gone.x, liftFor(now.at.y, head.eyesBetween), gone.z))
 
     /** Whether a page can be read at this place on the stage, or stands in a wall. */
     private fun hasRoom(at: Vec): Boolean {

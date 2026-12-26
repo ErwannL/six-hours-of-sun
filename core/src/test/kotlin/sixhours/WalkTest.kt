@@ -2,6 +2,7 @@ package sixhours
 
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
@@ -143,5 +144,42 @@ class WalkTest {
                 assertTrue(shed.distance(drawn.x, drawn.z) > 0.15, "$turn degrees, look $i: ${shed.distance(drawn.x, drawn.z)}")
             }
         }
+    }
+
+    @Test
+    fun `with a mouse for a head nobody becomes a dwarf or a giant`() {
+        for (eyes in listOf(-3.0, 0.3, 1.2, 1.6, 1.65, 2.0, 6.0)) assertTrue(eyes - liftFor(eyes, EYES_OF_A_MOUSE) in 1.599..1.701)
+        assertEquals(0.0, liftFor(1.65, EYES_OF_A_MOUSE))
+        // On a headset somebody may really crouch.
+        assertEquals(0.0, liftFor(0.8))
+    }
+
+    /** The largest step between two pictures of a player who pushes at a wall, or walks along it. */
+    private fun shake(wayX: Double, wayZ: Double): Double {
+        val random = Random(3)
+        val solids = listOf(Solid(0.0, 0.0, 50.0, 2.0))
+        val walk = Walk(100.0)
+        fun head(t: Double) = at(wayX * t, 3.0 - wayZ * t)
+        var time = 0.0
+        var goneX = 0.0
+        var goneZ = 0.0
+        val seen = mutableListOf<Double>()
+        while (time < 4) {
+            val step = random.nextDouble(0.012, 0.035)
+            time += step
+            // The head is only told of fifty times a second.
+            val eyes = head(floor(time * 50) / 50)
+            val wish = at(eyes.x - goneX, eyes.z - goneZ)
+            val real = walk.follow(wish, solids, 0.05, step)
+            goneX += wish.x - real.x
+            goneZ += wish.z - real.z
+            if (time > 2) seen += head(time + 0.12).z - goneZ
+        }
+        return seen.zipWithNext { a, b -> abs(a - b) }.max()
+    }
+
+    @Test
+    fun `a wall holds without shaking`() {
+        for ((x, z) in listOf(0.0 to 1.5, 1.0 to 1.0, 1.5 to 0.4)) assertTrue(shake(x, z) < 0.06, "$x $z: ${shake(x, z)}")
     }
 }

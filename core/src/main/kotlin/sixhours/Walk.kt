@@ -2,6 +2,7 @@ package sixhours
 
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.exp
 import kotlin.math.hypot
 
 /** The room a head needs to what is as high as a wall, in metres. The eyes can be [HEAD_AHEAD] before what the system calls the head. */
@@ -19,6 +20,12 @@ const val WALK_AWAY = 9.0
 /** Between these heights over the ground a person has their eyes, from lying down to standing on tiptoe, in metres. */
 val EYES_BETWEEN = 0.3..2.0
 
+/**
+ * In an emulator a mouse moves the head, and whoever looks down and walks would sink into the grass, or rise over the
+ * roof when they look up. There is nobody who could really crouch, so the eyes stay at the height of somebody who stands.
+ */
+val EYES_OF_A_MOUSE = 1.6..1.7
+
 /** A person moves at most this far between two looks. More is a new place, not a way there. */
 private const val JUMP = 2.0
 
@@ -31,6 +38,9 @@ private const val STEP = 0.1
  */
 private const val SEEN_LATER = 0.12
 private const val FAST = 3.0
+
+/** The head is not told of as often as it is asked for, nor evenly. Its speed is taken over about so many seconds. */
+private const val STEADY = 0.1
 
 /** A block on the ground that nobody can walk through. */
 data class Solid(val x: Double, val z: Double, val halfX: Double, val halfZ: Double) {
@@ -65,9 +75,15 @@ class Walk(private val limit: Double = WALK_AWAY) {
     var at: Vec? = null
         private set
 
+    /** How fast the player goes, in metres a second, without the unevenness of the single looks. */
+    private var speedX = 0.0
+    private var speedZ = 0.0
+
     /** The player is somewhere else now, for another reason than their own feet. */
     fun forget() {
         at = null
+        speedX = 0.0
+        speedZ = 0.0
     }
 
     /**
@@ -96,10 +112,12 @@ class Walk(private val limit: Double = WALK_AWAY) {
             }
         }
         if (!stuck && seconds > 0) {
-            val far = hypot(to.x - from.x, to.z - from.z)
-            val ahead = if (far < 1e-9) 0.0 else minOf(far / seconds, FAST) * SEEN_LATER / far
-            val soonX = x + (to.x - from.x) * ahead
-            val soonZ = z + (to.z - from.z) * ahead
+            val part = 1 - exp(-seconds / STEADY)
+            speedX += ((to.x - from.x) / seconds - speedX) * part
+            speedZ += ((to.z - from.z) / seconds - speedZ) * part
+            val ahead = SEEN_LATER * minOf(1.0, FAST / hypot(speedX, speedZ).coerceAtLeast(1e-9))
+            val soonX = x + speedX * ahead
+            val soonZ = z + speedZ * ahead
             free(soonX, soonZ, solids)?.let { (freeX, freeZ) ->
                 val backX = x + freeX - soonX
                 val backZ = z + freeZ - soonZ
@@ -128,4 +146,4 @@ class Walk(private val limit: Double = WALK_AWAY) {
 }
 
 /** How far the garden goes up or down with a player whose [eyes] would be where no person on this ground has them. */
-fun liftFor(eyes: Double) = eyes - eyes.coerceIn(EYES_BETWEEN)
+fun liftFor(eyes: Double, between: ClosedFloatingPointRange<Double> = EYES_BETWEEN) = eyes - eyes.coerceIn(between)
