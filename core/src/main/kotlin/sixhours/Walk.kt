@@ -44,15 +44,15 @@ data class Solid(val x: Double, val z: Double, val halfX: Double, val halfZ: Dou
 }
 
 /**
- * Where nobody can walk: everything in the garden but what is in the hand, [held], and the [props] around it. [larger]
- * is how many times larger the garden is than it should be: then a head needs so much less room in it.
+ * Where nobody can walk: everything in the garden but the things with the ids [but], which are in the hand or have the
+ * player in their place, and the [props] around it. [larger] is how many times larger the garden is than it should be: then a head needs so much less room in it.
  */
-fun Garden.solids(props: List<PropAt> = emptyList(), held: String? = null, larger: Double = 1.0): List<Solid> {
+fun Garden.solids(props: List<PropAt> = emptyList(), but: Set<String?> = emptySet(), larger: Double = 1.0): List<Solid> {
     fun solid(x: Double, z: Double, halfX: Double, halfZ: Double, height: Double): Solid? {
         val room = (if (height * larger < CHEST) -LEANING else HEAD_ROOM) / larger
         return Solid(x, z, halfX + room, halfZ + room).takeIf { it.halfX > 0 && it.halfZ > 0 }
     }
-    return things.filter { it.id != held }.mapNotNull {
+    return things.filter { it.id !in but }.mapNotNull {
         val trunk = it.kind == Kind.TREE
         val height = if (it.kind == Kind.BED) 0.5 else it.kind.height
         solid(it.x, it.z, if (trunk) Thing.TRUNK else it.halfX, if (trunk) Thing.TRUNK else it.halfZ, height)

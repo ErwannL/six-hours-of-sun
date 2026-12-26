@@ -40,6 +40,11 @@ class PageWalksTest {
         assertTrue(wall(walks.at))
         assertEquals(hypot(page.x, page.z), hypot(walks.at.x, walks.at.z - 3.0), 1e-9)
         assertTrue(abs(walks.turn) in 25.0..180.0)
+        // The same for somebody who takes a new place all at once.
+        PageWalks(page).run {
+            putBack { it.x > 0.5 }
+            assertTrue(at.x > 0.5 && turn in -75.0..-25.0, "$turn")
+        }
         // No room anywhere: it stays where it is.
         assertFalse(PageWalks(page).run { (1..100).any { tick(head(0.0, 3.0), 0.02) { false } } })
     }

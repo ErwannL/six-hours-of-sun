@@ -34,9 +34,10 @@ class PageWalks(private val page: Vec) {
     private var stood = 0.0
     private var where = feet
 
-    fun putBack() {
+    /** To its place on arrival, or beside it if it has no room there: [free] tells. */
+    fun putBack(free: (Vec) -> Boolean = { true }) {
         feet = Vec(0.0, 0.0, 0.0)
-        turn = 0.0
+        turn = (SIDES.firstOrNull { free(Stand(0.0, it.toDouble()).toRoom(page)) } ?: 0).toDouble()
         aim = null
         stood = 0.0
     }

@@ -267,11 +267,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (firstHead == null) firstHead = inRoot(now)
         if (atRest) {
             val larger = if (seat == null) 1.0 else BED_LARGER
-            val these = listOf(garden, around, held, larger)
-            if (these != solidsOf) {
-                solidsOf = these
-                solids = garden.solids(around, held, larger)
-            }
+            feelSolids()
             val here = Vec(view.x, 0.0, view.z)
             val wish = view.toGarden(Vec(eyes.x - gone.x, 0.0, eyes.z - gone.z) * (1 / larger)) + here
             val real = steps.follow(wish, solids, lead = 2.0 * seconds / larger, seconds.toDouble())
@@ -282,6 +278,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
         val next = Vec(gone.x, liftFor(eyes.y), gone.z).metres()
         if ((next - root.position).length() > 5e-4f) root.position = next
+    }
+
+    /** What stops the player now. The bed whose place they have does not: it would push them out of it. */
+    private fun feelSolids() {
+        val these = listOf(garden, around, held, seat)
+        if (these == solidsOf) return
+        solidsOf = these
+        solids = garden.solids(around, setOf(held, seat), if (seat == null) 1.0 else BED_LARGER)
     }
 
     /** As the garden's own stage has it, which has gone along with the player. */
@@ -318,9 +322,6 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             goneBefore?.let { gone = it }
             goneBefore = null
         }
-        // Where it was on arrival. If that is too far away from the player's own place, it comes to them there.
-        pageWalks?.putBack()
-        showDesk()
     }
 
     private var way: Growing? = null
@@ -405,6 +406,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         things[seat]?.crops?.enabled = false
         view = if (bed == null) spot else garden.placeOf(bed, day)
         stand(if (bed == null) spot.standing() else view.inBed())
+        // Where it was on arrival. If that is too far away from the player's own place, it comes to them there.
+        feelSolids()
+        pageWalks?.putBack(::hasRoom)
+        showDesk()
         sky.entity.quaternion = aboutY(view.turn.toFloat())
         feelAgain()
         showHappy(happyIds)
