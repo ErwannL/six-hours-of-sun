@@ -52,7 +52,9 @@ fun Garden.placeOf(bed: Thing, sun: Sun): Spot {
     val day = seenFrom(bed, sun)
     val longest = day.filter { it.thief != null }.maxByOrNull { it.length }
     val middle = sun.around(longest?.let { (it.from + it.to) / 2 } ?: 12.0) ?: return Spot(bed.x, bed.z, 0.0, -1.0)
-    val edge = longest?.let { day.edgesOf(it) }.orEmpty().mapNotNull(sun::around).map { turnBetween(middle, it) }.minByOrNull { abs(it) } ?: 0.0
+    // A shadow that lasts from sunrise to sunset has no such hour. Then it is the end of the wall.
+    val edges = longest?.let { day.edgesOf(it) }.orEmpty().mapNotNull(sun::around).ifEmpty { longest?.thief?.let { this[it].endsFrom(bed) }.orEmpty() }
+    val edge = edges.map { turnBetween(middle, it) }.minByOrNull { abs(it) } ?: 0.0
     val look = middle + if (abs(edge) > EDGE_IN_VIEW) edge - EDGE_IN_VIEW * sign(edge) else 0.0
     return Spot(bed.x, bed.z, sin(look), -cos(look))
 }
@@ -61,6 +63,14 @@ fun Garden.placeOf(bed: Thing, sun: Sun): Spot {
 private fun List<Span>.edgesOf(shadow: Span): List<Double> {
     val i = indexOf(shadow)
     return listOfNotNull(shadow.from.takeIf { getOrNull(i - 1)?.thief == null && i > 0 }, shadow.to.takeIf { i < lastIndex && this[i + 1].thief == null })
+}
+
+/** In which directions the two ends of this thing are seen from [bed], as the sun's are given. */
+private fun Thing.endsFrom(bed: Thing): List<Double> {
+    val (wide, deep) = if (turned) kind.depth to kind.width else kind.width to kind.depth
+    val middle = atan2(x - bed.x, bed.z - z)
+    val corners = listOf(-1, 1).flatMap { a -> listOf(-1, 1).map { b -> turnBetween(middle, atan2(x + a * wide / 2 - bed.x, bed.z - (z + b * deep / 2))) } }
+    return listOf(middle + corners.min(), middle + corners.max())
 }
 
 /** In which direction the sun stands at [hour], from north by east. None if it is right overhead. */

@@ -39,7 +39,14 @@ class BedViewTest {
             fun aside(hour: Double) = (seat.inRoom(seat.eyes + seat.sun.direction(hour)) - Vec(0.0, EYE_HEIGHT, 0.0)).let { abs(atan2(it.x, -it.z)) }
             val edge = listOf(longest.from, longest.to).minOf(::aside)
             println("${seat.level.title}, ${seat.bed.id}: %.0f degrees from the middle, %.0f from an edge".format(Math.toDegrees(aside((longest.from + longest.to) / 2)), Math.toDegrees(edge)))
-            assertTrue(aside((longest.from + longest.to) / 2) < 1e-6 || edge < EDGE_IN_VIEW + 1e-6)
+            val straight = aside((longest.from + longest.to) / 2) < 1e-6
+            // What stands around a bed from morning to evening has no edge in the day, but the wall itself ends somewhere.
+            val thief = seat.garden[longest.thief!!]
+            val (wide, deep) = if (thief.turned) thief.kind.depth to thief.kind.width else thief.kind.width to thief.kind.depth
+            val corner = listOf(-1, 1).flatMap { a -> listOf(-1, 1).map { b -> Vec(thief.x + a * wide / 2, 0.0, thief.z + b * deep / 2) } }
+                .minOf { at -> (seat.inRoom(at) - Vec(0.0, EYE_HEIGHT, 0.0)).let { abs(atan2(it.x, -it.z)) } }
+            println("    a corner at %.0f".format(Math.toDegrees(corner)))
+            assertTrue(straight || edge < EDGE_IN_VIEW + 1e-6 || corner < EDGE_IN_VIEW + 1e-6)
             if (longest.length > 0.5) assertTrue(seat.garden[longest.thief!!].shades(seat.eyes, way), "${seat.level.title}, ${seat.bed.id}")
         }
     }
