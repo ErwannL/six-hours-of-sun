@@ -132,11 +132,14 @@ class GrowingTest {
         assertEquals(before.z, after.x, 1e-9)
         assertEquals(-before.x, after.z, 1e-9)
         assertEquals(pose.at.y, end.at.y, 1e-9)
-        assertEquals(pose.turn + 90, end.turn, 1e-9)
+        // It leans towards them as before, so the turn comes after the tip.
+        assertEquals(90.0, end.faced, 1e-9)
+        assertEquals(pose.turn, end.turn)
+        assertEquals(pose.tip, end.tip)
         assertEquals(pose.scale, end.scale)
         // The short way round, and nothing at all for whoever stood still.
-        assertEquals(pose.turn - 20, Walked(Head(first.at, 170.0), Head(first.at, 150.0)).along(pose, 1.0).turn, 1e-9)
-        assertEquals(pose.turn + 20, Walked(Head(first.at, 170.0), Head(first.at, -170.0)).along(pose, 1.0).turn, 1e-9)
+        assertEquals(-20.0, Walked(Head(first.at, 170.0), Head(first.at, 150.0)).along(pose, 1.0).faced, 1e-9)
+        assertEquals(20.0, Walked(Head(first.at, 170.0), Head(first.at, -170.0)).along(pose, 1.0).faced, 1e-9)
         assertTrue(far(Walked(last, last).along(pose, 1.0).at, pose.at) < 1e-9)
     }
 

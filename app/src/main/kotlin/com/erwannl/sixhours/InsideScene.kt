@@ -236,7 +236,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         land.position = pose.at.metres()
         land.scale = Vector3(size, size, size)
         // As the table does it: turned about its own vertical, then tipped.
-        land.quaternion = aboutX(pose.tip.toFloat()) * aboutY(pose.turn.toFloat())
+        land.quaternion = aboutY(pose.faced.toFloat()) * aboutX(pose.tip.toFloat()) * aboutY(pose.turn.toFloat())
         sky.fitShadows(size)
     }
 

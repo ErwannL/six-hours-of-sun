@@ -5,8 +5,8 @@ import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.round
 
-/** How the garden stands on the stage: its middle at [at], [scale] times its true size, turned and tipped. */
-data class Pose(val at: Vec, val scale: Double, val turn: Double, val tip: Double)
+/** How the garden stands on the stage: its middle at [at], [scale] times its true size, turned and tipped, and then [faced] to a player who has turned. */
+data class Pose(val at: Vec, val scale: Double, val turn: Double, val tip: Double, val faced: Double = 0.0)
 
 /** Where the model on the table is, around the feet of a player who looks at it. */
 private val ON_THE_TABLE = Vec(0.0, EYE_HEIGHT, 0.0) - EYE
@@ -99,7 +99,7 @@ class Walked(private val first: Head, private val last: Head) {
         val from = Vec(first.at.x, 0.0, first.at.z)
         // Never up or down: whoever stoops to a bed does not want the table on the floor.
         val to = from + Vec(last.at.x - first.at.x, 0.0, last.at.z - first.at.z) * done
-        return pose.copy(at = to + Stand(0.0, turned).toRoom(pose.at - from), turn = pose.turn + turned)
+        return pose.copy(at = to + Stand(0.0, turned).toRoom(pose.at - from), faced = turned)
     }
 
     companion object {
