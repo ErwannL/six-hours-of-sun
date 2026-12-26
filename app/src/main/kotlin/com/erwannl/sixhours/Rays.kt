@@ -481,10 +481,12 @@ private val LINE_WIDE = listOf(0.05, 0.05, 0.05, 0.09, 0.14, 0.20)
 
 /**
  * A line on the lawn around the foot of a [kind] of thing, for whoever stands beside it: at true size a curtain would
- * cut through shutters, steps and flower pots. It keeps away from the walls, and pots simply stand on it.
+ * cut through shutters, steps and flower pots. It keeps away from the walls, and before a house also from its doorstep
+ * and the pots beside it.
  */
 private fun lineMesh(kind: Kind) = Around(kind).run {
-    LINE_WIDE.forEachIndexed { layer, wide -> flat(0.16 - wide / 2, 0.16 + wide / 2, OVER_GRASS + layer * 4e-5f) }
+    val out = if (kind == Kind.HOUSE) 0.42 else 0.16
+    LINE_WIDE.forEachIndexed { layer, wide -> flat(out - wide / 2, out + wide / 2, OVER_GRASS + layer * 4e-5f) }
     mesh()
 }
 

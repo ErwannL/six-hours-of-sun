@@ -1,7 +1,14 @@
 package sixhours
 
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.round
+import kotlin.math.sign
+import kotlin.math.sin
 
 /** So many times larger is the garden for whoever stands in the place of a bed: the house towers, and a fence is a wall. */
 const val BED_LARGER = 3.0
@@ -33,16 +40,34 @@ fun Garden.seenFrom(bed: Thing, sun: Sun): List<Span> {
     return found
 }
 
+/** The edge of the thief is at most this far from the middle of the first view, in radians: a wall alone tells nothing. */
+internal val EDGE_IN_VIEW = Math.toRadians(25.0)
+
 /**
  * The place of [bed], looking to where most of its sun is lost: at the middle of the longest shadow the sun stands
- * right behind the thief. A bed that nobody takes anything from looks to the sun of noon.
+ * right behind the thief. If that is so wide that the player would see nothing else, they look nearer to its edge,
+ * where the sun goes or comes. A bed that nobody takes anything from looks to the sun of noon.
  */
 fun Garden.placeOf(bed: Thing, sun: Sun): Spot {
-    val longest = seenFrom(bed, sun).filter { it.thief != null }.maxByOrNull { it.length }
-    val look = sun.direction(longest?.let { (it.from + it.to) / 2 } ?: 12.0)
-    val flat = hypot(look.x, look.z)
-    return if (flat < 1e-6) Spot(bed.x, bed.z, 0.0, -1.0) else Spot(bed.x, bed.z, look.x / flat, look.z / flat)
+    val day = seenFrom(bed, sun)
+    val longest = day.filter { it.thief != null }.maxByOrNull { it.length }
+    val middle = sun.around(longest?.let { (it.from + it.to) / 2 } ?: 12.0) ?: return Spot(bed.x, bed.z, 0.0, -1.0)
+    val edge = longest?.let { day.edgesOf(it) }.orEmpty().mapNotNull(sun::around).map { turnBetween(middle, it) }.minByOrNull { abs(it) } ?: 0.0
+    val look = middle + if (abs(edge) > EDGE_IN_VIEW) edge - EDGE_IN_VIEW * sign(edge) else 0.0
+    return Spot(bed.x, bed.z, sin(look), -cos(look))
 }
+
+/** The hours at which the sun goes behind the thief of [shadow], or comes out again. */
+private fun List<Span>.edgesOf(shadow: Span): List<Double> {
+    val i = indexOf(shadow)
+    return listOfNotNull(shadow.from.takeIf { getOrNull(i - 1)?.thief == null && i > 0 }, shadow.to.takeIf { i < lastIndex && this[i + 1].thief == null })
+}
+
+/** In which direction the sun stands at [hour], from north by east. None if it is right overhead. */
+private fun Sun.around(hour: Double) = direction(hour).let { if (hypot(it.x, it.z) < 1e-6) null else atan2(it.x, -it.z) }
+
+/** The shorter way from one direction to another. */
+private fun turnBetween(from: Double, to: Double) = (to - from).let { it - 2 * PI * round(it / (2 * PI)) }
 
 /** How the garden stands around somebody who has the place of a bed. The eyes stay where they are in the room. */
 fun Spot.inBed() = Pose((around(Vec(0.0, 0.0, 0.0)) - Vec(0.0, EYES_IN_BED, 0.0)) * BED_LARGER + Vec(0.0, EYE_HEIGHT, 0.0), BED_LARGER, turn, 0.0)

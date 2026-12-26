@@ -96,6 +96,9 @@ private const val GROW = 3.6
 private const val SHRINK = 2.2
 private const val LIE_BACK = 0.5
 
+/** How long somebody who sat in a bed has to look down again before the table opens, in milliseconds. */
+private const val EYES_COME_DOWN = 1500L
+
 /** How long it takes the small garden to shrink to a seed once the table is ready, in seconds. */
 private const val VANISH = 0.35
 
@@ -148,10 +151,16 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             // Whoever leaves while the garden still grows sees it to its end first.
             while (!scene.atRest) withFrameNanos {}
             // From the place of a bed the way back leads through their own.
+            val satInBed = seat.bed != null
             seat.standUp()
             while (!seat.still) withFrameNanos {}
             scene.depart(game.tableTurn)
-            launch { onLeave() }
+            launch {
+                // The system puts the table where the head points when it opens. In a bed one looks up at the sun, so
+                // the garden first gets small in front of the player and brings their eyes down again.
+                if (satInBed) delay(EYES_COME_DOWN)
+                onLeave()
+            }
             animate(SHRINK) { scene.grow(1 - it) }
             animate(LIE_BACK) { scene.straighten(1 - it) }
             Visit.steps.done("the garden is small again")

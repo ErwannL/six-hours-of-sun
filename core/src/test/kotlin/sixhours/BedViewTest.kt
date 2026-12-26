@@ -32,12 +32,14 @@ class BedViewTest {
     }
 
     @Test
-    fun `what takes the most sun is straight ahead`() {
+    fun `what takes the most sun is straight ahead, or its edge is in view`() {
         for (seat in seats) {
             val longest = seat.garden.seenFrom(seat.bed, seat.sun).filter { it.thief != null }.maxByOrNull { it.length } ?: continue
             val way = seat.sun.direction((longest.from + longest.to) / 2)
-            val seen = seat.inRoom(seat.eyes + way) - Vec(0.0, EYE_HEIGHT, 0.0)
-            assertTrue(abs(atan2(seen.x, -seen.z)) < 1e-6)
+            fun aside(hour: Double) = (seat.inRoom(seat.eyes + seat.sun.direction(hour)) - Vec(0.0, EYE_HEIGHT, 0.0)).let { abs(atan2(it.x, -it.z)) }
+            val edge = listOf(longest.from, longest.to).minOf(::aside)
+            println("${seat.level.title}, ${seat.bed.id}: %.0f degrees from the middle, %.0f from an edge".format(Math.toDegrees(aside((longest.from + longest.to) / 2)), Math.toDegrees(edge)))
+            assertTrue(aside((longest.from + longest.to) / 2) < 1e-6 || edge < EDGE_IN_VIEW + 1e-6)
             if (longest.length > 0.5) assertTrue(seat.garden[longest.thief!!].shades(seat.eyes, way), "${seat.level.title}, ${seat.bed.id}")
         }
     }
