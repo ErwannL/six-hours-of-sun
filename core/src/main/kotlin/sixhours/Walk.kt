@@ -4,8 +4,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.hypot
 
-/** The room a head needs to what is as high as a wall, in metres. */
-const val HEAD_ROOM = 0.25
+/** The room a head needs to what is as high as a wall, in metres. The eyes can be [HEAD_AHEAD] before what the system calls the head. */
+const val HEAD_ROOM = 0.35
 
 /** Over what is low one can lean, by this much from its edge, but nobody walks through the middle of a bed. */
 private const val LEANING = 0.2

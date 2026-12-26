@@ -2,12 +2,16 @@ package com.erwannl.sixhours
 
 import android.util.Log
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
+import kotlin.math.atan2
+import kotlin.math.hypot
+import sixhours.Head
 import sixhours.Vec
 
 /** Where the player's head is on the stage, in metres. The system only tells while a stage is open. */
-class Head {
+class HeadWatch {
     private var provider: HMDTrackingProvider? = null
     private var told = false
+    private var turn = 0.0
 
     fun follow() {
         if (provider != null) return
@@ -24,22 +28,28 @@ class Head {
     }
 
     /** None as long as the system does not know. */
-    val at: Vec?
+    val now: Head?
         get() {
-            val place =
+            val pose =
                 try {
-                    provider?.latestData?.hmdPose?.position
+                    provider?.latestData?.hmdPose
                 } catch (e: RuntimeException) {
                     Log.w(TAG, "the player's head is lost", e)
                     leave()
                     null
                 } ?: return null
+            val place = pose.position
             val at = Vec(place.x.toDouble(), place.y.toDouble(), place.z.toDouble())
             // Exactly in the middle of the floor: a place that nobody has filled in yet.
             if (at == Vec(0.0, 0.0, 0.0) || !at.x.isFinite() || !at.y.isFinite() || !at.z.isFinite()) return null
-            if (!told) Log.i(TAG, "the head is first seen at $at")
+            // Where straight ahead is, on the floor. Whoever looks straight up or down has turned nowhere.
+            val q = pose.rotation
+            val x = -2.0 * (q.x * q.z + q.w * q.y)
+            val z = -1.0 + 2.0 * (q.x * q.x + q.y * q.y)
+            if (hypot(x, z) > 0.2) turn = Math.toDegrees(atan2(-x, -z))
+            if (!told) Log.i(TAG, "the head is first seen at $at, turned by $turn")
             told = true
-            return at
+            return Head(at, turn)
         }
 
     fun leave() {

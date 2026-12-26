@@ -116,4 +116,37 @@ class GrowingTest {
         assertTrue(over.isNotEmpty() && over.all { it.y > Kind.HOUSE.height })
         assertEquals(0.0, growing.inside)
     }
+
+    @Test
+    fun `whoever walked and turned finds the small garden before them as at first`() {
+        val pose = growing(LEVELS[0]).first.straighten(0.0)
+        val first = Head(Vec(0.0, 1.5, -0.2), 5.0)
+        // One metre to the right and half a metre on, then a quarter turn to the left.
+        val last = Head(Vec(1.0, 1.3, -0.7), 95.0)
+        val walked = Walked.between(first, last)!!
+        assertTrue(far(pose.at, walked.along(pose, 0.0).at) < 1e-9)
+        val end = walked.along(pose, 1.0)
+        val before = pose.at - first.at
+        val after = end.at - last.at
+        // What was ahead, at -z, is now at -x.
+        assertEquals(before.z, after.x, 1e-9)
+        assertEquals(-before.x, after.z, 1e-9)
+        assertEquals(pose.at.y, end.at.y, 1e-9)
+        assertEquals(pose.turn + 90, end.turn, 1e-9)
+        assertEquals(pose.scale, end.scale)
+        // The short way round, and nothing at all for whoever stood still.
+        assertEquals(pose.turn - 20, Walked(Head(first.at, 170.0), Head(first.at, 150.0)).along(pose, 1.0).turn, 1e-9)
+        assertEquals(pose.turn + 20, Walked(Head(first.at, 170.0), Head(first.at, -170.0)).along(pose, 1.0).turn, 1e-9)
+        assertTrue(far(Walked(last, last).along(pose, 1.0).at, pose.at) < 1e-9)
+    }
+
+    @Test
+    fun `a head that nobody found moves nothing`() {
+        val good = Head(Vec(0.0, 1.5, 0.0), 0.0)
+        val nowhere = listOf(null, Head(Vec(0.0, 0.0, 0.0), 0.0), Head(Vec(Double.NaN, 1.5, 0.0), 0.0), Head(Vec(0.0, 1.5, 40.0), 0.0), Head(Vec(0.0, 1.5, 0.0), Double.NaN))
+        for (bad in nowhere) {
+            assertEquals(null, Walked.between(good, bad))
+            assertEquals(null, Walked.between(bad, good))
+        }
+    }
 }

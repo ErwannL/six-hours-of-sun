@@ -32,6 +32,9 @@ back as you left it.
   brings you back.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
+- **On foot.** In the full-size garden you move like a person: walls, trunks and beds stop you, and you neither fly
+  nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
+  letting you through. The page with the hour comes after you when you walk away from it.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, before there is any page: it pulls the sun, then carries the
@@ -98,7 +101,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 250 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 255 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

@@ -38,6 +38,9 @@ import sixhours.EYE_HEIGHT
 import sixhours.Garden
 import sixhours.Growing
 import sixhours.HEAD_AHEAD
+import sixhours.Head
+import sixhours.PageWalks
+import sixhours.Walked
 import sixhours.Kind
 import sixhours.Landing
 import sixhours.PLOT
@@ -84,6 +87,9 @@ private const val HOUR_ABOVE = 0.1
 
 /** How long a solved garden is celebrated here, in seconds. The sun stays where it is: it would sweep around the player. */
 private const val PARTY = 9f
+
+/** On the way back the garden follows a player who has walked in this last part of its growing, played backwards. */
+private const val WALKS_BELOW = 0.5
 
 /** Petals are drawn for the table too. */
 private const val PETAL_SIZE = 6f
@@ -241,7 +247,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sunNearby = (eyes + sunNow * if (seat == null) 2.0 else 2 / BED_LARGER).metres()
     }
 
-    private val head = Head()
+    private val head = HeadWatch()
     private val steps = Walk()
 
     /** How far the garden has gone along with the player over the floor, and how far it had before they took a bed's place. */
@@ -256,44 +262,80 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      * walk where a person can, it stands still.
      */
     private fun walk(seconds: Float) {
-        val eyes = head.at ?: return
+        val now = head.now ?: return
+        val eyes = now.at
+        if (firstHead == null) firstHead = inRoot(now)
         if (atRest) {
             val larger = if (seat == null) 1.0 else BED_LARGER
-            val now = listOf(garden, around, held, larger)
-            if (now != solidsOf) {
-                solidsOf = now
+            val these = listOf(garden, around, held, larger)
+            if (these != solidsOf) {
+                solidsOf = these
                 solids = garden.solids(around, held, larger)
             }
             val here = Vec(view.x, 0.0, view.z)
             val wish = view.toGarden(Vec(eyes.x - gone.x, 0.0, eyes.z - gone.z) * (1 / larger)) + here
             val real = steps.follow(wish, solids, lead = 2.0 * seconds / larger)
             gone += view.around(wish - real + here) * larger
+            // While something is in the hand, nothing else moves.
+            val walks = pageWalks
+            if (held == null && walks != null && walks.tick(inRoot(now), seconds.toDouble(), ::hasRoom)) showDesk()
         }
         val next = Vec(gone.x, liftFor(eyes.y), gone.z).metres()
         if ((next - root.position).length() > 5e-4f) root.position = next
     }
+
+    /** As the garden's own stage has it, which has gone along with the player. */
+    private fun inRoot(head: Head) = head.copy(at = head.at - Vec(gone.x, liftFor(head.at.y), gone.z))
+
+    /** Whether a page can be read at this place on the stage, or stands in a wall. */
+    private fun hasRoom(at: Vec): Boolean {
+        val there = view.toGarden(Vec(at.x, 0.0, at.z) * (if (seat == null) 1.0 else 1 / BED_LARGER)) + Vec(view.x, 0.0, view.z)
+        return solids.none { it.out(there.x, there.z) != null }
+    }
+
+    /** The page with the hour comes along with a player who walks. */
+    private var pageWalks: PageWalks? = null
+
+    private fun showDesk() {
+        val walks = pageWalks ?: return
+        desk.position = walks.feet.metres()
+        desk.quaternion = aboutY(walks.turn.toFloat())
+    }
+
+    /** Where the head was when the garden came, and how far the player has walked since, on their way back. */
+    private var firstHead: Head? = null
+    private var walked: Walked? = null
+
+    private fun Pose.walked(part: Double) = walked?.along(this, part) ?: this
 
     /** Whoever takes the place of a bed is right in it, wherever they had walked, and finds their own place again after it. */
     private fun takePlace(ofBed: Boolean) {
         steps.forget()
         if (ofBed && goneBefore == null) {
             goneBefore = gone
-            head.at?.let { gone = Vec(it.x, 0.0, it.z + HEAD_AHEAD) }
+            head.now?.at?.let { gone = Vec(it.x, 0.0, it.z) }
         } else if (!ofBed) {
             goneBefore?.let { gone = it }
             goneBefore = null
         }
+        // Where it was on arrival. If that is too far away from the player's own place, it comes to them there.
+        pageWalks?.putBack()
+        showDesk()
     }
 
     private var way: Growing? = null
 
-    /** Leaves its true size, for a way that begins or ends at a table turned by [tableTurn]. */
-    fun depart(tableTurn: Float) {
+    /**
+     * Leaves its true size, for a way that begins or, if it goes [back], ends at a table turned by [tableTurn]. The
+     * system opens that table before the player, wherever they have walked, so the small garden goes there too.
+     */
+    fun depart(tableTurn: Float, back: Boolean = false) {
         atRest = false
         pages.shown(false)
         hourSign.shown(false)
         // Whoever leaves has stood up before. If not, the way back begins in their own place all the same.
         if (seat != null) sitIn(null)
+        if (back) walked = Walked.between(firstHead, head.now?.let(::inRoot))
         desk.shown(false)
         showPath(false)
         way = Growing(garden, spot, tableTurn.toDouble())
@@ -301,7 +343,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Small, in the player's room: [part] goes from 0, as it is on the table, to 1, upright. */
     fun straighten(part: Double) {
-        stand(way?.straighten(part) ?: return)
+        stand((way?.straighten(part) ?: return).walked(1.0))
     }
 
     /** The same for the way in, while the table may still be there: the garden rises from it, and is small at first. */
@@ -314,21 +356,22 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** The small garden waits for the table that takes its place, for so many [seconds] by now. */
     fun dwindle(seconds: Double) {
-        val pose = way?.straighten(0.0) ?: return
+        val pose = (way?.straighten(0.0) ?: return).walked(1.0)
         dwindled = sizeAfterWaiting(seconds)
         stand(pose.copy(scale = pose.scale * dwindled))
     }
 
     /** The end of the way back, before the table is seen: [part] goes from 0, as small as it is by now, to 1, gone. */
     fun vanish(part: Double) {
-        val pose = way?.straighten(0.0) ?: return
+        val pose = (way?.straighten(0.0) ?: return).walked(1.0)
         land.enabled = part < 1
         stand(pose.copy(scale = pose.scale * toSeed(dwindled, part)))
     }
 
     /** [part] goes from 0, small, to 1, all around the player. */
     fun grow(part: Double) {
-        stand(way?.grow(part) ?: return)
+        // Only once it is small: a whole country that slides or turns makes one dizzy.
+        stand((way?.grow(part) ?: return).walked(1 - part / WALKS_BELOW))
         block.enabled = part < 0.9
         sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
         showCountry(part.within(LAND_COMES))
@@ -700,6 +743,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         control = garden.controlLook(spot, light)
         panel.face(controlAt(control).metres(), CONTROL_LARGER.toFloat(), HEAD_AHEAD.toFloat())
         desk.addChild(panel)
+        pageWalks = PageWalks(controlAt(control))
     }
 
     /** The words of the tour: straight ahead, above the beds and their signs, and nearer than any wall. */

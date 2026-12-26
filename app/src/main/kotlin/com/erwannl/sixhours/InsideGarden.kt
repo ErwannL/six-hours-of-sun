@@ -154,7 +154,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             val satInBed = seat.bed != null
             seat.standUp()
             while (!seat.still) withFrameNanos {}
-            scene.depart(game.tableTurn)
+            scene.depart(game.tableTurn, back = true)
             launch {
                 // The system puts the table where the head points when it opens. In a bed one looks up at the sun, so
                 // the garden first gets small in front of the player and brings their eyes down again.
