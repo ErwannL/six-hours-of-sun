@@ -1,6 +1,8 @@
 package sixhours
 
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,5 +96,28 @@ class WalkTest {
         val garden = LEVELS[0].garden
         val near = garden.solids(larger = BED_LARGER).first { it.halfX < 3.2 && it.halfX > 3.0 }
         assertEquals(Kind.HOUSE.width / 2 + HEAD_ROOM / BED_LARGER, near.halfX, 1e-9)
+    }
+
+    @Test
+    fun `whoever runs past a corner does not see into it, though the picture comes later`() {
+        val shed = Thing("shed", Kind.SHED, 0.0, 0.0)
+        val solids = Garden(listOf(shed)).solids()
+        // From beside its corner across it, 1.5 m in half a second, seen six frames later at 60 a second.
+        for (turn in 0 until 360 step 15) {
+            val way = at(sin(Math.toRadians(turn.toDouble())), cos(Math.toRadians(turn.toDouble())))
+            val walk = Walk()
+            var head = at(shed.halfX + 0.4, shed.halfZ + 0.4)
+            var gone = at(0.0, 0.0)
+            val seen = ArrayDeque(List(6) { gone })
+            walk.follow(head, solids, 0.0)
+            repeat(40) { i ->
+                if (i < 30) head += way * 0.05
+                val wish = head - gone
+                gone += wish - walk.follow(wish, solids, 0.04, 1 / 60.0)
+                seen += gone
+                val drawn = head - seen.removeFirst()
+                assertTrue(shed.distance(drawn.x, drawn.z) > 0.15, "$turn degrees, look $i: ${shed.distance(drawn.x, drawn.z)}")
+            }
+        }
     }
 }

@@ -274,7 +274,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             }
             val here = Vec(view.x, 0.0, view.z)
             val wish = view.toGarden(Vec(eyes.x - gone.x, 0.0, eyes.z - gone.z) * (1 / larger)) + here
-            val real = steps.follow(wish, solids, lead = 2.0 * seconds / larger)
+            val real = steps.follow(wish, solids, lead = 2.0 * seconds / larger, seconds.toDouble())
             gone += view.around(wish - real + here) * larger
             // While something is in the hand, nothing else moves.
             val walks = pageWalks

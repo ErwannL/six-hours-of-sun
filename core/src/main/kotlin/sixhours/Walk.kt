@@ -25,6 +25,13 @@ private const val JUMP = 2.0
 /** The way is tried in steps as long as this: thinner than any wall with the room a head needs. */
 private const val STEP = 0.1
 
+/**
+ * What the game moves is seen this much later than the head moves, in seconds. Whoever runs at a wall is stopped so
+ * much earlier, or they would look into it for a moment. A person's head is never faster than [FAST], in metres a second.
+ */
+private const val SEEN_LATER = 0.12
+private const val FAST = 3.0
+
 /** A block on the ground that nobody can walk through. */
 data class Solid(val x: Double, val z: Double, val halfX: Double, val halfZ: Double) {
     /** The nearest place outside, for a head at ([atX], [atZ]) in it. Null if it is outside already. */
@@ -65,9 +72,9 @@ class Walk(private val limit: Double = WALK_AWAY) {
 
     /**
      * How far somebody really gets who wants [to]. If something was put where they stand, it is not their step that
-     * takes them out of it: they are led out by at most [lead] metres.
+     * takes them out of it: they are led out by at most [lead] metres. [seconds] have passed since the last look.
      */
-    fun follow(to: Vec, solids: List<Solid>, lead: Double): Vec {
+    fun follow(to: Vec, solids: List<Solid>, lead: Double, seconds: Double = 0.0): Vec {
         val from = at?.takeIf { hypot(to.x - it.x, to.z - it.z) < JUMP } ?: to
         var x = from.x
         var z = from.z
@@ -86,6 +93,20 @@ class Walk(private val limit: Double = WALK_AWAY) {
             } else {
                 x = nextX
                 z = nextZ
+            }
+        }
+        if (!stuck && seconds > 0) {
+            val far = hypot(to.x - from.x, to.z - from.z)
+            val ahead = if (far < 1e-9) 0.0 else minOf(far / seconds, FAST) * SEEN_LATER / far
+            val soonX = x + (to.x - from.x) * ahead
+            val soonZ = z + (to.z - from.z) * ahead
+            free(soonX, soonZ, solids)?.let { (freeX, freeZ) ->
+                val backX = x + freeX - soonX
+                val backZ = z + freeZ - soonZ
+                if (solids.none { it.out(backX, backZ) != null }) {
+                    x = backX
+                    z = backZ
+                }
             }
         }
         val far = hypot(x, z)
