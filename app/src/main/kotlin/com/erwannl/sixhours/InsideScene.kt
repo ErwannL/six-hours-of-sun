@@ -45,23 +45,27 @@ import sixhours.Place
 import sixhours.Pose
 import sixhours.Prop
 import sixhours.PropAt
+import sixhours.Solid
 import sixhours.Spot
 import sixhours.Stand
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.Walk
 import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
 import sixhours.fromSeed
-import sixhours.leavesRoom
 import sixhours.inBed
+import sixhours.leavesRoom
+import sixhours.liftFor
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
 import sixhours.sizeAfterWaiting
 import sixhours.softly
+import sixhours.solids
 import sixhours.spoiledBy
 import sixhours.standing
 import sixhours.tall
@@ -97,7 +101,8 @@ private val LIGHTS_COME = 0.45..0.75
 
 /**
  * The garden of the table at its true size, one metre for one metre. The player stands at the origin of
- * the stage, on the floor. The garden grows around them until it has that size, and then never moves.
+ * the stage, on the floor. The garden grows around them until it has that size. Then it only moves when they would
+ * walk through something in it, or fly: see [walk].
  */
 class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val models: Models) {
     /** The garden as it stands, or as it stood before the thing in hand was taken. */
@@ -236,6 +241,50 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sunNearby = (eyes + sunNow * if (seat == null) 2.0 else 2 / BED_LARGER).metres()
     }
 
+    private val head = Head()
+    private val steps = Walk()
+
+    /** How far the garden has gone along with the player over the floor, and how far it had before they took a bed's place. */
+    private var gone = Vec(0.0, 0.0, 0.0)
+    private var goneBefore: Vec? = null
+    private var solids = listOf<Solid>()
+    private var solidsOf: List<Any?> = listOf()
+
+    /**
+     * Nobody walks through a wall or a tree, sinks into the ground or flies. A headset cannot hold its player, so the
+     * garden goes along as far as they would get into something, and it looks as if they had stopped. As long as they
+     * walk where a person can, it stands still.
+     */
+    private fun walk(seconds: Float) {
+        val eyes = head.at ?: return
+        if (atRest) {
+            val larger = if (seat == null) 1.0 else BED_LARGER
+            val now = listOf(garden, around, held, larger)
+            if (now != solidsOf) {
+                solidsOf = now
+                solids = garden.solids(around, held, larger)
+            }
+            val here = Vec(view.x, 0.0, view.z)
+            val wish = view.toGarden(Vec(eyes.x - gone.x, 0.0, eyes.z - gone.z) * (1 / larger)) + here
+            val real = steps.follow(wish, solids, lead = 2.0 * seconds / larger)
+            gone += view.around(wish - real + here) * larger
+        }
+        val next = Vec(gone.x, liftFor(eyes.y), gone.z).metres()
+        if ((next - root.position).length() > 5e-4f) root.position = next
+    }
+
+    /** Whoever takes the place of a bed is right in it, wherever they had walked, and finds their own place again after it. */
+    private fun takePlace(ofBed: Boolean) {
+        steps.forget()
+        if (ofBed && goneBefore == null) {
+            goneBefore = gone
+            head.at?.let { gone = Vec(it.x, 0.0, it.z + HEAD_AHEAD) }
+        } else if (!ofBed) {
+            goneBefore?.let { gone = it }
+            goneBefore = null
+        }
+    }
+
     private var way: Growing? = null
 
     /** Leaves its true size, for a way that begins or ends at a table turned by [tableTurn]. */
@@ -307,6 +356,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val day = ready ?: return
         if (closed || !atRest && bed != null) return
         things[seat]?.crops?.enabled = true
+        takePlace(bed != null)
         seat = bed?.id
         // The player would stand in their own leaves.
         things[seat]?.crops?.enabled = false
@@ -347,6 +397,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** What only makes sense on a stage: the light all around. */
     fun enter(content: SpatialViewContent) {
         content.addEntity(root)
+        head.follow()
         sky.fillShadows()
     }
 
@@ -742,6 +793,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun live(seconds: Float) {
         time += seconds
+        walk(seconds)
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)
@@ -770,6 +822,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun close() {
         if (closed) return
         closed = true
+        head.leave()
         if (root.valid) root.destroy(true)
         sky.close()
         path?.close()

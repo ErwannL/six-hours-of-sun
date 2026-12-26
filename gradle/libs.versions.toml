@@ -6,6 +6,7 @@ spatial = "6.3.4"
 [libraries]
 spatial-bom = { module = "com.pico.spatial:bom", version.ref = "spatial" }
 spatial-core = { module = "com.pico.spatial.core:core" }
+spatial-tracking = { module = "com.pico.spatial.tracking:tracking" }
 spatial-foundation = { module = "com.pico.spatial.foundation:foundation" }
 spatial-ui-platform = { module = "com.pico.spatial.ui:platform" }
 spatial-ui-foundation = { module = "com.pico.spatial.ui:foundation" }

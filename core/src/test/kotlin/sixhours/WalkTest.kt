@@ -1,0 +1,98 @@
+package sixhours
+
+import kotlin.math.hypot
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class WalkTest {
+    private fun at(x: Double, z: Double) = Vec(x, 0.0, z)
+
+    @Test
+    fun `nobody gets into anything, wherever they run`() {
+        for (level in LEVELS) {
+            val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
+            val spot = level.garden.standingSpot(sun)
+            val solids = level.garden.solids(level.garden.propsAround(spot, sun))
+            assertTrue(solids.none { it.out(spot.x, spot.z) != null }, "${level.title}: arrives in something")
+            val random = Random(5)
+            val walk = Walk()
+            var wish = at(spot.x, spot.z)
+            walk.follow(wish, solids, 0.05)
+            repeat(20) {
+                val (x, z) = random.nextDouble(-0.3, 0.3) to random.nextDouble(-0.3, 0.3)
+                repeat(60) {
+                    val real = walk.follow(wish + at(x, z), solids, 0.05)
+                    wish = real
+                    assertTrue(solids.none { it.out(real.x, real.z) != null }, "${level.title}: $real")
+                    assertTrue(hypot(real.x, real.z) <= WALK_AWAY + 1e-9)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a wall stops who runs at it, and lets them go along it`() {
+        val garden = Garden(listOf(Thing("house", Kind.HOUSE, 0.0, 0.0)))
+        val walk = Walk()
+        val wall = Kind.HOUSE.depth / 2 + HEAD_ROOM
+        walk.follow(at(0.0, 3.0), garden.solids(), 0.0)
+        // Even in one long step, that would end behind the house.
+        val stopped = walk.follow(at(0.0, 1.2), garden.solids(), 0.0)
+        assertEquals(wall, stopped.z, 1e-9)
+        val along = walk.follow(at(1.0, wall - 0.4), garden.solids(), 0.0)
+        assertEquals(1.0, along.x, 1e-9)
+        assertEquals(wall, along.z, 1e-9)
+        // And away again at once.
+        assertEquals(wall + 0.3, walk.follow(at(1.0, wall + 0.3), garden.solids(), 0.0).z, 1e-9)
+    }
+
+    @Test
+    fun `whoever has free ground before them is never held`() {
+        val walk = Walk()
+        val solids = LEVELS[0].garden.solids()
+        walk.follow(at(3.5, 0.0), solids, 0.0)
+        for (i in 1..20) assertEquals(at(3.5 + i * 0.05, 0.0), walk.follow(at(3.5 + i * 0.05, 0.0), solids, 0.0))
+    }
+
+    @Test
+    fun `one leans over a bed but does not walk through it`() {
+        val garden = Garden(listOf(Thing("bed", Kind.BED, 0.0, 0.0, crop = Crop.TOMATO)))
+        val walk = Walk()
+        walk.follow(at(0.0, 1.0), garden.solids(), 0.0)
+        assertEquals(0.35, walk.follow(at(0.0, 0.35), garden.solids(), 0.0).z, 1e-9)
+        assertEquals(0.3, walk.follow(at(0.0, -0.4), garden.solids(), 0.0).z, 1e-9)
+    }
+
+    @Test
+    fun `what is put on somebody leads them out without a jump`() {
+        val shed = listOf(Thing("shed", Kind.SHED, 0.0, 0.0))
+        val walk = Walk()
+        var last = walk.follow(at(0.2, 0.5), emptyList(), 0.0)
+        var ticks = 0
+        while (Garden(shed).solids().any { it.out(last.x, last.z) != null }) {
+            val next = walk.follow(last, Garden(shed).solids(), 0.04)
+            assertTrue(hypot(next.x - last.x, next.z - last.z) <= 0.04 + 1e-9)
+            last = next
+            assertTrue(++ticks < 100)
+        }
+        // What is still in the hand is in nobody's way.
+        assertTrue(Garden(shed).solids(held = "shed").isEmpty())
+    }
+
+    @Test
+    fun `nobody flies and nobody sinks into the ground`() {
+        assertEquals(0.0, liftFor(1.6))
+        assertEquals(0.0, liftFor(0.6))
+        assertEquals(8.0, liftFor(10.0), 1e-9)
+        assertEquals(-1.3, liftFor(-1.0), 1e-9)
+    }
+
+    @Test
+    fun `in the place of a bed walls are as far from the eyes as they look`() {
+        val garden = LEVELS[0].garden
+        val near = garden.solids(larger = BED_LARGER).first { it.halfX < 3.2 && it.halfX > 3.0 }
+        assertEquals(Kind.HOUSE.width / 2 + HEAD_ROOM / BED_LARGER, near.halfX, 1e-9)
+    }
+}

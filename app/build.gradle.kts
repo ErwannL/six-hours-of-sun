@@ -38,6 +38,7 @@ dependencies {
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.core)
     implementation(libs.spatial.foundation)
+    implementation(libs.spatial.tracking)
     implementation(libs.spatial.ui.platform)
     implementation(libs.spatial.ui.foundation)
     implementation(libs.spatial.ui.design)
