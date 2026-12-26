@@ -5,7 +5,6 @@ import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.OpacityControllerComponent
@@ -643,7 +642,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         // Back to garden metres.
         holder.scale = Vector3(SCALE, SCALE, SCALE)
         holder.canBePinched(thing)
-        if (thing.movable) holder.components.set(HoverEffectComponent())
+        // No glow under the player's look, as on the table: so close it turns the whole bed pale.
         return Standing(holder, plants, crown, crops)
     }
 
