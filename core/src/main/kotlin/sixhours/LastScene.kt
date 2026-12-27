@@ -308,7 +308,7 @@ const val TRIED_FOR = 75.0
 val POT_BELONGS = Vec(-1.5, 0.0, 0.42)
 
 /** Where the pot waits for a hand: before the player, and just out of sight of the window. */
-val POT_WAITS = Vec(-0.25, 0.0, 0.1)
+val POT_WAITS = Vec(-0.25, 0.0, 0.35)
 
 /** Whether somebody at the kitchen table sees a pot that stands at ([x], [z]), over the sill and past the shed and the tree. */
 fun Garden.seenFromKitchen(x: Double, z: Double): Boolean {
@@ -407,10 +407,13 @@ private const val ARM_LONG = 0.9
 
 /**
  * Where the two cards hang, around the player's feet, both in view of whoever looks at the window: the line over it, and
- * the way back to the right and low, beside the bed and, in the kitchen, beside the cup. The way back never leaves its place.
+ * the way back to the right and low, beside the bed and, in the kitchen, beside the cup. What is near is seen further to
+ * the side than from the middle of the stage, for the eyes are before it: outside, the way back is [WAY_BACK_LARGER].
  */
 val HINT_AT = beside(-1.0, 17.0, 1.1)
-val WAY_BACK_AT = beside(31.0, -24.0, 0.85)
+val WAY_BACK_AT = beside(28.4, -22.0, 2.0)
+val WAY_BACK_IN_KITCHEN = beside(28.0, -24.0, 0.85) + Vec(0.0, 0.0, -HEAD_AHEAD)
+const val WAY_BACK_LARGER = 2.0 / 0.85
 
 private fun beside(right: Double, up: Double, far: Double): Vec {
     val (side, high) = Math.toRadians(right) to Math.toRadians(up)

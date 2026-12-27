@@ -282,7 +282,14 @@ class LastSceneTest {
     fun `the cards lie over no bed, no pot, no window and no cup`() {
         // Each half as wide and as high as it is drawn: 430 by 84 and some 250 by 60 dots, 1250 to the metre.
         val hint = Triple(HINT_AT, 0.172, 0.034)
-        val back = Triple(WAY_BACK_AT, 0.075, 0.018)
+        val back = Triple(WAY_BACK_AT, 0.075 * WAY_BACK_LARGER, 0.018 * WAY_BACK_LARGER)
+        val inKitchen = Triple(WAY_BACK_IN_KITCHEN, 0.075, 0.018)
+        // The emulator shows 39.6 degrees to every side, for eyes that were measured there.
+        val eyes = Vec(0.0, EYE_HEIGHT + 0.04, -HEAD_AHEAD - 0.07)
+        for ((at, wide, high) in listOf(hint, back, inKitchen)) (at - eyes).let {
+            assertTrue(Math.toDegrees(kotlin.math.atan((abs(it.x) + wide) / -it.z)) < 38.5, "cut at the side: $at")
+            assertTrue(Math.toDegrees(kotlin.math.atan((abs(it.y) + high) / -it.z)) < 38.5, "cut above or below: $at")
+        }
         fun corners(x: ClosedFloatingPointRange<Double>, y: ClosedFloatingPointRange<Double>, z: ClosedFloatingPointRange<Double>) =
             listOf(x.start, x.endInclusive).flatMap { i -> listOf(y.start, y.endInclusive).flatMap { j -> listOf(z.start, z.endInclusive).map { k -> Vec(i, j, k) } } }
         val outside =
@@ -303,7 +310,7 @@ class LastSceneTest {
             assertTrue(beside || over, "$name: $right +- $wide, $up +- $high, and $thing")
         }
         for ((name, thing) in outside) for (card in listOf(hint, back)) clear(card, thing, name)
-        clear(back, cup, "cup")
+        clear(inKitchen, cup, "cup")
     }
 
     @Test

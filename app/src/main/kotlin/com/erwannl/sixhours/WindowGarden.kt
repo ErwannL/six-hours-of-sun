@@ -59,6 +59,8 @@ import sixhours.Stretched
 import sixhours.Vec
 import sixhours.WATERS
 import sixhours.WAY_BACK_AT
+import sixhours.WAY_BACK_IN_KITCHEN
+import sixhours.WAY_BACK_LARGER
 import sixhours.fatherAt
 import sixhours.greets
 import sixhours.pace
@@ -167,6 +169,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         behindTheSky {
             story.standUp()
             window.standUp()
+            pages.placeWayBack(inKitchen = false)
             game.season = LEVELS[0].seasons[0]
             game.showHour(game.sun.sunset - BEFORE_SUNSET)
             sounds.hearFrom(Vec(scene.spot.x, EYE_HEIGHT, scene.spot.z))
@@ -180,6 +183,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             story.sitDown()
             window.calling = false
             window.sitDown()
+            pages.placeWayBack(inKitchen = true)
             sounds.hearFrom(HER_EYES)
             words.value = "Four was enough."
         }
@@ -478,9 +482,17 @@ private class WindowPages(private val scene: InsideScene) {
     private var gone = false
 
     fun carryWayBack(panel: Entity) {
-        panel.face(WAY_BACK_AT.metres(), 0.7f)
+        wayBack = panel
+        placeWayBack(inKitchen = false)
         back.addChild(panel)
         back.shown(true)
+    }
+
+    private var wayBack: Entity? = null
+
+    /** The room is too small for where it hangs outside. */
+    fun placeWayBack(inKitchen: Boolean) {
+        wayBack?.face((if (inKitchen) WAY_BACK_IN_KITCHEN else WAY_BACK_AT).metres(), if (inKitchen) 0.7f else 0.7f * WAY_BACK_LARGER.toFloat())
     }
 
     private var panel: Entity? = null
