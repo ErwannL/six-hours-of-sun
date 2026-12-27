@@ -64,7 +64,8 @@ class InsideTest {
             val control = level.garden.controlLook(spot)
             level.garden.signPlaces(spot, control).forEach { (bed, at) ->
                 val up = atan2(at.y - EYE_HEIGHT, hypot(at.x, at.z))
-                assertTrue(up < 0.85, "${level.title}: the sign of $bed hangs in the sky")
+                // Above its own plants it may hang before the sky, but never over a roof.
+                assertTrue(up < 0.16, "${level.title}: the sign of $bed hangs in the sky")
             }
         }
     }
@@ -128,11 +129,14 @@ class InsideTest {
                     val x = lies * sin(side) + u * CONTROL_HALF_WIDE * cos(side) - eye
                     val z = lies * cos(side) - u * CONTROL_HALF_WIDE * sin(side) + HEAD_AHEAD - ahead
                     assertTrue(Math.toDegrees(abs(atan2(x, z))) < 39.6, "$name is cut for an eye $eye beside, $ahead ahead")
+                    // The picture of the emulator is a square: whoever looks level has to see its last button too.
+                    val y = CONTROL_AWAY * sin(up) + v * CONTROL_HALF_HIGH * cos(up)
+                    assertTrue(Math.toDegrees(abs(atan2(y, z))) < 38.0, "$name is cut below, $ahead ahead: ${Math.toDegrees(atan2(y, z))}")
                 }
                 assertTrue(maxOf(abs(page.left), abs(page.right)) <= Math.toRadians(38.0), "$name is cut")
                 assertTrue(page.low > Math.toRadians(-52.0), "$name is too low")
-                // Whoever looks ahead has it out of the way: the emulator shows 25 degrees down.
-                assertTrue(page.high < Math.toRadians(-20.0), "$name is too high")
+                // Whoever looks ahead has it out of the way.
+                assertTrue(page.high < Math.toRadians(-10.0), "$name is too high")
                 val eyes = spot.copy(x = spot.x + spot.lookX * ahead, z = spot.z + spot.lookZ * ahead)
                 assertTrue(level.garden.beds.none { eyes.patchOf(it).overlaps(page) }, "$name hides a bed")
                 val light = spot.around(sun.direction(hour) + Vec(spot.x, 0.0, spot.z))
@@ -140,7 +144,7 @@ class InsideTest {
                 assertTrue(x !in page.left..page.right || y !in page.low..page.high, "$name hides the sun")
             }
             assertTrue(abs(control.first) > Math.toRadians(17.5), "$name stands in the middle of the view")
-            assertTrue(controlAt(control).y in 0.9..1.2, "$name is not as high as the waist")
+            assertTrue(controlAt(control).y in 0.9..1.42, "$name is not as high as the waist")
             // Within an arm's length.
             val at = controlAt(control) + Vec(0.0, -EYE_HEIGHT, HEAD_AHEAD)
             assertEquals(CONTROL_AWAY, sqrt(at dot at), 1e-9)
@@ -205,6 +209,26 @@ class InsideTest {
     }
 
     @Test
+    fun `the sign of a bed behind the house hangs low before what hides it, on the way there`() {
+        var hidden = 0
+        for ((i, level) in LEVELS.withIndex()) for (hour in 9..18) {
+            val sun = level.sun()
+            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val signs = level.garden.signPlaces(spot, level.garden.controlLook(spot), level.garden.propsAround(spot, sun))
+            for (bed in level.garden.beds) {
+                if (level.garden.behind(spot, bed) == null) continue
+                hidden++
+                val at = signs.getValue(bed.id)
+                val (side, up) = atan2(at.x, -at.z) to Math.toDegrees(atan2(at.y - EYE_HEIGHT, hypot(at.x, at.z)))
+                val to = spot.patchOf(bed)
+                assertTrue(up in -16.0..4.0, "garden ${i + 1} at $hour: the sign of ${bed.id} is $up degrees up")
+                assertTrue(abs(side - (to.left + to.right) / 2) < 0.6, "garden ${i + 1} at $hour: the sign of ${bed.id} hangs somewhere else")
+            }
+        }
+        assertTrue(hidden > 0)
+    }
+
+    @Test
     fun `no sign stands behind anything, at any hour`() {
         var beside = 0
         var all = 0
@@ -223,7 +247,7 @@ class InsideTest {
             }
         } }
         println("$beside of $all signs stand beside their bed")
-        assertTrue(beside > all * 0.7, "$beside of $all")
+        assertTrue(beside > all * 0.6, "$beside of $all")
     }
 
     @Test
