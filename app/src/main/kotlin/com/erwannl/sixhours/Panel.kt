@@ -39,6 +39,9 @@ import sixhours.Kind
 import sixhours.LAST_LETTER
 import sixhours.Letter
 import sixhours.Season
+import sixhours.Thing
+import sixhours.clue
+import sixhours.inWords
 
 private const val DAY_IN_SECONDS = 9.0
 
@@ -51,7 +54,7 @@ val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -> Unit)? = null, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, onTour: (() -> Unit)? = null, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
@@ -77,12 +80,14 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -
             verticalArrangement = Arrangement.spacedBy(GAP),
         ) {
             val open = book
-            if (open != null) LetterBook(game, open) {
+            val again = Visit.table?.again
+            if (again != null && !opening) DidNotOpen(again) { Visit.table?.again = null }
+            else if (open != null) LetterBook(game, open) {
                 book = null
                 // After the last letter the way leads to the player's own garden.
                 if (game.own) picking = false
             }
-            else if (picking) Picker(game, onTour, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
+            else if (picking) Picker(game, opening, onTour, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
             else {
                 Header(game, bare = steps.inGarden, opening, onTour, onStepInside) { picking = true }
                 if (steps.inGarden) {
@@ -96,7 +101,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -
                     if (game.solved && !game.placing && !steps.showing) {
                         Solved(game) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
                     } else {
-                        Message(game, steps)
+                        Message(game, steps, chosen)
                         Beds(game)
                     }
                 }
@@ -104,21 +109,25 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -
                     playing = false
                     game.showHour(it)
                 }
-                Tools(game, playing, wanted = steps.reading && !playing) { playing = !playing }
+                Tools(game, playing, wanted = steps.reading && !playing && !game.solved) { playing = !playing }
             }
         }
     }
 }
 
 /** Runs the sun through its day. False if the player took it back, or opened another garden or date. */
-private suspend fun playTheDay(game: Game): Boolean {
+internal suspend fun playTheDay(game: Game): Boolean {
     val sun = game.sun
     val solved = game.solved
-    val start = withFrameNanos { it }
+    var last = withFrameNanos { it }
+    var part = 0.0
     game.showHour(sun.sunrise)
     var shown = game.hour
     while (true) {
-        val part = (withFrameNanos { it } - start) / 1e9 / DAY_IN_SECONDS
+        val now = withFrameNanos { it }
+        // The time that the app is put away does not count.
+        part += ((now - last) / 1e9).coerceAtMost(0.1) / DAY_IN_SECONDS
+        last = now
         // A garden solved in the meantime has a golden day of its own, which needs the sun.
         if (game.placing || game.solved != solved) return false
         if (game.sun !== sun || abs(game.hour - shown) > 1e-6) return false
@@ -180,11 +189,13 @@ private fun StepInside(opening: Boolean, onClick: () -> Unit) =
         )
     }
 
-/** One thing to read at a time: a hint, a first step or the brief. */
+/** One thing to read at a time: what the [chosen] thing takes, a hint, a first step or the brief. */
 @Composable
-private fun Message(game: Game, steps: FirstSteps) {
+private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
     val hint = game.hint
     when {
+        // Somebody who tapped the thing of the hint still wants the hint.
+        chosen != null && chosen.id != hint?.thingId -> Words(chosen.inWords(game.days.getValue(game.season)), 22, weight = FontWeight.SemiBold, lines = 3)
         hint != null ->
             Row(
                 Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -192,7 +203,8 @@ private fun Message(game: Game, steps: FirstSteps) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Sketch(HINT, Modifier.size(36.dp), Leaf)
-                Words(hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned), 22, weight = FontWeight.SemiBold, lines = 2)
+                val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else hint.clue(game.garden, game.days)
+                Words(words, 22, weight = FontWeight.SemiBold, lines = 3)
             }
         steps.showing -> FirstStepsCard(steps, game.solved)
         else ->
@@ -270,8 +282,10 @@ private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> U
         Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden || game.moves > 0) { game.restart() }
         val hinted = game.hint != null
         // Without a goal there is nothing to give a hint about.
-        if (!game.own) Tool(if (hinted) CLOSE else HINT, if (hinted) "Hide" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved) {
-            if (hinted) game.clearHint()
+        if (!game.own) Tool(if (game.placeShown) CLOSE else HINT, if (game.placeShown) "Hide" else if (hinted) "Where?" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved, wanted = hinted && !game.placeShown) {
+            if (game.placeShown) game.clearHint()
+            // First what is wrong, and only then where to put it.
+            else if (hinted) game.showPlace()
             else scope.launch {
                 thinking = true
                 try {

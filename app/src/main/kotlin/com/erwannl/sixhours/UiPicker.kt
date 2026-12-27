@@ -18,14 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import sixhours.LAST_LETTER
 import sixhours.LEVELS
 
 private const val ACROSS = 3
 private const val ON_A_PAGE = 6
 
-/** The contents page: every garden with its place and its stars, and below them always the player's own. */
+/** The contents page: every garden with its place and its stars, and below them always the player's own and the last scene. */
 @Composable
-fun Picker(game: Game, onTour: (() -> Unit)? = null, onLetters: () -> Unit, onClose: () -> Unit) {
+fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, onLetters: () -> Unit, onClose: () -> Unit) {
     val pages = (LEVELS.size + ON_A_PAGE - 1) / ON_A_PAGE
     var page by remember { mutableIntStateOf((game.levelIndex / ON_A_PAGE).coerceAtMost(pages - 1)) }
     Row(
@@ -57,9 +58,16 @@ fun Picker(game: Game, onTour: (() -> Unit)? = null, onLetters: () -> Unit, onCl
             repeat(ACROSS - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    OwnCard(here = game.own) {
-        if (!game.own) game.openOwn()
-        onClose()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OwnCard(here = game.own, Modifier.weight(1f)) {
+            if (!game.own) game.openOwn()
+            onClose()
+        }
+        LastSceneCard(knows = LAST_LETTER in game.found, Modifier.weight(1f), enabled = !opening) {
+            // The page says that it is on its way. It leaves the garden on the table as it is.
+            Visit.lookOut()
+            onClose()
+        }
     }
 }
 

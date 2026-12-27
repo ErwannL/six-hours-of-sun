@@ -577,6 +577,8 @@ class Scene(private val models: Models) {
     }
 
     /** Shows a move worth trying: the thing calls out, and its new place glows. */
+    fun showChosen(thing: Thing?) = marks.choose(thing)
+
     fun showHint(there: Thing?) {
         marks.hint(there)
         things.forEach { (id, it) -> it.mover.callOut(id == there?.id) }

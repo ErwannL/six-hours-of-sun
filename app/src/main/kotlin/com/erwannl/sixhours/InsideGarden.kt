@@ -524,7 +524,7 @@ private const val TREMBLE = 0.03
 private const val AFTER_DRAG = 300L
 
 /** Two taps in less time are one, in milliseconds. */
-private const val TWICE = 450L
+internal const val TWICE = 450L
 
 /** What cannot be the distance of anything that was pinched, in metres. Then a usual one is taken. */
 private val TRUE_DISTANCE = 0.3..30.0

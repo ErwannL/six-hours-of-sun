@@ -374,28 +374,25 @@ private fun Standing(game: Game, modifier: Modifier) {
 
 /** The way into the player's own garden: always open, on every page of the picker. */
 @Composable
-fun OwnCard(here: Boolean, onOpen: () -> Unit) =
-    Row(
-        Modifier.fillMaxWidth()
-            .height(154.dp)
+fun OwnCard(here: Boolean, modifier: Modifier, onOpen: () -> Unit) =
+    Column(
+        modifier
+            .height(LAST_CARDS)
             .press(OWN_TITLE, paper = LeafPale, edge = Leaf, edgeWidth = if (here) 4.dp else 2.dp, onClick = onOpen)
-            .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Canvas(Modifier.width(170.dp).height(118.dp)) {
-            val ground = size.height - 4.dp.toPx()
-            drawLine(Leaf, Offset(0f, ground), Offset(size.width, ground), 3.dp.toPx(), StrokeCap.Round)
-            glowingSun(Offset(30.dp.toPx(), 30.dp.toPx()), 40.dp.toPx(), glow = 0.6f)
-            standing(drawingOf(Kind.HOUSE, null), 78.dp.toPx(), 38.dp.toPx(), ground)
-            standing(drawingOf(Kind.TREE, null), 62.dp.toPx(), 106.dp.toPx(), ground)
-            standing(drawingOf(Crop.SUNFLOWER), 40.dp.toPx(), 4.dp.toPx(), ground)
+        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
+            val ground = size.height - 2.dp.toPx()
+            drawLine(Leaf, Offset(0f, ground), Offset(170.dp.toPx(), ground), 2.dp.toPx(), StrokeCap.Round)
+            glowingSun(Offset(16.dp.toPx(), 14.dp.toPx()), 22.dp.toPx(), glow = 0.6f)
+            standing(drawingOf(Crop.SUNFLOWER), 26.dp.toPx(), 34.dp.toPx(), ground)
+            standing(drawingOf(Kind.HOUSE, null), 42.dp.toPx(), 66.dp.toPx(), ground)
+            standing(drawingOf(Kind.TREE, null), 38.dp.toPx(), 118.dp.toPx(), ground)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Words(OWN_TITLE, 28, weight = FontWeight.Bold, book = true)
-            Words("Any place on earth, any day, and whatever you want in it.", 20, lines = 2)
-            if (here) Words("You are here", 20, color = Leaf, weight = FontWeight.Bold)
-        }
+        Words(OWN_TITLE, 26, weight = FontWeight.Bold, book = true)
+        if (here) Words("You are here", 20, color = Leaf, weight = FontWeight.Bold)
+        else Words("Any place, any day, and what you like in it.", 20, lines = 2)
     }
 
 /** A drawing whose foot stands on the [ground]. They leave about a tenth free below. */

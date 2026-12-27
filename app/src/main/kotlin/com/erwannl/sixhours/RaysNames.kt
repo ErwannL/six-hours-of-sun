@@ -81,9 +81,11 @@ class ThiefName(private val hang: (plate: Entity, at: Vec, size: Float) -> Unit)
         draw()
     }
 
-    fun say(thieves: Thieves, id: String, at: Vec) {
-        who = "The ${thieves.nameOf(id)} takes"
-        hours = thieves.told(id)
+    fun say(thieves: Thieves, id: String, at: Vec) = say("The ${thieves.nameOf(id)} takes", thieves.told(id), at)
+
+    fun say(who: String, hours: String, at: Vec) {
+        this.who = who
+        this.hours = hours
         aim = at
         if (size == 0f) now = at
         wanted = 1f
@@ -110,6 +112,16 @@ class ThiefName(private val hang: (plate: Entity, at: Vec, size: Float) -> Unit)
     }
 }
 
+/** What a chosen thing takes, in one short line, and that the next tap turns it. */
+internal fun chosenTakes(thing: Thing, thieves: Thieves?): String {
+    val lost = thieves?.lost?.get(thing.id)
+    val takes = if (lost == null) "no sun from a bed" else thieves.told(thing.id).takeIf { it.length in 1..ON_ONE_LINE } ?: "${oneDigit(lost)} h of sun"
+    return if (thing.turns) "$takes\nTap again to turn" else takes
+}
+
+/** So many letters fit on one line of a name. */
+private const val ON_ONE_LINE = 17
+
 private fun hangOverTable(plate: Entity, at: Vec, size: Float) {
     val shown = size > 0f
     val grown = if (shown) size else SMALLEST
@@ -124,9 +136,11 @@ class ThiefNames(private val room: Entity) {
 
     fun carry(name: ThiefName, face: Entity) = name.carry(face, room)
 
-    fun show(thieves: Thieves?, garden: Garden, stand: Stand, sun: Vec) {
+    /** The [chosen] thing has a name even if it takes nothing. */
+    fun show(thieves: Thieves?, garden: Garden, stand: Stand, sun: Vec, chosen: Thing? = null) {
         val taken = mutableListOf<Plate>()
-        if (thieves != null) {
+        val shown = listOfNotNull(chosen?.id) + thieves?.named.orEmpty().filter { it != chosen?.id }
+        if (shown.isNotEmpty()) {
             val feet = garden.signSpots(stand)
             garden.beds.take(SIGNS).mapTo(taken) { bed ->
                 val top = feet.getValue(bed.id) + Vec(0.0, signHeight(bed), 0.0)
@@ -136,14 +150,15 @@ class ThiefNames(private val room: Entity) {
             taken += Plate(stand.toRoom(sun * SUN_PATH) + Vec(0.0, 0.025, 0.05) * LARGER, 0.055 * LARGER, SUN_RADIUS + 0.035 * LARGER)
         }
         names.forEachIndexed { i, name ->
-            val id = thieves?.named?.getOrNull(i)
+            val id = shown.getOrNull(i)
             val thing = garden.things.firstOrNull { it.id == id }
-            if (thieves == null || thing == null) {
+            if (thing == null) {
                 name.leave()
             } else {
                 val place = Plate(above(thing, stand), NAME_WIDE / 2, NAME_HIGH / 2).clearOf(taken, EYE, CEILING)
                 taken += place
-                name.say(thieves, thing.id, place.middle)
+                if (thing == chosen) name.say("The ${thing.kind.label.lowercase()} takes", chosenTakes(thing, thieves), place.middle)
+                else if (thieves != null) name.say(thieves, thing.id, place.middle)
             }
         }
     }
@@ -176,7 +191,7 @@ fun ThiefFace(name: ThiefName, perMetre: Dp) {
             ) {
                 Words(name.who, (20 * size).toInt(), color = Shade, weight = FontWeight.SemiBold, align = TextAlign.Center)
                 // Two visits in one day are longer than one, and still have to fit.
-                val long = name.hours.length > 17
+                val long = name.hours.length > ON_ONE_LINE
                 Words(name.hours, ((if (long) 17 else 21) * size).toInt(), weight = FontWeight.Bold, lines = if (long) 2 else 1, align = TextAlign.Center)
             }
         }

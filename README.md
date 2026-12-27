@@ -28,6 +28,7 @@ back as you left it.
   where the sun comes: the more hours, the brighter.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
   what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
+  A shed or a fence works the same way: the first tap shows what it takes from which bed, the next one turns it.
   Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun. The sun's whole path is drawn
   across the sky there, golden where the bed has sun and blue where something takes it.
 - **The place of a bed.** In the full-size garden, "See it as the tomatoes do" makes the garden three times larger and
@@ -41,7 +42,7 @@ back as you left it.
   Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
 - **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
   sign of the bed you hold. In the full-size garden a narrow strip low at your side is all there is.
-- **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
+- **Help.** "Hint" names one thing and what is wrong with the light there. Press it again to see where the thing can go. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the
 bed, puts everything back and leaves the rest to you. Take something yourself and it lets go at once. The game saves itself and
@@ -54,7 +55,8 @@ the fewest possible moves earns three stars, and there are always gardens open b
 
 Each comes with a letter from Odile, who plans gardens, and an answer when it is solved. Together the twelve letters
 tell one story, and a last one closes it. The story includes the death of a parent. In the last letter, "Look out of the window"
-leads to a scene at full size, almost without words, that shows what it tells.
+leads to a scene at full size, almost without words, that shows what it tells. The card "The last scene" on the "Gardens"
+page opens it at any time. It gives the ending away, so it asks for a second press until all twelve are solved.
 
 | Crop | Direct sun it asks for |
 | --- | --- |
@@ -129,7 +131,7 @@ It can be started in one place, after `adb shell am force-stop com.erwannl.sixho
 | `--ei level 4` | Garden 4, of 12 |
 | `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
 | `--ez tour true` | The tour |
-| `--ez window true` | The last scene, "Four was enough", which otherwise waits behind the last letter |
+| `--ez window true` | The last scene, "Four was enough", which is also on the "Gardens" page |
 
 To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.
 

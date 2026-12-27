@@ -238,6 +238,9 @@ private const val LAND = "land_"
 /** Of all the countries only the one of [place] stays, and what a garden still shows. */
 fun Models.leaveOthers(place: Place) = names.filter { it.startsWith(LAND) && it != place.country }.forEach(::forget).also { leaveOtherLife(place) }
 
+/** None of them stays: for when there is no memory left. What a garden still shows keeps its own. */
+fun Models.leaveNoLand() = names.filter { it.startsWith(LAND) }.forEach(::forget)
+
 val Crop.model
     get() = name.lowercase()
 

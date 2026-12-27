@@ -37,7 +37,8 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
             scene.furnish(context, game, models)
-        } catch (e: CancellationException) {
+        } catch (e: Throwable) {
+            // Nobody wants it any more, or there was no memory for it: nothing of it may stay.
             scene.close()
             throw e
         }
@@ -100,7 +101,7 @@ suspend fun InsideScene.bringLand(context: Context, models: Models) {
     if (!awaited) invite()
 }
 
-/** Fills the scene. Better a garden with something missing than a player left at the door. */
+/** Fills the scene. Better a garden with something missing than a player left at the door. Only without memory it gives up. */
 suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     val steps = Steps("garden ${game.levelIndex + 1}")
     val sun = game.sun
