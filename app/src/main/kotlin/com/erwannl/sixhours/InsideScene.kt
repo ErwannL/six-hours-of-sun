@@ -1153,7 +1153,21 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
 
     fun drawPath(sun: Sun) {
-        if (!closed && path == null) path = PathInSky(sky.entity, sun).also { it.on = pathOn; it.pulled = sunMoves }
+        val before = path
+        if (closed || before?.day == sun.dayOfYear) return
+        before?.vanish()
+        path = (paths[sun.dayOfYear] ?: PathInSky(sky.entity, sun).also { paths[sun.dayOfYear] = it }).also { it.on = pathOn; it.pulled = sunMoves }
+    }
+
+    /** One for each date that was looked at. */
+    private val paths = mutableMapOf<Int, PathInSky>()
+
+    /** Another date of the same garden, for a player who stands in it. The sun and its shadows follow the game, see [moveSun]; this is the rest. */
+    fun turnTo(sun: Sun) {
+        if (closed || ready == null) return
+        ready = sun
+        if (path != null) drawPath(sun)
+        clearProps()
     }
 
     private var party = 0f
@@ -1283,7 +1297,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         blinkers.close()
         mist.close()
         farewell.close()
-        path?.close()
+        paths.values.forEach { it.close() }
         pools.close()
         under.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }

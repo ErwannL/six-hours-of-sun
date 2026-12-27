@@ -212,6 +212,13 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         hand.release()
         seat.standUp()
     }
+    /** What a tab beside the table does. Whatever is in hand or asked about stays so, and a day that goes by stops, as there. */
+    fun showDate(season: Season) {
+        if (tour.on || leaving || !scene.atRest || !seat.still || season == game.season) return
+        playing = false
+        game.show(season)
+        sounds.play(Sound.PAGE)
+    }
     TourInside(tour, game, scene, seat, dawn, playing, onLeave = ::leave)
 
     DisposableEffect(Unit) {
@@ -301,6 +308,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // The first one stands here already, unless it was changed just now.
         snapshotFlow { game.garden }.collect { scene.place(it) }
     }
+    LaunchedEffect(Unit) { snapshotFlow { game.sun }.drop(1).collect(scene::turnTo) }
     LaunchedEffect(Unit) { thieves.follow() }
     LaunchedEffect(Unit) { fathersChair(game, scene.land, 1f) { Vec(spot.x, EYE_HEIGHT, spot.z) } }
     LaunchedEffect(Unit) {
@@ -318,20 +326,21 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // What the lawn shows, and whether that is only the quick picture.
         var casting = scene.garden.casting
         var coarse = false
-        snapshotFlow { game.garden to game.placing }
+        var day = game.sun
+        snapshotFlow { Triple(game.garden, game.sun, game.placing) }
             .drop(1)
             .conflate()
-            .collect { (garden, placing) ->
+            .collect { (garden, sun, placing) ->
                 val lawn = scene.painter ?: return@collect
-                val sun = game.sun
                 refining?.cancel()
                 // While a thing is in hand, the lawn shows where the light is.
                 if (placing) scene.pools.show(lawn.turf, garden, withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }, game.carried)
                 else scene.pools.hide()
                 // A bed changes nothing about it.
-                if (garden.casting != casting) {
+                if (garden.casting != casting || sun !== day) {
                     scene.showGround(withContext(Dispatchers.Default) { lawn.quickly(garden, Visit.light.of(garden, sun)) })
                     casting = garden.casting
+                    day = sun
                     coarse = true
                 }
                 if (coarse && !placing) refining = launch { coarse = !scene.refine(context, game) }
@@ -468,7 +477,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         val play = { playing = !playing && !leaving && seat.still }
                         val bed = seat.bed?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
                         if (bed != null) BedControl(game, bed, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
-                        else Control(game, spot, playing, asked = { thieves.watch.bed }, onPlay = play, onSit = ::sitDown, onBack = ::leave)
+                        else Control(game, spot, playing, asked = { thieves.watch.bed }, onPlay = play, onDate = ::showDate, onSit = ::sitDown, onBack = ::leave)
                     }
                 }
             }

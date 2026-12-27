@@ -64,11 +64,12 @@ fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level
 /** How long the finer lawn waits once the player has arrived, in milliseconds. */
 private const val LAWN_WAITS = 5000L
 
-/** The lawn blade by blade, in place of the quick picture that is there before. False if that came too late: the garden has changed. */
+/** The lawn blade by blade, in place of the quick picture that is there before. False if that came too late: the garden or its date has changed. */
 suspend fun InsideScene.refine(context: Context, game: Game): Boolean {
     val painted = game.garden
-    val lawn = Visit.lawn.paint(context, painted, game.sun, if (entered) FINE else FINEST)
-    if (closed || game.garden.casting != painted.casting) return false
+    val day = game.sun
+    val lawn = Visit.lawn.paint(context, painted, day, if (entered) FINE else FINEST)
+    if (closed || game.garden.casting != painted.casting || game.sun !== day) return false
     showLawn(lawn)
     return true
 }

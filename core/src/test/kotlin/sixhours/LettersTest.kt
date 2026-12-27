@@ -47,7 +47,8 @@ class LettersTest {
         level("Upside down").let { assertTrue(it.garden["tomato"].z > it.garden["house"].z && hours(it, "tomato") < Crop.TOMATO.hours.start) }
         // The kitchen window in Toulon looks north, onto the bed behind the house.
         level("Behind the house").let { assertTrue(it.garden["tomato"].z < it.garden["house"].z) }
-        level("North of here").let { assertTrue(hours(it, "tomato") in Crop.TOMATO.hours && hours(it, "fern") > Crop.FERN.hours.endInclusive) }
+        // Brave are those who go on with too little sun.
+        level("North of here").let { assertTrue(hours(it, "tomato") in 2.0..5.0 && hours(it, "fern") > Crop.FERN.hours.endInclusive) }
         // The shed has to move, whatever the father says.
         level("The shed in the way").let { level ->
             val kept = Garden(level.garden.things.map { if (it.id == "shed") it.copy(movable = false) else it })

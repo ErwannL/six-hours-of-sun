@@ -50,8 +50,8 @@ class LevelsTest {
         LEVELS.indices.drop(1).forEach { i ->
             assertTrue(shares[i] < shares[i - 1] * 1.1, "${LEVELS[i].title} is easier than the one before")
         }
-        // From the third garden on, one move is never enough.
-        LEVELS.drop(2).forEach { assertTrue(it.par > 1, it.title) }
+        // From the second garden on, one move is never enough.
+        LEVELS.drop(1).forEach { assertTrue(it.par > 1, it.title) }
     }
 
     @Test

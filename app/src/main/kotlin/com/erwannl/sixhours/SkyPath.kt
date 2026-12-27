@@ -37,6 +37,7 @@ private const val STEPS = 12
 
 /** The sun's whole way across the sky of the full-size garden. It knows the bed that the player asks about. */
 class PathInSky(private val sky: Entity, private val sun: Sun) {
+    val day = sun.dayOfYear
     private val paint = shining(0xFFFFFF, BlendingMode.TRANSPARENT).apply { setDepthWrite(false) }
     private val shape = SkyPath(sun).takeIf { it.triangles.isNotEmpty() }?.mesh()
     private val body = shape?.let { ModelEntity(it, paint).shadows(casts = false, receives = false) }
@@ -87,6 +88,16 @@ class PathInSky(private val sky: Entity, private val sun: Sun) {
         drawn = next
         body.enabled = next > 0f
         paint.setOpacity(next)
+    }
+
+    /** Another date is on show, which has a path of its own. */
+    fun vanish() {
+        asked = null
+        strength = 0f
+        drawn = 0f
+        body?.enabled = false
+        paint.setOpacity(0f)
+        fadeOut()
     }
 
     private fun fadeOut() {

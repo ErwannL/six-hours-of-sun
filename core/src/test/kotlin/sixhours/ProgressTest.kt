@@ -47,6 +47,6 @@ class ProgressTest {
     fun `moves nobody counted are at least what changed`() {
         val level = LEVELS[1]
         assertEquals(0, level.leastMoves(level.garden))
-        assertEquals(3, level.leastMoves(level.garden.turn("fern").move("fern", 3.0, -3.0).move("tomato", -3.0, -1.0)))
+        assertEquals(3, level.leastMoves(level.garden.turn("fern").move("fern", 3.0, -3.0).move("tomato", -3.0, -3.0)))
     }
 }

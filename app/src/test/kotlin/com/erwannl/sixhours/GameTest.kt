@@ -39,6 +39,27 @@ class GameTest {
     }
 
     @Test
+    fun `another date is shown without letting go of the bed in hand`() {
+        val game = Game().apply { open(LEVELS.indexOfFirst { it.title == "Home for the winter" }) }
+        val (first, second) = game.level.seasons
+        game.showHour(17.5)
+        game.grab(placing = true, "fern")
+        game.move("fern", 3.5, -4.25)
+        game.show(second)
+        assertEquals(listOf(second, "fern", true, true), listOf(game.season, game.heldBed, game.placing, game.holding))
+        assertEquals(3.5, game.garden["fern"].x)
+        // The same garden under another sun, which has set earlier.
+        assertEquals(second.dayOfYear, game.sun.dayOfYear)
+        assertEquals(game.sun.sunset, game.hour)
+        game.move("fern", 3.5, -4.0)
+        game.release()
+        game.show(first)
+        assertEquals(1, game.moves)
+        game.undo()
+        assertEquals(game.level.garden, game.garden)
+    }
+
+    @Test
     fun `a garden is only solved once the thing is let go`() {
         val game = Game()
         runBlocking { game.hint() }
@@ -81,8 +102,8 @@ class GameTest {
     fun `a hint goes away when something else is done`() {
         val game = Game().apply { open(1) }
         runBlocking { game.hint() }
-        assertEquals("fern", game.hint?.thingId)
-        game.drag("tomato", -3.0, -1.0)
+        assertEquals("tomato", game.hint?.thingId)
+        game.drag("fern", 3.5, -3.0)
         assertNull(game.hint)
         runBlocking { game.hint() }
         game.clearHint()
@@ -92,7 +113,7 @@ class GameTest {
     @Test
     fun `putting it back starts the count again and can be undone`() {
         val game = Game().apply { open(1) }
-        game.drag("tomato", -3.0, -1.0)
+        game.drag("tomato", -3.0, -3.0)
         game.turn("fence")
         assertEquals(2, game.moves)
         game.restart()
@@ -106,7 +127,7 @@ class GameTest {
     fun `a new game takes up where the old one was, whichever text comes first`() {
         val old = Game().apply { solve() }
         old.open(1)
-        repeat(3) { old.drag("tomato", if (it % 2 == 0) -3.0 else -2.0, -1.0) }
+        repeat(3) { old.drag("tomato", if (it % 2 == 0) -3.0 else -2.0, -3.0) }
         val (saved, progress) = old.saved() to old.progress()
         for (progressFirst in listOf(false, true)) {
             val new = Game()
