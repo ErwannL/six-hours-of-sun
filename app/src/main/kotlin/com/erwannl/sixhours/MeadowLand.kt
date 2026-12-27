@@ -36,7 +36,7 @@ class MeadowLand(garden: Entity) {
     val isHere
         get() = grass.isNotEmpty()
 
-    /** Takes its pieces out of [field], the model of the meadow, where they are not seen. All of it is one breath's work at a time. */
+    /** Takes its pieces out of [field], the model of the meadow, where they are not seen, a few in each frame. */
     suspend fun lay(field: Entity, wanted: () -> Boolean) {
         val kinds = PIECES_HALF.indices.map { field.part("$PIECE$it") ?: return }
         val laid = mutableListOf<Grass>()
@@ -83,8 +83,9 @@ fun hidePieces(field: Entity) = PIECES_HALF.indices.forEach { field.part("$PIECE
 
 /** Puts one part of the country, or of what grows around the plot, as high as it is when so much of all of it has come. */
 fun Entity.riseFromGround(comes: Double, ground: Boolean) {
-    enabled = comes > 0.0
-    if (comes <= 0.0) return
+    val on = comes > 0.0
+    if (on != selfEnabled) enabled = on
+    if (!on) return
     scale = Vector3(1f, (if (ground) groundHigh(comes) else plantsHigh(comes)).toFloat(), 1f)
     position = Vector3(0f, -landLow(comes).toFloat(), 0f)
 }

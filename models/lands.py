@@ -12,7 +12,7 @@ import numpy as np
 from mathutils import Vector
 
 import plants
-from sky import FAR, FLOOR, HILLS, HORIZON, NEAR, apart, compass, outside
+from sky import FAR, FLOOR, HILLS, HORIZON, NEAR, apart, compass, inks, outside
 from surfaces import soft
 
 
@@ -374,6 +374,147 @@ def windpump(c, where, r, tall):
     c.ink(q if (q[1] - q[0]).cross(q[2] - q[0]).dot(near) > 0 else q[::-1], "red", n)
 
 
+# ---------------------------------------------------------------- between the plot and the trees
+
+
+def shade(c, x, y, r, colour="shade"):
+    """The dark ground under something that throws no shadow: it would float without."""
+    turn = random.uniform(0, 6)
+    ring = [Vector((x + math.cos(turn + i * math.pi / 4) * r * random.uniform(0.75, 1.1), y + math.sin(turn + i * math.pi / 4) * r * random.uniform(0.75, 1.1), c.land.ground(x, y) + 0.012)) for i in range(8)]
+    c.ink(ring, colour, Vector((0, 0, 1)))
+
+
+def boulder(c, x, y, r, tones, moss=None, flat=0.62):
+    """A stone that has lain there since the ice, sunk into the grass. [moss] grows on its top."""
+    shade(c, x, y, r * 1.25)
+    middle = Vector((x, y, c.land.ground(x, y) + r * flat * 0.35))
+    rows, sides, seed = 5, 10, random.uniform(0, 90)
+    turn, long = random.uniform(0, 3), random.uniform(1.0, 1.4)
+
+    def p(i, s):
+        e, a = math.pi * 0.72 * i / rows, 2 * math.pi * (s % sides) / sides
+        n = Vector((math.sin(e) * math.cos(a), math.sin(e) * math.sin(a), math.cos(e)))
+        bump = 1 + 0.6 * (float(c.lumps.rough(n.x * 1.6 + seed, n.y * 1.6 + n.z * 1.3 + seed, 2)) - 0.5)
+        u, v = n.x * long * bump * r, n.y * bump * r
+        return middle + Vector((u * math.cos(turn) - v * math.sin(turn), u * math.sin(turn) + v * math.cos(turn), n.z * bump * r * flat))
+
+    for i in range(rows):
+        for s in range(sides):
+            q = [p(i, s), p(i + 1, s), p(i + 1, s + 1), p(i, s + 1)][: 3 if i == 0 else 4]
+            n = (q[1] - q[0]).cross(q[2] - q[0]).normalized()
+            top = moss and i < 2 and float(c.lumps.rough(q[1].x * 2.3 + 7, q[1].y * 2.3 + 7, 2)) > 0.42
+            tone = moss if top else tones[1] if i == rows - 1 else tones[0]
+            # Each corner has its own light, so that it looks round.
+            c.f.append(tuple(c.corner(k, ((k - middle).normalized() + n * 0.35).normalized(), (c.land.ink(tone) + 0.5) / inks(c.land), 0.5, "ink") for k in q))
+
+
+def clump(c, x, y, tall, blades, band, wide=0.05, spread=0.16, light=0.42):
+    """Long grass in a bunch, each blade bent once."""
+    base = Vector((x, y, c.land.ground(x, y) - 0.02))
+    for i in range(blades):
+        t = i * 2.4 + random.uniform(-0.3, 0.3)
+        out, side = Vector((math.cos(t), math.sin(t), 0)), Vector((-math.sin(t), math.cos(t), 0))
+        size, lean = tall * random.uniform(0.6, 1.1), random.uniform(0.15, 0.7)
+        foot = base + out * spread * random.random() * 0.6
+        mid = foot + out * lean * size * 0.35 + Vector((0, 0, size * 0.62))
+        end = foot + out * lean * size + Vector((0, 0, size * (1.0 - 0.35 * lean)))
+        w = side * wide * tall * 0.5
+        n = (Vector((0, 0, 1)) + out * 0.35).normalized()
+        tone = light + random.uniform(-0.05, 0.2)
+        facing(c, [foot - w, foot + w, mid + w * 0.8, mid - w * 0.8], tone, band, n)
+        facing(c, [mid - w * 0.8, mid + w * 0.8, end], tone + 0.5, band, n)
+
+
+def path(c, line, wide, tone, stones=(), every=0.62):
+    """A trodden way through the field along [line], with ragged edges, and flat [stones] in it."""
+    pts = [Vector((*p, 0)) for p in line]
+    steps = []
+    for i in range(len(pts) - 1):
+        a, b, d, e = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, len(pts) - 1)]
+        for k in range(7):
+            t = k / 7
+            steps.append(0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t**3))
+    steps.append(pts[-1])
+    rims = []
+    for i, p in enumerate(steps):
+        way = (steps[min(i + 1, len(steps) - 1)] - steps[max(i - 1, 0)]).normalized()
+        side = Vector((way.y, -way.x, 0))
+        # It fades out at both ends.
+        w = wide / 2 * min(1, 0.25 + i / 4, 0.25 + (len(steps) - 1 - i) / 4)
+        rims.append([p + side * s * w * random.uniform(0.75, 1.25) + Vector((0, 0, c.land.ground(p.x, p.y) + 0.010)) for s in (-1, 1)])
+    for (a, b), (d, e) in zip(rims, rims[1:]):
+        c.ink([a, d, e, b] if (d - a).cross(e - a).z > 0 else [b, e, d, a], tone, Vector((0, 0, 1)))
+    if not stones:
+        return
+    gone = 0.0
+    for p, q in zip(steps, steps[1:]):
+        gone += (q - p).length
+        if gone < every:
+            continue
+        gone = 0.0
+        r, turn = wide * random.uniform(0.25, 0.34), random.uniform(0, 6)
+        x, y = p.x + random.uniform(-0.08, 0.08), p.y + random.uniform(-0.08, 0.08)
+        z = c.land.ground(x, y) + 0.035
+        ring = [Vector((x + math.cos(turn + k * math.pi / 3) * r * random.uniform(0.8, 1.1), y + math.sin(turn + k * math.pi / 3) * r * random.uniform(0.8, 1.1), z)) for k in range(6)]
+        c.ink(ring, random.choice(stones), Vector((0, 0, 1)))
+
+
+def heliconia(c, x, y, tall):
+    """Leaves as long as an arm, and between them red beaks one above the other."""
+    shade(c, x, y, tall * 0.5)
+    rosette(c, x, y, tall, 8, 0.13, (0.75, 1.45), "third", 0.28)
+    for i in range(3):
+        t = random.uniform(0, 6)
+        foot = Vector((x + math.cos(t) * 0.12, y + math.sin(t) * 0.12, c.land.ground(x, y)))
+        top = foot + Vector((math.cos(t) * 0.18, math.sin(t) * 0.18, tall * random.uniform(0.62, 0.85)))
+        stalk(c, foot, top, 0.014, "stem")
+        side = Vector((-y, x, 0)).normalized()
+        for k in range(4):
+            at = foot.lerp(top, 0.62 + 0.12 * k)
+            s = side * (1 if k % 2 else -1)
+            c.ink([at, at + s * 0.17 + Vector((0, 0, 0.09)), at + Vector((0, 0, 0.07))][:: 1 if k % 2 else -1], "hibiscus" if k % 3 else "orange", (Vector((-x, -y, 0)).normalized() + Vector((0, 0, 0.7))).normalized())
+
+
+def along_sides(c, sides, count, tall, band, wide=0.12):
+    """Long grass that no scythe reaches, at the foot of what the field ends with."""
+    for k in sides:
+        a, b = SIDES_[k]
+        n = round(count * math.dist(a, b) / 30)
+        for i in range(n):
+            t = (i + random.random()) / n
+            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            inward = 1 - (0.75 + abs(random.gauss(0, 0.45))) / math.hypot(x, y)
+            clump(c, x * inward, y * inward, random.uniform(0.6, 1.1) * tall, 8, band, wide, 0.22)
+
+
+def rowboat(c, x, y, turn, colour, inside):
+    """An old boat, pulled up on the grass and full of flowers."""
+    way, z = Vector((math.cos(turn), math.sin(turn), 0)), c.land.ground(x, y)
+    side = Vector((-way.y, way.x, 0))
+    foot = Vector((x, y, z))
+    shade(c, x, y, 1.0)
+    ribs = []
+    for i in range(9):
+        t = i / 8 * 2 - 1
+        half = 0.52 * max(1 - abs(t) ** 2.6, 0.04)
+        high = 0.42 + 0.20 * t * t
+        ribs.append([foot + way * t * 1.45 + side * half * s * w + Vector((0, 0, high * h)) for s, w, h in ((-1, 1, 1), (-1, 0.55, 0.12), (1, 0.55, 0.12), (1, 1, 1))])
+    for a, b in zip(ribs, ribs[1:]):
+        for k in range(3):
+            q = [a[k], b[k], b[k + 1], a[k + 1]]
+            n = (q[1] - q[0]).cross(q[2] - q[0]).normalized()
+            out = (sum(q, Vector()) / 4 - foot - Vector((0, 0, 0.4)))
+            out.z = min(out.z, 0)
+            q, n = (q, n) if n.dot(out) > 0 else (q[::-1], -n)
+            c.ink(q, colour, (n + Vector((0, 0, 0.3))).normalized())
+            c.ink([p + Vector((0, 0, 0.005)) for p in q[::-1]], inside, (-n + Vector((0, 0, 0.4))).normalized())
+        for k in (0, 3):
+            u = Vector((0, 0, 0.05))
+            q = [a[k], b[k], b[k] + u, a[k] + u]
+            for r in (q, q[::-1]):
+                c.ink(r, "white", Vector((0, 0, 1)))
+
+
 # ---------------------------------------------------------------- the six places
 
 
@@ -419,6 +560,41 @@ def tromso(c):
     boat(c, 12, 44, 0.9, "sail", "red")
     bloom(c, 36, (4, lambda x, y: flower(c, x, y, random.uniform(0.2, 0.4), "yellow", "ochre", 5, 0.026, 0.026)), (3, lambda x, y: flower(c, x, y, random.uniform(0.3, 0.5), "cranesbill", "white", 5, 0.032, 0.028)),
           (3, lambda x, y: flower(c, x, y, random.uniform(0.15, 0.3), "white", "yellow", 8, 0.026, 0.012)))
+    # All of this stays lower than the fence, for the sun of midnight stands on the water behind that.
+    path(c, ((2.6, 7.9), (2.4, 10.0), (4.6, 12.4), (6.6, 14.6), (7.0, 17.0), (5.4, 20.5), (4.4, 24.0)), 0.85, "earth", ("granite", "granite dark"), 0.8)
+    stones = [(-5.4, 13.6, 0.42), (-6.3, 13.9, 0.24), (9.8, 12.6, 0.46), (10.7, 12.2, 0.27), (13.9, 4.0, 0.85), (14.6, 5.3, 0.5), (13.2, 3.2, 0.34), (13.2, -9.2, 0.75), (12.3, -10.0, 0.4), (3.6, -12.6, 0.62), (4.7, -12.9, 0.34),
+              (-8.2, -11.9, 0.78), (-9.4, -11.6, 0.42), (-13.1, -2.2, 0.74), (-13.4, -3.6, 0.44), (-12.4, 8.2, 0.55), (-12.8, 9.2, 0.3), (1.2, 13.4, 0.22)]
+    for x, y, r in stones:
+        boulder(c, x, y, r, ("granite", "granite dark", "granite pale"), "moss", 0.7)
+    for x, y, r in stones:
+        for _ in range(5):
+            t = random.uniform(0, 6)
+            clump(c, x + math.cos(t) * r * 1.35, y + math.sin(t) * r * 1.35, random.uniform(0.24, 0.42), 7, "bush", 0.13, 0.14)
+    along_sides(c, (0, 1), 16, 0.4, "bush")
+    along_sides(c, (2, 3, 4, 5), 14, 0.7, "bush")
+    # Dwarf birch and crowberry, and fireweed where something once burned.
+    for x, y, s in ((14.2, 9.4, 0.7), (13.0, 10.6, 0.5), (14.4, -1.6, 0.8), (13.6, -2.8, 0.55), (8.6, -12.6, 0.75), (9.8, -12.2, 0.55), (-2.8, -12.4, 0.7), (-13.6, 2.8, 0.75), (-12.9, 1.8, 0.5), (-13.2, -8.2, 0.8), (-12.0, -9.4, 0.5)):
+        shade(c, x, y, s)
+        shrubs(c, [(math.degrees(math.atan2(x, y)), math.hypot(x, y))], band="second", size=(s, s * 1.05), tall=0.85, sprays=55)
+    for cx, cy, n in ((12.6, 7.4, 26), (11.8, -6.2, 24), (0.6, -12.2, 26), (-11.9, -5.8, 26), (-11.6, 5.4, 20), (6.6, -11.9, 18)):
+        for _ in range(n):
+            x, y = cx + random.gauss(0, 0.6), cy + random.gauss(0, 0.45)
+            spike(c, x, y, random.uniform(0.55, 0.95), "fireweed", 0.45, 0.035)
+    for _ in range(9):
+        cx, cy = about_square(1, 8.4, 13.5)[0]
+        for _ in range(16):
+            flower(c, cx + random.gauss(0, 0.7), cy + random.gauss(0, 0.5), random.uniform(0.22, 0.42), "yellow", "ochre", 4, 0.045, 0.045)
+    rowboat(c, -9.6, 11.6, 0.5, "red", "wood")
+
+
+def about_square(count, near, far):
+    """[count] places around the plot, whose square they keep clear of."""
+    out = []
+    while len(out) < count:
+        x, y = random.uniform(-far, far), random.uniform(-far, far)
+        if max(abs(x), abs(y)) > near and math.hypot(x, y) < far + 1:
+            out.append((x, y))
+    return out
 
 
 def quito(c):
@@ -471,6 +647,24 @@ def rio(c):
                 blossom(c, at, home, 0.085, "hibiscus")
     bloom(c, 30, (3, lambda x, y: flower(c, x, y, random.uniform(0.25, 0.4), "orange", "yellow", 8, 0.034, 0.014)), (3, lambda x, y: flower(c, x, y, random.uniform(0.2, 0.35), "white", "yellow", 5, 0.034, 0.028)),
           (3, lambda x, y: flower(c, x, y, random.uniform(0.25, 0.45), "pink", "yellow", 5, 0.036, 0.030)))
+    # A way to the gap in the hedge, and beds of large leaves along it and before the hedges: nothing higher than the eyes.
+    path(c, ((2.6, 7.9), (3.4, 10.2), (5.6, 12.6), (6.4, 15.0), (6.9, 17.3), (8.6, 20.5), (7.6, 24.0)), 0.95, "earth", ("granite", "granite dark"))
+    for x, y, tall in ((-9.6, 13.4, 1.35), (-10.7, 12.6, 1.1), (-8.5, 14.2, 1.2), (8.9, 14.3, 1.3), (9.9, 13.6, 1.05), (13.9, 9.6, 1.3), (14.4, 8.3, 1.1), (-13.4, -9.6, 1.25), (-12.6, -10.8, 1.05), (13.4, -11.6, 0.95), (-13.6, 3.6, 1.2)):
+        heliconia(c, x, y, tall)
+    for x, y, r in ((-7.4, 13.0, 0.62), (-6.7, 13.5, 0.36), (8.0, 13.0, 0.44), (14.0, -0.6, 0.80), (14.6, 0.7, 0.45), (-12.9, -4.2, 0.70), (-13.2, -5.4, 0.38), (11.9, -12.4, 0.5), (4.3, -12.9, 0.42), (-12.0, -12.2, 0.46), (4.6, 13.2, 0.30)):
+        boulder(c, x, y, r, ("granite", "granite dark", "granite"), "moss")
+    along_sides(c, range(6), 24, 0.62, "third", 0.13)
+    ferns = [(x + random.gauss(0, 0.9), y + random.gauss(0, 0.7)) for x, y in ((-9.5, 12.4), (-7.0, 12.4), (8.9, 13.2), (13.2, 8.8), (13.3, 0.2), (-12.2, -4.8), (-12.4, -9.8), (12.4, -11.4), (4.4, -12.2), (-12.8, 3.0), (2.2, 12.2), (9.0, 15.0)) for _ in range(4)]
+    for x, y in ferns:
+        if max(abs(x), abs(y)) > 8.2:
+            rosette(c, x, y, random.uniform(0.42, 0.7), 7, 0.10, (0.35, 1.3), "third", 0.5)
+    for x, y in ((-11.6, 13.2), (11.6, 13.9), (14.6, 4.6), (15.2, -8.6), (-14.2, -1.0), (-13.8, 8.6), (-3.4, 15.4)):
+        shade(c, x, y, 0.8)
+        shrubs(c, [(math.degrees(math.atan2(x, y)), math.hypot(x, y))], size=(0.6, 0.85), sprays=70)
+        for _ in range(7):
+            t = random.uniform(0, 6)
+            home = Vector((-x, -y, 0)).normalized()
+            blossom(c, Vector((x, y, random.uniform(0.25, 0.8))) + home * random.uniform(0.45, 0.6) + Vector((home.y, -home.x, 0)) * random.uniform(-0.5, 0.5), home, 0.085, random.choice(("pink", "orange", "white")))
 
 
 def blossom(c, at, way, r, colour):
@@ -533,7 +727,8 @@ LANDS = {
         leaves={"first": ("#38541F", "#8DB34B", "#B5CC66", 9000, 7, 0.6), "second": ("#38502A", "#7E9E54", "#A3B568", 7000, 8, 0.4), "third": ("#2C4632", "#5C8060", "#7C9870", 6000, 8, 0.4),
                 "bush": ("#33502A", "#6F9A4C", "#97B062", 8000, 8, 0.5), "far": ("#4E7046", "#83A866", "#9DB878", 3500, 6, 0.6)},
         barks=("#6A5E50", "#DAD6CC"),
-        inks={"stem": "#64853F", "yellow": "#F0C822", "ochre": "#C99A2A", "white": "#F2F1EA", "cranesbill": "#A566B0", "red": "#9C3428", "yellow wall": "#D9B25A", "turf": "#73904B", "slate": "#4C525C", "dark": "#34343A", "sail": "#F2F0E8"},
+        inks={"stem": "#64853F", "yellow": "#F0C822", "ochre": "#C99A2A", "white": "#F2F1EA", "cranesbill": "#A566B0", "red": "#9C3428", "yellow wall": "#D9B25A", "turf": "#73904B", "slate": "#4C525C", "dark": "#34343A", "sail": "#F2F0E8",
+              "shade": "#3C5428", "earth": "#6C6844", "granite": "#8B8D8A", "granite dark": "#6A6E70", "granite pale": "#B2B3AC", "moss": "#7C8F4C", "wood": "#8C7A62", "fireweed": "#C24E93"},
         sides=[("fence", 1.0), ("fence", 1.0), ("fence", 1.05), ("fence", 1.05), ("fence", 1.05), ("fence", 1.05)],
         stones=("#6B675F", "#B4AEA2", "#8E9670"),
         cliffs="#6A7075", top=17.0, base=(2.6, 5.2, 6.2), sharp=0.85, waves=3.6, ribs=0.6, steep=0.95,
@@ -556,7 +751,8 @@ LANDS = {
         leaves={"first": ("#16301A", "#3F7434", "#6A9440", 6500, 13, 0.34), "second": ("#1D3A1A", "#548A36", "#8FAF48", 7000, 11, 0.45), "third": ("#2A5220", "#74AC40", "#B2C95A", 1600, 34, 0.12),
                 "bush": ("#173318", "#458038", "#74A044", 7500, 12, 0.42), "far": ("#2F5636", "#5C8A50", "#789C58", 3500, 8, 0.5)},
         barks=("#6B5C4A", "#A39882"),
-        inks={"stem": "#4F8038", "yellow": "#F2C42C", "white": "#F4F0E4", "orange": "#EC7A28", "pink": "#E0609A", "hibiscus": "#D8283A", "ochre": "#E0AE5E", "clay": "#B65C3A", "dark": "#35332F", "sail": "#F6F2E8", "hull": "#B4442E"},
+        inks={"stem": "#4F8038", "yellow": "#F2C42C", "white": "#F4F0E4", "orange": "#EC7A28", "pink": "#E0609A", "hibiscus": "#D8283A", "ochre": "#E0AE5E", "clay": "#B65C3A", "dark": "#35332F", "sail": "#F6F2E8", "hull": "#B4442E",
+              "shade": "#34501F", "earth": "#76683F", "granite": "#8A857C", "granite dark": "#67645E", "moss": "#5F7F38"},
         sides=[("hedge", 1.25), ("hedge", 1.25), ("hedge", 1.15), ("fence", 0.95), ("fence", 0.95), ("hedge", 1.15)],
         stones=("#5F4A38", "#A08464", "#7E8A5A"),
         top=15.0, base=(3.4, 4.0, 4.4), waves=2.6, ribs=0.24, steep=0.62,

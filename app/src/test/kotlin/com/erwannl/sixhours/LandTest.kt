@@ -37,13 +37,24 @@ class LandTest {
     }
 
     @Test
-    fun `field and country together cost no more than the one meadow did that was everywhere`() {
+    fun `field and country together cost hardly more than the one meadow did that was everywhere`() {
         for (place in LANDMARKS) {
             val land = ModelFile(place.country)
             println("${place.label}: ${meadow.atRest + land.triangles} triangles, ${(meadow.pictureBytes + land.pictureBytes) / 1_000_000} MB of pictures")
-            assertTrue(meadow.atRest + land.triangles <= 49_944, place.label)
+            // A tenth more, for what grows and lies between the plot and the trees in Rio and Tromsø.
+            assertTrue(meadow.atRest + land.triangles <= 54_900, place.label)
             assertTrue(meadow.pictureBytes + land.pictureBytes <= 24_291_000, place.label)
             assertEquals(setOf("country", "hedges", "wall"), land.parts.map { it.name }.toSet())
+        }
+    }
+
+    @Test
+    fun `what grows in the field hides no sun, and leaves the plot and the path around it free`() {
+        for (place in LANDMARKS) {
+            // Hedges and walls stand further out, and a high agave in Quito.
+            val field = ModelFile(place.country).corners("hedges").filter { (x, _, z) -> hypot(x, z) < 12.5 }
+            if (place.land == Land.RIO || place.land == Land.TROMSO) assertTrue(field.maxOf { it.second } < 1.1, place.label)
+            assertTrue(field.all { (x, _, z) -> max(abs(x), abs(z)) > PLOT / 2 + 0.6 }, place.label)
         }
     }
 

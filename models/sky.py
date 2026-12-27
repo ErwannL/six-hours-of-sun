@@ -193,7 +193,11 @@ def ridge_picture(land, width=1024, height=512):
 
 # Each kind of foliage has a band of the picture. What is painted in one colour finds it in the ink.
 BANDS = {"first": (0.0, 0.2), "second": (0.2, 0.4), "third": (0.4, 0.57), "bush": (0.57, 0.77), "far": (0.77, 0.90), "bark": (0.90, 0.95), "ink": (0.95, 1.0)}
-INKS = 16
+
+
+def inks(land):
+    """How many fields the ink has: a power of two, so that each ends with a dot."""
+    return 16 if len(land.inks) <= 16 else 32
 
 
 def crowns_picture(land, size=1024):
@@ -228,8 +232,9 @@ def crowns_picture(land, size=1024):
     for i, tone in enumerate(land.barks):
         side = slice(i * size // 2, (i + 1) * size // 2)
         px[first:last, side] = np.array(linear(tone)[:3]) * np.clip(0.75 + 0.3 * grain[:, side], 0.3, 1.4)[..., None]
+    n = inks(land)
     for i, tone in enumerate(land.inks.values()):
-        px[last:, i * size // INKS : (i + 1) * size // INKS] = linear(tone)[:3]
+        px[last:, i * size // n : (i + 1) * size // n] = linear(tone)[:3]
     return picture("crowns", srgb(px), (size, size), False)
 
 
@@ -499,7 +504,7 @@ class Crowns:
     def ink(self, points, colour, normal=None):
         """A flat piece in one colour of the land. Its corners run left around, seen from its front."""
         normal = normal or (points[1] - points[0]).cross(points[2] - points[0]).normalized()
-        self.f.append(tuple(self.corner(p, normal, (self.land.ink(colour) + 0.5) / INKS, 0.5, "ink") for p in points))
+        self.f.append(tuple(self.corner(p, normal, (self.land.ink(colour) + 0.5) / inks(self.land), 0.5, "ink") for p in points))
 
     def corner(self, at, n, u, light, kind):
         low, high = BANDS[kind]
@@ -608,7 +613,7 @@ class Crowns:
                 r = k.deep * random.uniform(0.75, 1.2)
                 at = middle + Vector((math.cos(t) * out * wide * size, math.sin(t) * out * wide * size, up * half * 0.8))
                 clumps.append((at, Vector((r * wide * 1.25, r * wide * 1.25, r * k.flat)) * size))
-                if k.open:
+                if k.open and i % k.limbs == 0:
                     self.trunk(fork, at, size * k.trunk * 0.42, k.bark)
         self.crown(middle, clumps, k.leaf if near else "far", k.sprays if near else 90, size * (k.twig if near else 0.24), 4, 6 if near else 5)
 
@@ -677,6 +682,7 @@ class Tree:
     flat: float = 0.85
     open: bool = False  # one sees its branches, and the sky between them
     feather: bool = False  # one ball above the other
+    limbs: int = 1  # every so many balls have a branch of their own
 
 
 TREES = {
@@ -687,7 +693,7 @@ TREES = {
     "cypress": Tree(0.17, 0.14, 6, 0.30, "first", 0.04, sprays=420, twig=0.10, feather=True),
     "rowan": Tree(0.66, 0.62, 6, 0.36, "second", 0.05, 1, 520, 0.11),
     "scots pine": Tree(0.62, 1.05, 6, 0.34, "third", 0.055, 0, 480, 0.12, 0.6, open=True),
-    "birch": Tree(0.42, 0.50, 8, 0.36, "first", 0.035, 1, 480, 0.10, 1.0),
+    "birch": Tree(0.46, 0.36, 9, 0.28, "first", 0.035, 1, 370, 0.10, 1.25, open=True, limbs=4),
     "willow": Tree(1.0, 0.30, 6, 0.45, "second", 0.06, 0, 380, 0.15),
     "gum": Tree(0.80, 0.85, 8, 0.31, "first", 0.055, 1, 620, 0.13, 0.72, open=True),
     "wattle": Tree(0.90, 0.45, 6, 0.42, "third", 0.05, 0, 420, 0.11),
