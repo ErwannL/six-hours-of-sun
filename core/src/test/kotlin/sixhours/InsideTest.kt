@@ -178,10 +178,27 @@ class InsideTest {
         val sun = LEVELS[0].sun()
         for (hour in listOf(9.0, 9.5, 10.0)) {
             val control = garden.controlLook(garden.standingSpot(sun, hour))
-            // The words hang half a metre above the eyes, 1.8 m before the middle of the stage.
             for (ahead in listOf(0.0, HEAD_AHEAD))
-                assertTrue(controlPatch(control, ahead).high < atan2(0.44, 1.8 - ahead), "at $hour: $control")
+                assertTrue(!lines(control).let { corners -> controlPatch(control, ahead).overlaps(seen(corners, ahead)) }, "at $hour: $control")
+            assertTrue(inSquare(lines(control)), "at $hour the words are cut")
+            // Below the plants of the bed, on its boards at most.
+            val spot = garden.standingSpot(sun, hour)
+            for (bed in garden.beds) assertTrue(seen(lines(control), HEAD_AHEAD).high < spot.patchOf(bed).let { (it.low + it.high) / 2 }, "at $hour the words hide the ${bed.id}")
         }
+        for (step in TOUR_INSIDE) assertTrue(TOUR[step].caption.length <= WORDS_LETTERS, TOUR[step].caption)
+    }
+
+    private fun lines(control: Pair<Double, Double>): List<Vec> {
+        val at = wordsPlace(control)
+        val back = Math.toRadians(tippedTo(at, Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)))
+        val high = WORDS_WIDE * 0.1 / 2
+        return listOf(-1, 1).flatMap { u -> listOf(-1, 1).map { v -> at + Vec(u * WORDS_WIDE / 2, v * high * cos(back), v * high * sin(back)) } }
+    }
+
+    private fun seen(corners: List<Vec>, ahead: Double): Patch {
+        val sides = corners.map { atan2(it.x, -it.z - ahead) }
+        val ups = corners.map { atan2(it.y - EYE_HEIGHT, hypot(it.x, it.z + ahead)) }
+        return Patch(sides.min(), sides.max(), ups.min(), ups.max())
     }
 
     /** A plate as wide as it is seen, before the player, point by point against everything that is drawn there. */

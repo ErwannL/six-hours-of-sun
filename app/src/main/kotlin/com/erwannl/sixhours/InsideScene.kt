@@ -35,6 +35,7 @@ import sixhours.BED_LARGER
 import sixhours.CONTROL_LARGER
 import sixhours.CROPS_LEAN
 import sixhours.CROWN_LEANS
+import sixhours.DOTS_PER_METRE
 import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.Dimming
@@ -61,6 +62,7 @@ import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Walk
+import sixhours.WORDS_WIDE
 import sixhours.Wind
 import sixhours.controlAt
 import sixhours.controlLook
@@ -80,6 +82,8 @@ import sixhours.solids
 import sixhours.spoiledBy
 import sixhours.standing
 import sixhours.tall
+import sixhours.tippedTo
+import sixhours.wordsPlace
 import sixhours.toSeed
 
 /** The walls that catch a pinch are this far from the player, beyond everything in the garden. They cannot be seen. */
@@ -1001,9 +1005,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         pageWalks = PageWalks(controlAt(control))
     }
 
-    /** The words of the tour: straight ahead, above the beds and their signs, and nearer than any wall. */
+    /** The words of the tour: low before the player and below the beds, with a level line. After the page with the hour. */
     fun carryCaption(panel: Entity) {
-        panel.face(Vec(0.0, EYE_HEIGHT + 0.5, -1.8).metres(), 1.4f)
+        val at = wordsPlace(control)
+        panel.face(at.metres(), (WORDS_WIDE * DOTS_PER_METRE / 1000).toFloat())
+        panel.components[TransformComponent::class.java]?.eulerAngles = EulerAngles(tippedTo(at, Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)).toFloat(), 0f, 0f)
         pages.addChild(panel)
     }
 

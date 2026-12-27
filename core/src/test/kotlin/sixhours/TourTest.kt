@@ -126,6 +126,14 @@ class TourTest {
             assertTrue(act.garden.beds.all { act.garden.seen(it, stand) >= 0.75 })
             // The shadow of noon goes sideways for the player, where it is easiest to read.
             assertTrue(abs(stand.toRoom(Vec(0.0, 0.0, 1.0)).x) > 0.9)
+            // Nobody looks at a bare end, and the sun, with the hour above it, hangs before no sign.
+            assertTrue(frontSeen(stand) > 0.5)
+            val sun = stand.toRoom(Sun(act.level.place.latitude, act.level.seasons[0].dayOfYear).direction(12.0) * SUN_PATH)
+            assertTrue(act.garden.signsRead(stand))
+            for (bed in act.garden.beds) {
+                val sign = stand.toRoom(signPlate(bed, act.garden.signSpot(bed, stand), stand) * METRE_ON_TABLE)
+                for (eye in EYES) assertTrue(((sun - eye).unit() dot (sign - eye).unit()) < 0.985, "${act.level.title}: the sun hides the sign of ${bed.id}")
+            }
         }
     }
 

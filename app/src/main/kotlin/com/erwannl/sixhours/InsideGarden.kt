@@ -74,6 +74,9 @@ private const val CONTROL = "control"
 private const val HOUR = "hour"
 private const val THIEF = "thief"
 
+/** The page with the words of the tour. */
+private val WORDS_WIDTH = 1000.dp
+
 /** Slower than on the table: around oneself, a shadow that sweeps too fast is unpleasant. */
 private const val DAY_IN_SECONDS = 24.0
 
@@ -449,7 +452,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                     }
                 }
             }
-            AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
+            AttachmentPanel(CAPTION) { Caption(tour, WORDS_WIDTH, LARGE_LETTERS) }
             AttachmentPanel(HOUR) { HourSign { game.hour } }
             scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id) } } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
