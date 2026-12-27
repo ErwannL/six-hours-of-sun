@@ -125,6 +125,10 @@ class Game {
     var placing by mutableStateOf(false)
         private set
 
+    /** What that is. */
+    var carried: String? = null
+        private set
+
     var soundOn by mutableStateOf(true)
 
     /** The letter that came with the garden. The player's own garden has none on its page. */
@@ -384,8 +388,9 @@ class Game {
     private var inHand: Garden? = null
 
     /** Everything that moves between [grab] and [release] is taken back in one go. */
-    fun grab(placing: Boolean) {
+    fun grab(placing: Boolean, id: String? = null) {
         this.placing = placing
+        carried = id
         // The sun may be moved while reading. Whoever takes a bed wants to see its hours.
         if (placing) putLetterAway()
         inHand = garden

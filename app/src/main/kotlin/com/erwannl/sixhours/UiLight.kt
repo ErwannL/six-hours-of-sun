@@ -19,10 +19,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import sixhours.FULL_SUN
+
+/** The key has a number at every so many hours of sun. */
+private const val LINE_EVERY = 3
 
 /**
- * What the colours of the lawn mean while something is in hand. The lines on the lawn say the same without
- * colour, and stand here with their hours. It takes the place of buttons nobody can press just then.
+ * What the colours of the lawn mean while something is in hand. More sun is always lighter, also for eyes
+ * that see no colour. It takes the place of buttons nobody can press just then.
  */
 @Composable
 fun LightLegend(modifier: Modifier = Modifier) =
@@ -42,8 +46,8 @@ fun LightLegend(modifier: Modifier = Modifier) =
                 drawRoundRect(Brush.horizontalGradient(SUN_SCALE.map { Color(0xFF000000 or it.toLong()) }), cornerRadius = round)
                 for (hours in lines) {
                     val x = size.width * (hours / FULL_SUN).toFloat()
-                    drawLine(PaperLight, Offset(x, 0f), Offset(x, size.height), 5.dp.toPx())
-                    drawLine(Ink, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+                    // A small notch, as on a ruler: the lawn has no lines either.
+                    drawLine(PaperLight, Offset(x, size.height * 0.62f), Offset(x, size.height), 2.dp.toPx())
                 }
                 drawRoundRect(BrassInk, cornerRadius = round, style = Stroke(1.dp.toPx()))
             }

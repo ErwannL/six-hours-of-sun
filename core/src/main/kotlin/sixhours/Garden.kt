@@ -3,7 +3,7 @@ package sixhours
 import kotlin.math.abs
 
 const val PLOT = 10.0
-private const val SNAP = 0.25
+internal const val SNAP = 0.25
 
 enum class Kind(val label: String, val width: Double, val height: Double, val depth: Double) {
     HOUSE("House", 6.0, 4.5, 2.5),
@@ -100,6 +100,9 @@ data class Thing(
 
 data class Garden(val things: List<Thing>) {
     val beds = things.filter { it.kind == Kind.BED }
+
+    /** All that casts a shadow. Two gardens with the same here have the same light everywhere. */
+    val casting = things.filter { it.kind != Kind.BED }
 
     operator fun get(id: String) = things.first { it.id == id }
 

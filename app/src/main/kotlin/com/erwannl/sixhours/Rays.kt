@@ -13,6 +13,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 import sixhours.Beam
@@ -29,9 +30,9 @@ private const val STRANDS = 18
 private const val HOURS_DRAWN = 12
 
 /** The widths of a ray in the sun, one in the shade, and the one of this very hour, in metres on the table. */
-private const val SUNNY = 0.0052f * DRAWN
-private const val SHADY = 0.0054f * DRAWN
-private const val NOW = 0.0105f * DRAWN
+private const val SUNNY = 0.0060f * DRAWN
+private const val SHADY = 0.0036f * DRAWN
+private const val NOW = 0.0110f * DRAWN
 
 /** How rays look, and where they end. The measures are those of the table, also in the full-size garden. */
 abstract class RayLook(
@@ -49,10 +50,9 @@ abstract class RayLook(
     val sparks: Int,
     val spark: Float,
     val sparkRun: Float,
-    /** How much lower than on the table the glow around a thief lies. */
-    val glowDrop: Float,
-    /** Whether light stands around the foot of a thief like a low curtain. Otherwise a line is drawn on the lawn. */
-    val curtain: Boolean,
+    /** How much lower than on the table the line around a thief lies, and how strong it is. */
+    val lineDrop: Float,
+    val lineOpacity: Float,
 ) {
     /** Where the light ends that comes to [from] along [way]. */
     abstract fun light(garden: Garden, from: Vec, way: Vec): Vec
@@ -64,13 +64,13 @@ abstract class RayLook(
 /** On the table the light leans over to the little sun. */
 private object OnTheTable :
     RayLook(
-        1f, 0x4C78F0, 0.22f, light = 0xFFB01E, lightOpacity = 0.17f, nowOpacity = 0.30f, lightThick = 1f,
-        sparks = 3, spark = 0.0024f, sparkRun = Float.MAX_VALUE, glowDrop = 0f, curtain = true,
+        1f, 0x7C8AA6, 0.07f, light = 0xFFD890, lightOpacity = 0.06f, nowOpacity = 0.075f, lightThick = 1f,
+        sparks = 3, spark = 0.0019f, sparkRun = Float.MAX_VALUE, lineDrop = 0f, lineOpacity = 0.11f,
     ) {
     override fun light(garden: Garden, from: Vec, way: Vec) = garden.skyEnd(from, way)
 }
 
-/** The most things that glow and get a name at once. */
+/** The most things that are marked and get a name at once. */
 const val THIEVES = 3
 
 /**
@@ -81,13 +81,14 @@ const val THIEVES = 3
  */
 class Rays(table: Entity, private val look: RayLook = OnTheTable) {
     private val gold = veil(look.light, look.lightOpacity)
-    private val bright = veil(0xFFC83A, look.nowOpacity)
+    private val bright = veil(0xFFDC98, look.nowOpacity)
     private val cool = veil(look.shade, look.shadeOpacity)
+    private val moon = veil(MOON, look.lineOpacity)
     private val spark = shining(0xFFF0B4)
     private val entity = Entity()
 
-    private val open = kept("open ray") { rayMesh(towardsTheSky = true) }
-    private val stopped = kept("stopped ray") { rayMesh(towardsTheSky = false) }
+    private val open = kept("open ray") { rayShape(towardsTheSky = true).mesh() }
+    private val stopped = kept("stopped ray") { rayShape(towardsTheSky = false).mesh() }
     private val sunny = List(STRANDS) { Strand(ModelEntity(open, gold)) }
     private val shady = List(STRANDS) { Strand(ModelEntity(stopped, cool)) }
 
@@ -188,8 +189,19 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
         var busy = thieves != null
         for (it in strands) if (it.tick(seconds, turned)) busy = true
         for (it in glowing) if (it.tick(seconds)) busy = true
+        fadeLines()
         if (thieves != null) runSparks()
         alive = busy
+    }
+
+    private var lines = LINE_STEPS
+
+    /** They come and go together, in a few steps: each one waits for the render thread. */
+    private fun fadeLines() {
+        val next = (glowing.maxOf { it.size } * LINE_STEPS + 0.5f).toInt()
+        if (next == lines) return
+        lines = next
+        moon.setOpacity(look.lineOpacity * next / LINE_STEPS)
     }
 
     /** Down the ray to the bed, or as far as they get. */
@@ -211,7 +223,7 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
     }
 
     /** After the entities, which go with the table. */
-    fun close() = listOf(gold, bright, cool, spark).forEach { if (it.valid) it.close() }
+    fun close() = listOf(gold, bright, cool, moon, spark).forEach { if (it.valid) it.close() }
 
     /** One ray, on its way from where it was to where it should be. */
     private inner class Strand(val entity: Entity) {
@@ -303,16 +315,17 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
         }
     }
 
-    /** Cool light around the foot of a thief. */
+    /** A thin cool line around the foot of a thief. */
     private inner class Glow {
         private val bodies = mutableMapOf<Kind, Entity>()
         private var body: Entity? = null
         private var thing: Thing? = null
         private var there = Vector3.ZERO
-        private var size = 0f
+        var size = 0f
+            private set
         private var wanted = 0f
 
-        private fun footOf(thing: Thing) = Vec(thing.x, 0.0, thing.z).onTable() - Vector3(0f, look.glowDrop, 0f)
+        private fun footOf(thing: Thing) = Vec(thing.x, 0.0, thing.z).onTable() - Vector3(0f, look.lineDrop, 0f)
 
         fun surround(thing: Thing) {
             val before = this.thing
@@ -330,7 +343,7 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
         }
 
         private fun body(kind: Kind) =
-            ModelEntity(if (look.curtain) kept("glow of $kind") { glowMesh(kind) } else kept("line around $kind") { lineMesh(kind) }, cool).also {
+            ModelEntity(kept("line around $kind") { lineShape(kind).mesh() }, moon).also {
                 it.shadows(casts = false, receives = false)
                 it.enabled = false
                 entity.addChild(it)
@@ -354,9 +367,9 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
             if (body.selfEnabled != shown) body.enabled = shown
             if (shown) {
                 body.position = there
-                // It rises around the thing, and sinks into the lawn again.
-                val wide = 0.8f + 0.2f * size
-                body.scale = Vector3(wide, size, wide)
+                // It draws close around the thing.
+                val wide = 1.1f - 0.1f * size
+                body.scale = Vector3(wide, 1f, wide)
             }
             return shown
         }
@@ -370,30 +383,52 @@ private fun veil(hex: Int, opacity: Float) =
         setOpacity(opacity)
     }
 
-private const val LAYERS = 6
+private const val LINE_STEPS = 10
+
+/** The light of the moon, for the line around a thief: pale, so that it shows on grass in the sun and in the shade. */
+private const val MOON = 0xCCD8EA
+
+private const val LAYERS = 9
+
+/** Points and triangles, and the box around them. */
+internal class ThinShape(val points: List<Vector3>, val triangles: List<Int>, val low: Vector3, val high: Vector3, val name: String) {
+    /** A mesh without shading or picture. */
+    fun mesh() =
+        MeshResource.createWithMeshModel(
+            MeshModel(
+                positions = points,
+                triangleIndices = triangles,
+                normals = points.map { Vector3.UP },
+                tangents = emptyList(),
+                uv0 = points.map { Vector2(0f, 0f) },
+            ),
+            boxBetween(low, high),
+            name,
+        )
+}
 
 /**
- * A ribbon one wide and one long, along +y, that is seen from both sides. It is made of thin layers: where all of
- * them lie over each other the ray is strong, and towards its edges and its end it fades. A ray [towardsTheSky]
- * is strong at the bed and thins out to a point; one that is stopped is strong where it is stopped.
+ * A ribbon one wide and one long, along +y, that is seen from both sides, like light in dusty air. It is made of thin
+ * layers: together they are a fine bright thread in a faint wide haze, which has no edge anywhere and no end. A ray
+ * [towardsTheSky] is strong at the bed and thins out to a point. One that is stopped is gone just before the wall that
+ * stops it, or it would seem to cut into it.
  */
-private fun rayMesh(towardsTheSky: Boolean): MeshResource {
+internal fun rayShape(towardsTheSky: Boolean): ThinShape {
     val points = mutableListOf<Vector3>()
     val triangles = mutableListOf<Int>()
     for (layer in 0 until LAYERS) {
         val part = layer / (LAYERS - 1f)
-        val half = 0.5f * (1 - 0.82f * part)
-        // The narrow layers reach further than the wide ones.
-        val length = 0.55f + 0.45f * part
-        // Where it is widest: not at once, or all the rays of a bed would make one bright knot.
-        val belly = if (towardsTheSky) 0.16f * length else 0.03f
-        val outline = listOf(0.12f to 0f, 1f to belly, 0.62f to length * 0.6f, 0f to length)
+        val half = 0.5f * (1 - part).pow(1.7f) + 0.045f
+        // The narrow layers reach further than the wide ones, at either end.
+        val start = 0.10f * (1 - part)
+        val end = if (towardsTheSky) 0.5f + 0.5f * part else 0.74f + 0.24f * part
+        fun at(share: Float) = start + (end - start) * share
+        val outline = listOf(0f to at(0f), 0.7f to at(0.10f), 1f to at(0.28f), 0.72f to at(0.62f), 0f to at(1f))
         val first = points.size
         for ((wide, along) in outline) {
-            val y = if (towardsTheSky) along else 1 - along
             // A hair apart, for a renderer that is strict about depth.
-            points += Vector3(-half * wide, y, layer * 2e-5f)
-            points += Vector3(half * wide, y, layer * 2e-5f)
+            points += Vector3(-half * wide, along, layer * 2e-5f)
+            points += Vector3(half * wide, along, layer * 2e-5f)
         }
         for (row in 0 until outline.lastIndex) {
             val a = first + row * 2
@@ -401,15 +436,10 @@ private fun rayMesh(towardsTheSky: Boolean): MeshResource {
             triangles += listOf(a, a + 3, a + 1, a, a + 2, a + 3)
         }
     }
-    return thin(points, triangles, Vector3(-0.5f, 0f, -0.001f), Vector3(0.5f, 1f, 0.001f), "ray")
+    return ThinShape(points, triangles, Vector3(-0.55f, 0f, -0.001f), Vector3(0.55f, 1f, 0.001f), "ray")
 }
 
-private const val GLOW_LAYERS = 7
 private const val CORNER = 6
-
-/** How far the glow reaches over the lawn, and how high it stands around the thing, in garden metres. */
-private const val GLOW_WIDE = 0.65
-private const val GLOW_HIGH = 0.55
 
 /** Above the blades of grass, and above the marks of a thing in hand, in metres on the table. */
 private const val OVER_GRASS = 0.0104f * DRAWN
@@ -448,58 +478,22 @@ private class Around(private val kind: Kind) {
         band(inner, inner + around)
     }
 
-    /** A band that stands upright, [out] metres away from the thing. */
-    fun upright(out: Double, y: Float, top: Float) {
-        val foot = points.size
-        ring(out, y)
-        ring(out, top)
-        band(foot, foot + around)
-    }
-
-    fun mesh(): MeshResource {
+    fun shape(): ThinShape {
         val x = ((kind.width / 2 + 1) * SCALE).toFloat()
         val z = ((kind.depth / 2 + 1) * SCALE).toFloat()
-        return thin(points, triangles, Vector3(-x, 0f, -z), Vector3(x, 0.06f * DRAWN, z), "thief")
+        return ThinShape(points, triangles, Vector3(-x, 0f, -z), Vector3(x, 0.06f * DRAWN, z), "thief")
     }
 }
 
-/** Light around the foot of a [kind] of thing: over the lawn, and a low curtain that thins out upwards. */
-private fun glowMesh(kind: Kind) = Around(kind).run {
-    for (layer in 0 until GLOW_LAYERS) {
-        // More of the layers near the thing than far away.
-        val reach = ((layer + 1.0) / GLOW_LAYERS).let { it * it }
-        val lift = OVER_GRASS + layer * 4e-5f
-        flat(0.03, 0.03 + GLOW_WIDE * reach, lift)
-        // Each curtain a hair outside the last, clear of the walls.
-        upright(0.05 + layer * 0.004, OVER_GRASS, OVER_GRASS + (GLOW_HIGH * reach).toFloat() * SCALE)
-    }
-    mesh()
-}
-
-/** How wide the line around a thief is at true size, from its bright middle to its faint edges, in metres. */
-private val LINE_WIDE = listOf(0.05, 0.05, 0.05, 0.09, 0.14, 0.20)
+/** How wide the line around a thief is, from its bright middle to its faint edges, in metres of the garden. */
+private val LINE_WIDE = listOf(0.016, 0.024, 0.036, 0.055, 0.085, 0.13)
 
 /**
- * A line on the lawn around the foot of a [kind] of thing, for whoever stands beside it: at true size a curtain would
- * cut through shutters, steps and flower pots. It keeps away from the walls, and before a house also from its doorstep
- * and the pots beside it.
+ * A line on the lawn around the foot of a [kind] of thing. It keeps away from the walls, and before a house also from its
+ * doorstep and the pots beside it.
  */
-private fun lineMesh(kind: Kind) = Around(kind).run {
-    val out = if (kind == Kind.HOUSE) 0.42 else 0.16
+internal fun lineShape(kind: Kind) = Around(kind).run {
+    val out = if (kind == Kind.HOUSE) 0.42 else 0.20
     LINE_WIDE.forEachIndexed { layer, wide -> flat(out - wide / 2, out + wide / 2, OVER_GRASS + layer * 4e-5f) }
-    mesh()
+    shape()
 }
-
-/** A mesh without shading or picture. */
-private fun thin(points: List<Vector3>, triangles: List<Int>, low: Vector3, high: Vector3, name: String) =
-    MeshResource.createWithMeshModel(
-        MeshModel(
-            positions = points,
-            triangleIndices = triangles,
-            normals = points.map { Vector3.UP },
-            tangents = emptyList(),
-            uv0 = points.map { Vector2(0f, 0f) },
-        ),
-        boxBetween(low, high),
-        name,
-    )

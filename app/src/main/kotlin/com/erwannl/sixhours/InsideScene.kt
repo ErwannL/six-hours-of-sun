@@ -169,6 +169,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         private set
 
     private val turf = matt(BlendingMode.OPAQUE)
+
+    /** The light of a day, while a thing is in hand. */
+    val pools = Pools(land, 1f, OVER_TRUE_GRASS, turf)
     private val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     private val body = matt(BlendingMode.OPAQUE, 0x1D1A17)
     private val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
@@ -876,6 +879,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         animals.tick(seconds)
         sky.tick(time)
         path?.tick(seconds)
+        pools.tick(seconds)
     }
 
     /** Made for this visit, and closed with it. Those of the models stay for the next. */
@@ -893,6 +897,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (root.valid) root.destroy(true)
         sky.close()
         path?.close()
+        pools.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
         models.release(place.house)
@@ -978,7 +983,7 @@ private fun pinchRoom(): Entity {
 }
 
 /** The lawn between the blades, with the top left of its picture in the north-west corner. V goes up. */
-private fun groundMesh(): MeshResource {
+internal fun groundMesh(): MeshResource {
     val half = (PLOT / 2).toFloat()
     val corners = listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)
     return MeshResource.createWithMeshModel(

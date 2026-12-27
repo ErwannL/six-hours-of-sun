@@ -48,6 +48,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.hypot
+import sixhours.SunMap
 import sixhours.Celebrations
 import sixhours.DOTS_PER_METRE
 import sixhours.LARGER
@@ -249,14 +250,15 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) {
         val lawn = Visit.lawn.onTable(context)
         // The shadows are the real sun's work. The picture only holds the light of a whole day.
+        var shown: SunMap? = null
         snapshotFlow { Triple(game.garden, game.sun, game.placing) }
             .conflate()
             .collect { (garden, sun, placing) ->
-                val picture =
-                    withContext(Dispatchers.Default) {
-                        lawn.paint(Visit.light.of(garden, sun), plainly = placing)
-                    }
-                scene.showGround(picture)
+                val map = withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }
+                if (placing) scene.pools.show(lawn.grass, garden, map, game.carried) else scene.pools.hide()
+                // A bed changes nothing about it.
+                if (map !== shown) scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map) })
+                shown = map
                 painted = true
             }
     }
@@ -534,7 +536,7 @@ private class Hand(
         // Out of the hand of light, from where that had it.
         val shown = lesson?.touched(thing?.id)
         moment.skip(takesSun = sun)
-        game.grab(placing = thing != null)
+        game.grab(placing = thing != null, thing?.id)
         thieves.grabbed(thing?.id)
         when {
             // The hand keeps its own position, so that snapping to the grid never eats small moves.

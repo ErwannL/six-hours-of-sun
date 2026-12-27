@@ -45,11 +45,13 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
 /** Whether this is still the garden of [game]. */
 fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level.place && ready === game.sun
 
-/** The lawn blade by blade, in place of the quick picture that is there before. Too late if the garden has changed. */
-suspend fun InsideScene.refine(context: Context, game: Game) {
-    val painted = garden
+/** The lawn blade by blade, in place of the quick picture that is there before. False if that came too late: the garden has changed. */
+suspend fun InsideScene.refine(context: Context, game: Game): Boolean {
+    val painted = game.garden
     val lawn = Visit.lawn.paint(context, painted, game.sun)
-    if (garden == painted && !game.placing) showLawn(lawn)
+    if (game.garden.casting != painted.casting) return false
+    showLawn(lawn)
+    return true
 }
 
 /** Fills the scene. Better a garden with something missing than a player left at the door. */
