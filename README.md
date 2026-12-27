@@ -100,6 +100,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Aside.kt` | Whatever steps aside while something is in hand |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
 | `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
+| `WindowGarden.kt`, `WindowScene.kt` | The last scene: what the player does, and what is shown. Its days are in `LastScene.kt` in core |
 
 No model, texture or sound was downloaded: all come from the scripts in `models` and `tools`.
 
@@ -123,6 +124,7 @@ It can be started in one place, after `adb shell am force-stop com.erwannl.sixho
 | `--ei level 4` | Garden 4, of 12 |
 | `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
 | `--ez tour true` | The tour |
+| `--ez window true` | The last scene, "Four was enough", which otherwise waits behind the last letter |
 
 To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.
 

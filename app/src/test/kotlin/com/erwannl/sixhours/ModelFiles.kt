@@ -61,7 +61,7 @@ class ModelFile(name: String) {
 }
 
 /** Width times height, from the frame header of a JPEG. */
-private fun pixels(jpeg: ByteArray): Int {
+internal fun pixels(jpeg: ByteArray): Int {
     fun two(at: Int) = (jpeg[at].toInt() and 0xFF) * 256 + (jpeg[at + 1].toInt() and 0xFF)
     var at = 2
     while (two(at) !in 0xFFC0..0xFFC2) at += 2 + two(at + 2)

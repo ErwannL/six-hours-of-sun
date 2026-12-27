@@ -142,7 +142,10 @@ fun ColumnScope.LetterBook(game: Game, first: Letter, onClose: () -> Unit) {
     val solved = game.best(LETTERS.indexOf(letter)) != null
     LetterCard(letter, Modifier.weight(1f), sheet, answered = solved && !last) {
         when {
-            last && sheet < letter.sheets.lastIndex -> WayOn("Read on") { page++ }
+            last && sheet < letter.sheets.lastIndex -> {
+                WayOn("Look out of the window", drawing = SUN, onClick = Visit::lookOut)
+                WayOn("Read on") { page++ }
+            }
             last ->
                 WayOn("Your own garden") {
                     if (!game.own) game.openOwn()
