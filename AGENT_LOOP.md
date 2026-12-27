@@ -117,20 +117,20 @@ Version 2:
 | `f7048f5` | Signs were mirrored for a player behind them, and a page said "In the sun" while its hours stood still | The signs turn to the player, and the page says when only the leaves have sun |
 | `1789d28`, `46ccf4d` | The player tried it again and became a dwarf or a giant, since a mouse moves the head up and down. On film, a bed turned pale when one pointed at it | In the emulator the eyes stay at the height of a person. A bed at full size keeps its colours |
 | `7b61eba` to `3fe2049` | On film, the sun over Tromsø stuck at 22:31 and never got past midnight. The emulator's hand does not turn with the head, and a hand that pinches from afar goes as far as it points, not as far as it moves | A pull at full size counts by angle and by where the player looks. A test pulls the sun from one end of the day to the other in every garden, with the head turned nine ways |
+| `c0a2435` to `bd63baa` | On film, blue fog took the place of the ground while the garden grew, the strip with the hour left the picture after a bed was moved, a tap turned a bed, and in the last scene the button for the way back hung out of view | A meadow spreads around the small garden, the strip only goes where it is seen, and what hangs near the player is placed for the eyes that were measured in the emulator |
 
 The row about the bed was found minutes after the build had gone public. The tests knew about walls and about beds, but not about both at once.
 Only the look at all twelve gardens showed it.
 
 ## What the last look measured
 
-In the emulator, on 26 December 2026, with the builds `51128d0` and `6023e34`. Between them only the place of the player in a bed has changed.
+In the emulator, on 27 December 2026, with the build `4314662`.
 
-- The first start on fresh data, a minute after the emulator had booted: the garden stands on the table after 7.8 seconds, and the lesson plays to its end.
-- The garden stands around the player 7 to 8 seconds after the button is pressed, and 17 in two gardens of eleven.
-- The way back to the table takes 4 to 6 seconds.
-- Frames a second, settled: 41 to 42 with the model, 47 to 48 at full size.
-- Eleven gardens in one run, in and back each time: no crash, 309 MB at the start and 349 MB at the end, flat after the fifth. Garden 12 was opened by itself.
-- The first look from a bed in each of the twelve gardens: the page is there and can be read.
+- The garden stands around the player 5 to 6 seconds after the button is pressed, once the app is warm, and 8 to 9 seconds the first time.
+- The way back to the table takes 3.4 to 3.7 seconds.
+- Frames a second, settled: 41 to 52 with the model, 46 to 53 at full size, about 60 in the last scene. The longest frame on arrival took between 121 and 259 milliseconds in five gardens.
+- Memory: 318 to 352 MB.
+- No crash: five gardens in and back, the tour, and the last scene twice, once untouched and once with the pot carried by the hand.
 - Android can close the app if it is opened within seconds after the emulator has booted, for lack of memory. The next launch works.
 
 ## Run the checks
@@ -164,8 +164,6 @@ adb logcat -s SixHours
 ## What this does not prove
 
 - The game has not been tried on a real headset.
-- The latest round is being tried in the emulator now. Until that is done, all that is known of it is what its tests check. The numbers above are older.
 - `tools/check.sh` does not measure frame rate or comfort.
 - Nobody has felt the ticks of the controller, or judged the sounds by ear on a device.
 - Whoever runs at a wall faster than a person walks can see into it for up to half a second.
-- The lesson, the tour and the sounds were tried on `51128d0` and not again since.
