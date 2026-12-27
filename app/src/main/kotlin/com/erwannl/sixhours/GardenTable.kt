@@ -440,8 +440,10 @@ internal fun Modifier.onAnyTouch(blocked: () -> Boolean = { false }, action: () 
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.type != PointerEventType.Press) continue
+                // Asked first: a touch that ends the tour does nothing else.
+                val stops = blocked()
                 action()
-                if (blocked()) event.changes.forEach { it.consume() }
+                if (stops) event.changes.forEach { it.consume() }
             }
         }
     }

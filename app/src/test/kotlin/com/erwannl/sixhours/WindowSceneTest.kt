@@ -108,6 +108,24 @@ class WindowSceneTest {
     }
 
     @Test
+    fun `no plant of the border hides a tomato or the window`() {
+        val border = LEVELS[0].place.border
+        val house = garden.things.first { it.kind == Kind.HOUSE }
+        assertTrue(!house.turned)
+        val foot = triangles(border, "foot_house").map { all -> Array(3) { all[it] + Vec(house.x, 0.0, house.z) } }
+        // Leaning in the wind counts for little: the groups stand beyond the edge of the plot.
+        val rest = ModelFile(border).parts.map { it.name }.filter { !it.startsWith("foot_") }.flatMap { triangles(border, it) }
+        val plants = foot + rest
+        val eye = Vec(BEHIND_THE_HOUSE.x, 1.6, BEHIND_THE_HOUSE.z)
+        for (tomato in FOUR_TOMATOES) for (from in listOf(eye, HER_EYES)) assertTrue(!hides(plants, from, tomato), "$tomato from $from")
+        for (across in listOf(-0.9, 0.0, 0.9)) for (up in listOf(0.1, 0.5, 0.9)) {
+            val at = Vec(KITCHEN.x + across * KITCHEN.halfWide, KITCHEN.low + up * (KITCHEN.high - KITCHEN.low), KITCHEN.outside - 0.01)
+            assertTrue(!hides(plants, eye, at), "$at")
+        }
+        println("the tallest at the foot of the house: ${foot.maxOf { all -> all.maxOf { it.y } }}, on its north side ${foot.filter { it[0].z < KITCHEN.outside }.maxOfOrNull { all -> all.maxOf { it.y } }}")
+    }
+
+    @Test
     fun `the scene never draws more than any other garden at full size`() {
         fun of(name: String) = ModelFile(name).triangles
         val level = LEVELS[0]

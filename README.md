@@ -24,7 +24,8 @@ back as you left it.
 - **The sun.** Drag it along its path. It carries the hour.
 - **The letter.** Each garden comes with one, which opens beside the model. Take the sun or anything else and it folds
   itself away. It stands there to be read again, and opens once more with an answer when the garden is solved.
-- **The garden.** Drag what can be moved. While you hold it, the lawn shows how many hours of sun each spot gets.
+- **The garden.** Drag what can be moved. While you hold it, the grass sinks into dusk, and gold light lies
+  where the sun comes: the more hours, the brighter.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
   what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
   Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun. The sun's whole path is drawn
@@ -33,7 +34,7 @@ back as you left it.
   puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the house or the tree. "Stand up again"
   brings you back.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
-  there too, or drag anywhere else to move the sun. "Back to the table" shrinks it again, with your changes.
+  there too, or drag anywhere else to move the sun. "To the table" shrinks it again, with your changes.
 - **On foot.** In the full-size garden you move like a person: walls, trunks and beds stop you, and you neither fly
   nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
   letting you through. The page with the hour comes after you when you walk away from it.
@@ -52,7 +53,8 @@ There are twelve, in six places from Melbourne to Tromsø. At full size each pla
 the fewest possible moves earns three stars, and there are always gardens open beyond the ones you have solved.
 
 Each comes with a letter from Odile, who plans gardens, and an answer when it is solved. Together the twelve letters
-tell one story, and a last one closes it. The story includes the death of a parent.
+tell one story, and a last one closes it. The story includes the death of a parent. In the last letter, "Look out of the window"
+leads to a scene at full size, almost without words, that shows what it tells.
 
 | Crop | Direct sun it asks for |
 | --- | --- |
@@ -99,6 +101,8 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |
 | `LetterOnTable.kt`, `FathersChair.kt` | The letter that opens and folds, and what one answer changes |
 | `Aside.kt` | Whatever steps aside while something is in hand |
+| `Pools.kt` | The light of a day on the lawn, while something is in hand |
+| `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
 | `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
 | `WindowGarden.kt`, `WindowScene.kt` | The last scene: what the player does, and what is shown. Its days are in `LastScene.kt` in core |
@@ -110,7 +114,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 356 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 358 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

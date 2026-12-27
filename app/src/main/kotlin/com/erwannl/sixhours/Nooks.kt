@@ -19,11 +19,12 @@ private const val PATCHY = 0.05
 
 /**
  * How much of the sky a spot misses because something stands right beside it: 0 on the open lawn, [DARKEST] at a wall.
- * The sun has no part in it. Without it a house looks as if somebody had put it down for a moment.
+ * The sun has no part in it. Without it a house looks as if somebody had put it down for a moment. Beds have none: the
+ * lawn is not painted again when one is moved, and a dark patch would stay where it was.
  */
 fun Garden.nook(x: Double, z: Double): Double {
     var light = 1.0
-    for (it in things) light *= 1 - it.nook(x, z)
+    for (it in casting) light *= 1 - it.nook(x, z)
     return 1 - light
 }
 

@@ -151,7 +151,6 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     val table = Entity()
     private class Standing(val entity: Entity) {
         val mover = Mover(entity)
-        val pieces = mutableListOf<Piece>()
         var plants: Plants? = null
         var crown: Entity? = null
         var crops: Entity? = null
@@ -164,6 +163,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     private val things = mutableMapOf<String, Standing>()
+
+    /** Of all things, also of one that was still being made when this closed. */
+    private val pieces = mutableListOf<Piece>()
     private var held: String? = null
     private val brass = matt(BlendingMode.OPAQUE, 0xE0A840, rough = 0.32f, metal = 0.6f).apply { setEmissiveColor(Color4(0.5f, 0.32f, 0.08f, 1f)) }
     private val red = shining(0xE2402C)
@@ -314,7 +316,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private fun follow(now: Head, seconds: Float) {
         val eyes = now.at
         // Decided once, while the garden is no larger than a seed: who sits then is raised to the eyes of who stands.
-        if (!level.known) level.begin(eyes.y, mayRise = !atRest && !growing)
+        // For the last scene that is before the land can be seen at all.
+        if (!level.known) level.begin(eyes.y, mayRise = !growing && (!atRest || !land.selfEnabled))
         if (firstHead == null) firstHead = inRoot(now)
         eyesNow = inRoot(now)
         if (atRest && !indoors) {
@@ -516,6 +519,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private var seen = 1f
     private var countryAim = 1f
 
+    /** One more part of the country, which is as far as the rest of it. */
+    private fun join(part: Entity) {
+        country += part
+        part.enabled = seen > 0f
+        if (seen < 1f) part.components.set(OpacityControllerComponent(seen))
+    }
+
     /** Land that comes when the player is there already does not pop up: it comes out of the haze. */
     private var outOfHaze = 1f
 
@@ -597,7 +607,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         while (growing && !closed) delay(50)
     }
 
-    /** The field and the country, whose models are loaded by now. */
+    /** The field, the country and the border, whose models are loaded by now. They come out of the haze together. */
     suspend fun addCountry() {
         whileItRests()
         if (closed) return
@@ -609,9 +619,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             if (place.land.turned(place.latitude)) it.quaternion = aboutY(180f)
             // Far things need no shadows, and must not cost any.
             FAR_AWAY.forEach { far -> it.findEntity(far)?.shadows(casts = false, receives = false) }
+            it.enabled = false
             land.addChild(it)
         }
         country = COUNTRY.mapNotNull { name -> around.firstNotNullOfOrNull { it.part(name) } }
+        breathe()
+        if (closed) return
+        plantBorder()
+        around.forEach { it.enabled = true }
         if (atRest && entered) outOfHaze = 0f
         // As it comes from the file, all of it is seen. Now it is as far as the rest.
         seen = 1f
@@ -625,21 +640,15 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             if (closed) return
             val lane = breeze.put(ModelEntity(it.mesh().mine(), turf).shadows(casts = false), GRASS_LEANS, it.at)
             land.addChild(lane)
-            if (it.beyond) country += lane
+            if (it.beyond) join(lane)
             breathe()
         }
-        whileItRests()
-        if (closed) return
-        plantBorder()
-        // What came just now is as far as the rest of the country.
-        seen = 1f
-        showCountry(countryAim)
     }
 
     /** What grows along the edges, and at the feet of things. */
     private suspend fun plantBorder() {
-        val plants = models.find(place.border) ?: return
-        if (closed) return plants.destroy(true).let {}
+        // Nothing is waited for here: the country is half made.
+        val plants = (if (models.has(listOf(place.border))) models.find(place.border) else null) ?: return
         val turned = place.land.turned(place.latitude)
         val greenery = Greenery(plants, breeze, turned)
         land.addChild(plants)
@@ -658,7 +667,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     suspend fun sharpen(calm: () -> Boolean) {
         // The table goes just now, and gives back what it had.
         withTimeoutOrNull(MEMORY_COMES) { while (Memory.short) delay(500) }
-        for (thing in things.values.toList()) for (piece in thing.pieces) {
+        for (piece in pieces.toList()) {
             val twin = piece.file?.takeIf { it.isTwin } ?: continue
             models.fetch(listOf(piece.name))
             while (!closed && !calm()) delay(200)
@@ -722,12 +731,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             breathe()
             if (closed) return
             val model = models.find(at.prop.model) ?: continue
+            if (closed) return model.destroy(true).let {}
             model.part("glass")?.paint(window)
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
             model.quaternion = aboutY(at.turn.toFloat())
             outside.addChild(model.shadows())
             this.props += at to model
         }
+        if (closed) return
         // Things may have been moved while these were loading.
         clearProps()
         visitors.load()
@@ -815,7 +826,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val standing = Standing(holder)
         suspend fun add(name: String, slot: Entity = holder, dress: (Entity) -> Unit = {}) {
             val piece = Piece(name, slot, dress)
-            standing.pieces += piece
+            pieces += piece
             put(piece)
         }
         when (thing.kind) {
@@ -1112,7 +1123,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val here = Vec(view.x, 0.0, view.z)
         val eyes = now?.let { view.toGarden(Vec(it.at.x, 0.0, it.at.z)) + here } ?: here
         val ahead = now?.let { view.toGarden(it.toStage(Vec(0.0, 0.0, -1.0))) } ?: Vec(spot.lookX, 0.0, spot.lookZ)
-        visitors.tick(seconds, garden, Vec(eyes.x, EYE_HEIGHT, eyes.z), ahead, stands = atRest, may = seat == null && held == null && sunNow.y > 0)
+        visitors.tick(seconds, garden, Vec(eyes.x, EYE_HEIGHT, eyes.z), ahead, stands = atRest, may = seat == null && !indoors && held == null && sunNow.y > 0)
     }
 
     /** Made for this visit, and closed with it. Those of the models stay for the next. */
@@ -1136,7 +1147,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         pools.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
-        things.values.flatMap { it.pieces }.mapNotNull { it.file }.filter { it.isTwin }.forEach(models::release)
+        pieces.mapNotNull { it.file }.filter { it.isTwin }.forEach(models::release)
         models.names.filter { it.isTwin && models.has(listOf(it.model)) }.forEach(models::forget)
         models.release(place.house)
         models.release(place.country)

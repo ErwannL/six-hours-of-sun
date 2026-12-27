@@ -75,8 +75,9 @@ private class Trial(private val stage: Entity) {
         stage.addChild(outer)
     }
 
-    /** True once it is known. The engine gets some frames to take note of where things are. */
+    /** True once it is known. The engine gets some frames to take note of where things are, and takes none of what is not on show. */
     fun over(): Boolean {
+        if (!stage.selfEnabled) return false
         if (++frames < 5) return false
         Sway.shears =
             try {
@@ -88,7 +89,7 @@ private class Trial(private val stage: Entity) {
                 false
             }
         Log.i("SixHours", if (Sway.shears) "the wind bends the plants" else "the wind only turns the plants")
-        stage.removeChild(outer)
+        outer.destroy(true)
         return true
     }
 
@@ -99,7 +100,8 @@ private class Trial(private val stage: Entity) {
 
 /** All that the wind moves in the full-size garden, which stands on [stage]. */
 class Breeze(val wind: Wind, stage: Entity) {
-    private var trial: Trial? = Trial(stage)
+    // Once is enough for as long as the app runs.
+    private var trial: Trial? = if (Sway.shears) null else Trial(stage)
     private val sways = mutableListOf<Sway>()
     private val held = mutableMapOf<String, Sway>()
     private var time = 0.0
@@ -135,7 +137,7 @@ class Breeze(val wind: Wind, stage: Entity) {
         aboutY(wind.turn.toFloat()) * aboutZ(-(wind.lean(wind.along(thing.x, thing.z), time, most) * up).toFloat()) * aboutY(-wind.turn.toFloat())
 
     fun tick(seconds: Float, blows: Boolean) {
-        if (trial?.over() == true) trial = null
+        if (blows && trial?.over() == true) trial = null
         time += seconds
         up = (up + (if (blows) seconds else -seconds) / GETS_UP).coerceIn(0f, 1f)
         for (it in sways) it.tick(time, up.toDouble())

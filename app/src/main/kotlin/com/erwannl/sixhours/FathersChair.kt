@@ -29,7 +29,8 @@ suspend fun fathersChair(game: Game, ground: Entity, metre: Float, eye: () -> Ve
             delay(COMES_AFTER)
             val it = chair ?: Visit.models.find("chair")?.shadows() ?: return@collectLatest
             chair = it
-            if (!ground.valid || !it.valid) return@collectLatest
+            if (!it.valid) return@collectLatest
+            if (!ground.valid) return@collectLatest it.destroy(true).let {}
             it.position = Vector3(at.x.toFloat() * metre, 0f, at.z.toFloat() * metre)
             it.quaternion = aboutY(at.turn.toFloat())
             it.scale = Vector3(0.01f, 0.01f, 0.01f) * metre

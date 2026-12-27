@@ -12,7 +12,6 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import sixhours.DUSK
 import sixhours.Garden
@@ -59,9 +58,7 @@ class Pools(parent: Entity, metre: Float, over: Double, private val turf: Physic
         val dots = withContext(Dispatchers.Default) { poolPicture(map, grass, bed?.let { garden.happyPlaces(it, map) }, side) }
         // Not to be cancelled, or nobody would close what was made.
         val next =
-            withContext(Dispatchers.Default + NonCancellable) {
-                TextureResource.create(Bitmap.createBitmap(dots, side, side, Bitmap.Config.ARGB_8888))
-            }
+            notLost { TextureResource.create(Bitmap.createBitmap(dots, side, side, Bitmap.Config.ARGB_8888)) }
         if (closed) return next.close()
         light.setBaseColorTexture(next)
         picture?.close()

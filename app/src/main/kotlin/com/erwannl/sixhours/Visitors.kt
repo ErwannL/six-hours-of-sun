@@ -41,8 +41,10 @@ class Visitors(private val models: Models, private val place: Place) {
     /** Comes last of all. Whoever cannot be loaded does not come. */
     suspend fun load() {
         if (birds.isNotEmpty()) return
-        val one = models.find(place.visitor) ?: return
-        birds = List(Flight.count(place.land)) { i -> Bird(if (i == 0) one else models.find(place.visitor) ?: return@List null) }.filterNotNull()
+        val all = List(Flight.count(place.land)) { models.find(place.visitor) ?: return }
+        // The garden may have closed meanwhile.
+        if (!entity.valid) return all.forEach { it.destroy(true) }
+        birds = all.map(::Bird)
         // High in the air: their shadows would be ones that the rules do not know.
         birds.forEach { entity.addChild(it.holder.shadows(casts = false)) }
     }

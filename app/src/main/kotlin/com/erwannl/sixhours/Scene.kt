@@ -33,7 +33,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -677,7 +676,7 @@ class Scene(private val models: Models) {
 
     suspend fun showGround(bitmap: Bitmap) {
         // Not to be cancelled, or nobody would close what was made.
-        val next = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(bitmap) }
+        val next = notLost { TextureResource.create(bitmap) }
         if (closed) return next.close()
         if (turfTexture == null) turf.setBaseColor(colour(0xFFFFFF))
         turf.setBaseColorTexture(next)

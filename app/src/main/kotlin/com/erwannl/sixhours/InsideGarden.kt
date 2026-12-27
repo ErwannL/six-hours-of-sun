@@ -137,6 +137,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
 
+    /** Whether the garden was solved here, and her answer waits at the table. */
+    var answered by remember { mutableStateOf(false) }
+
     // While something is in hand there is only the hour by the sun, and the sign of the bed that it is about.
     val aside = rememberAside(about = { if (holding) game.garden.bedToTry(spot, thieves.watch.bed)?.id else game.heldBed }) { holding || game.holding }
     LaunchedEffect(holding, game.placing, thieves.watch.bed) {
@@ -153,6 +156,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         leaving = true
         playing = false
         hand.release()
+        // Nobody could read it here, whatever was taken in hand since.
+        if (answered) game.answerComes()
         thieves.watch.dismiss()
         scope.launch {
             // Whoever leaves while the garden still grows sees it to its end first.
@@ -317,7 +322,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 if (celebrations.due(game.levelIndex, solved, untouched)) {
                     sounds.play(Sound.SOLVED)
                     scene.celebrate()
-                    // It lies open beside the model when the player comes back to it.
+                    // It lies open beside the model when the player comes back to it: see leave().
+                    answered = true
                     game.answerComes()
                 }
             }

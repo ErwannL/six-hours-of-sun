@@ -21,9 +21,6 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.FOUR
 import sixhours.Father
@@ -47,6 +44,7 @@ private const val TAG = "SixHours"
 private const val FOUR_PLANTS = "tomato_four"
 private const val POT = "tomato_pot"
 private const val ROOM = "kitchen"
+private val OWN_MODELS = listOf(FOUR_PLANTS, POT, ROOM)
 
 /** As figures.py draws him: a square of two metres, the larger part of it before his feet, which are a little above its edge. */
 private const val CELL = 2.0f
@@ -81,6 +79,11 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
     private val made = mutableListOf<Resource>()
     private var closed = false
 
+    init {
+        // Another visit may begin before this one has closed.
+        OWN_MODELS.forEach(models::keep)
+    }
+
     private fun <T : Resource> T.mine() = also { made += it }
 
     /** Its picture just as it was painted, and only as bright as [bright] says. */
@@ -97,10 +100,13 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
         try {
             // Not to be cancelled, or nobody would close what was made.
             val texture =
-                withContext(Dispatchers.IO + NonCancellable) {
-                    context.assets.open("models/$file").use { TextureResource.create(BitmapFactory.decodeStream(it)) }
-                }
-            if (closed) null.also { texture.close() } else texture.mine()
+                notLost { context.assets.open("models/$file").use { TextureResource.create(BitmapFactory.decodeStream(it)) } }
+            if (closed) {
+                texture.close()
+                // Nothing may be made after this any more.
+                throw CancellationException("the last scene has closed")
+            }
+            texture.mine()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -340,8 +346,8 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
         if (kitchen != null || closed) return
         val steps = Steps("the kitchen")
         bringPot()
-        val room = models.find(ROOM) ?: return
         val look = picture("kitchen.jpg")
+        val room = models.find(ROOM) ?: return
         if (closed || look == null) {
             room.destroy(true)
             return
@@ -429,7 +435,8 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
         if (closed) return
         closed = true
         made.forEach { if (it.valid) it.close() }
-        listOf(FOUR_PLANTS, POT, ROOM).forEach(models::forget)
+        OWN_MODELS.forEach(models::release)
+        OWN_MODELS.forEach(models::forget)
     }
 }
 
