@@ -15,17 +15,16 @@ import sixhours.onlyLeavesLit
 import sixhours.seenFrom
 import sixhours.until
 
-/** How long the sky takes to cover everything, the hour to run to where it goes, and the sky to open again, in seconds. */
-private const val COVER = 0.35
-private const val RUN = 0.45
-private const val OPEN = 0.55
+/** How long the light through the leaves takes to cover everything, and to open again, in seconds. All in all it is a blink. */
+private const val COVER = 0.24
+private const val OPEN = 0.36
 
 /** How long a day lasts for a bed, in seconds. Only the sun and the shadows move. */
 const val DAY_OF_A_BED = 12.0
 
 /**
  * Gives the player the place of a bed, three times smaller than they are, and their own place again. Nobody is ever
- * moved: the sky closes over everything for a moment, and when it opens the garden is another size.
+ * moved: light through leaves passes before their eyes for a moment, and behind it the garden is another size.
  *
  * What the player wants can change at any time. [follow] always gets there, one covered sky after the other.
  */
@@ -60,10 +59,15 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
             .collect { next ->
                 if (next == bed) return@collect
                 changing = true
-                scene.showPages(false)
                 try {
-                    animate(COVER) { scene.sky.cover(it.toFloat()) }
+                    // Before anything is covered, all that takes long: the leaves in the light of the clearer hour, and the sky to come.
+                    val hours = listOf(game.hour, hourAt(next)).map(game.sun::direction)
+                    val (leaves, air) = notLost { LeafVeil.paint(hours.maxBy { it.y }) to SkyDome.paintAir(hours[1]) }
+                    scene.sky.wearLeaves(leaves)
+                    scene.showPages(false)
+                    animate(COVER) { scene.sky.cover(it.toFloat(), withLeaves = true) }
                     change()
+                    scene.sky.showAir(air)
                     // What is another size now is drawn once before it is seen.
                     repeat(2) { withFrameNanos {} }
                     scene.showPages(true)
@@ -79,7 +83,7 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
     }
 
     /** Behind the closed sky. Whoever has changed their mind meanwhile stays where they are. */
-    private suspend fun change() {
+    private fun change() {
         val next = wanted?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
         if (next == null) wanted = null
         if (next != null && bed == null) before = game.page to game.hour
@@ -87,12 +91,13 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
         thieves.seated = next?.id
         bed = next?.id
         // The day begins with the sunrise. Back in the garden it is as late as it was.
-        val hour = if (next != null) game.sun.sunrise else before?.takeIf { it.first == game.page }?.second ?: return
-        val from = game.hour
         // Not if the garden went away meanwhile: see [giveBackHour].
-        animate(RUN) { if (before != null) game.showHour(from + (hour - from) * it) }
+        if (before != null) game.showHour(hourAt(next?.id))
         if (next == null) before = null
     }
+
+    /** What hour it will be in the place of the bed [id], or back in the player's own. */
+    private fun hourAt(id: String?) = if (id != null) game.sun.sunrise else before?.takeIf { it.first == game.page }?.second ?: game.hour
 
     /** The garden goes away while the player sits in a bed: the table shows the hour they had, not one of the bed's day. */
     fun giveBackHour() {

@@ -118,7 +118,7 @@ class SkyDome {
     /** The shadow map is measured in metres of the room, so it grows with a garden of [scale] times its size. */
     fun fitShadows(scale: Float) {
         // It is made anew each time: a step that nobody sees is not worth it.
-        if (scale == fitted || scale != 1f && abs(scale / fitted - 1) < 0.02f) return
+        if (scale == fitted || scale != 1f && abs(scale / fitted - 1) < 0.05f) return
         fitted = scale
         sunlight.shadowProjectionType =
             ShadowProjectionType.Fixed(1f * scale, LAMP_REACH * scale, LAMP_WIDTH * scale, LAMP_WIDTH * scale)
@@ -155,6 +155,13 @@ class SkyDome {
     private val veils = listOf(1.0f, 12f).map { ModelEntity(meshes[1], haze).apply { scale = Vector3(it / SKY, it / SKY, it / SKY) } }
     private var covered = 0f
 
+    /** Light through leaves in place of the plain sky, for a change that takes no longer than a moment. */
+    private val leaves = LeafVeil(veil)
+    private var leafy = false
+
+    /** The next time that this covers everything, it is with these: see [LeafVeil.paint]. */
+    fun wearLeaves(picture: TextureResource) = leaves.wear(picture)
+
     init {
         veils.forEach {
             it.shadows(casts = false, receives = false)
@@ -164,8 +171,16 @@ class SkyDome {
     }
 
     /** Closes the sky over everything, from 0, open, to 1. Its colours are those of the hour when it began to close, and it never turns while it is seen. */
-    fun cover(part: Float) {
+    fun cover(part: Float, withLeaves: Boolean = false) {
         if (part == covered || !haze.valid) return
+        if (covered == 0f) leafy = withLeaves && leaves.ready
+        if (leafy) {
+            covered = part
+            if (part == 0f) wearAir()
+            leaves.show(part)
+            // The sun and the clouds would shine through.
+            return appear(1f, 1 - part)
+        }
         if (covered == 0f) veil.quaternion = entity.quaternion
         // Then also what is nearer than the veil goes behind it.
         if (covered == 0f || part == 0f) {
@@ -262,12 +277,14 @@ class SkyDome {
     }
 
     /** Clouds drift too slowly to be felt, only noticed after a while. */
-    fun tick(time: Float) {
+    fun tick(time: Float, seconds: Float) {
+        leaves.tick(seconds)
         cloudDome.quaternion = aboutY(time * 0.02f)
     }
 
     /** Comes after the entities are gone. */
     fun close() {
+        leaves.close()
         (listOf(air, haze, clouds, disc, glow) + setOfNotNull(picture, worn)).forEach { if (it.valid) it.close() }
     }
 

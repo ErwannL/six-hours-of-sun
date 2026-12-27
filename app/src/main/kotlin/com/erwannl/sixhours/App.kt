@@ -197,7 +197,11 @@ object Visit {
     /** The bench and the animals for a garden that was made before they were there. */
     fun decorateAhead() {
         val scene = ready ?: return
-        later { if (scene.landed && !scene.awaited) scene.decorate() }
+        later {
+            if (!scene.landed || scene.awaited) return@later
+            scene.decorate()
+            scene.invite()
+        }
     }
 
     private val finish = MainScope()
@@ -552,7 +556,7 @@ private fun Inside() {
                     if (Visit.table == null) navigator.openWindowContainer(TABLE)
                 }
                 Visit.steps.done("the table stands")
-                // The small garden first becomes a seed, and the table grows from one: two gardens at once would be odd.
+                // The small garden melts into its light while the table comes: see core WayBack.kt.
                 vanish { Visit.shrinking = false }
                 Visit.inside = false
             } catch (e: RuntimeException) {

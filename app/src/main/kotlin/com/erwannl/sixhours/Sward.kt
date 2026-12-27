@@ -23,10 +23,14 @@ import sixhours.SunMap
 import sixhours.Thing
 
 /** Half a centimetre to a dot: a blade of grass is one of them wide. */
-private const val DOTS = 2048
+const val FINEST = 2048
 
-/** The light changes slowly, so it is worked out for squares of so many dots. */
-private const val SQUARE = 4
+/**
+ * The same painting with fewer dots, for a player who is in the garden already: to hand over the finest holds up the
+ * headset for half a second. And one that is there at once, for the way in and for a shed that is being moved.
+ */
+const val FINE = 1024
+const val QUICK = 512
 
 /** The mower leaves a lane this wide, light one way and dark the other. */
 private const val LANE = 0.53
@@ -43,22 +47,24 @@ private val TRODDEN = intArrayOf(0x86, 0x74, 0x50)
 private const val WORN = 0.72
 
 /**
- * The lawn of the full-size garden from above, half a centimetre to the dot: the same grass as in the meadow ([grass],
+ * The lawn of the full-size garden from above, [dots] each way: the same grass as in the meadow ([grass],
  * a square of [side] dots that repeats), mown, tinted by the light each spot gets in a day, dark at the foot of things, and worn before the door.
  */
-class Sward(private val grass: IntArray, private val side: Int, private val map: SunMap, private val garden: Garden) {
-    private val squares = DOTS / SQUARE
+class Sward(private val grass: IntArray, private val side: Int, private val map: SunMap, private val garden: Garden, private val dots: Int = FINEST) {
+    /** The light changes slowly, so it is worked out for squares of so many dots. */
+    private val square = if (dots > FINE) 4 else 2
+    private val squares = dots / square
     private val tint = IntArray(squares * 3)
     private val worn = IntArray(squares)
     private var known = -1
 
     /** Row [y] from the north, into [out]. */
     fun row(y: Int, out: IntArray) {
-        if (y / SQUARE != known) light(y / SQUARE)
+        if (y / square != known) light(y / square)
         val from = (y % side) * side
-        for (x in 0 until DOTS) {
+        for (x in 0 until dots) {
             val blade = grass[from + x % side]
-            val s = x / SQUARE
+            val s = x / square
             val earth = worn[s]
             var colour = 0xFF
             for (c in 0..2) {
@@ -88,10 +94,10 @@ class Sward(private val grass: IntArray, private val side: Int, private val map:
 
     /** Paints the rows [from] until [until] into [picture]. */
     fun paint(picture: Bitmap, from: Int, until: Int) {
-        val row = IntArray(DOTS)
+        val row = IntArray(dots)
         for (y in from until until) {
             row(y, row)
-            picture.setPixels(row, 0, DOTS, 0, y, DOTS, 1)
+            picture.setPixels(row, 0, dots, 0, y, dots, 1)
         }
     }
 }
@@ -117,15 +123,19 @@ class Greenkeeper(context: Context) {
         grass.recycle()
     }
 
-    /** Every blade and lane is missing, but it is there at once: for a shed that is being moved. */
-    fun quickly(map: SunMap) = coarse.paint(map)
+    private val half by lazy { halved(dots, side) }
+    private val quarter by lazy { halved(half, side / 2) }
 
-    suspend fun paint(garden: Garden, map: SunMap): Bitmap {
-        val picture = Bitmap.createBitmap(DOTS, DOTS, Bitmap.Config.ARGB_8888)
+    /** The same lanes, patches and worn places in the same colours, and only its blades are blurred. */
+    suspend fun quickly(garden: Garden, map: SunMap) = paint(garden, map, QUICK)
+
+    suspend fun paint(garden: Garden, map: SunMap, wide: Int = FINEST): Bitmap {
+        val picture = Bitmap.createBitmap(wide, wide, Bitmap.Config.ARGB_8888)
+        val grass = if (wide == FINEST) dots else if (wide == FINE) half else quarter
         coroutineScope {
             for (strip in 0 until STRIPS) {
                 launch(Dispatchers.Default) {
-                    Sward(dots, side, map, garden).paint(picture, DOTS * strip / STRIPS, DOTS * (strip + 1) / STRIPS)
+                    Sward(grass, side * wide / FINEST, map, garden, wide).paint(picture, wide * strip / STRIPS, wide * (strip + 1) / STRIPS)
                 }
             }
         }
@@ -133,6 +143,20 @@ class Greenkeeper(context: Context) {
     }
 
     private fun Context.picture(name: String) = assets.open("models/$name").use { BitmapFactory.decodeStream(it) }
+}
+
+/** A square picture of [side] dots each way with half as many, each the mean of four. */
+internal fun halved(dots: IntArray, side: Int): IntArray {
+    val half = side / 2
+    return IntArray(half * half) { i ->
+        val at = (i / half) * 2 * side + (i % half) * 2
+        var colour = 0xFF
+        for (shift in listOf(16, 8, 0)) {
+            fun part(dot: Int) = dot shr shift and 0xFF
+            colour = (colour shl 8) or ((part(dots[at]) + part(dots[at + 1]) + part(dots[at + side]) + part(dots[at + side + 1]) + 2) / 4)
+        }
+        colour
+    }
 }
 
 /** The light of the last garden that was asked for. It takes long to work out, both gardens need the same, and no bed changes it. */
@@ -148,7 +172,7 @@ class LightKept {
  * The fine picture of a lawn as the headset has it: four million dots, and seconds of work. Every visit to the same
  * garden shows the same one. It goes when there is a [newer] one and nobody shows it any more. Main thread only.
  */
-class FineLawn(val garden: Garden, val sun: Sun, val texture: TextureResource) {
+class FineLawn(val garden: Garden, val sun: Sun, val texture: TextureResource, val wide: Int) {
     private var shown = 0
     private var old = false
 
@@ -193,16 +217,16 @@ class LawnAhead {
     /** The one for [garden] on the day of [sun], if it is there already. Beds cast no shadow: they may have moved since. */
     fun ready(garden: Garden, sun: Sun) = last?.takeIf { it.garden.casting == garden.casting && it.sun === sun && it.texture.valid }
 
-    /** The same, painted now if it is not. */
-    suspend fun paint(context: Context, garden: Garden, sun: Sun): FineLawn =
+    /** The same, painted now if it is not, or has fewer dots than are [wide]. */
+    suspend fun paint(context: Context, garden: Garden, sun: Sun, wide: Int): FineLawn =
         oneAtATime.withLock {
-            ready(garden, sun)?.let { return it }
-            val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun)) }
+            ready(garden, sun)?.let { if (it.wide >= wide) return it }
+            val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), wide) }
             // To copy it takes seconds too.
             val texture = notLost { TextureResource.create(picture) }
             texture.toGlobal()
             last?.newer()
-            FineLawn(garden, sun, texture).also { last = it }
+            FineLawn(garden, sun, texture, wide).also { last = it }
         }
 }
 

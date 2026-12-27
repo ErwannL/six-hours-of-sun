@@ -18,9 +18,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -36,6 +38,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Crop
 import sixhours.DOTS_PER_METRE
 import sixhours.GARDENER
@@ -52,6 +55,13 @@ private const val UNFOLDS = 1.0
 
 /** Everybody is happy: the garden has a moment for itself before her answer comes, in milliseconds. */
 private const val ANSWER_WAITS = 1300L
+
+/** The longest that it waits for its writing, and for its garden, in milliseconds. */
+private const val DRAWS = 4000L
+private const val GARDEN_STANDS = 8000L
+
+/** Hardly there: what is not there at all is not drawn either. */
+private const val UNSEEN = 0.01f
 
 private val WIDE = (LETTER_WIDE * DOTS_PER_METRE / PANEL_LARGER).dp
 private val HIGH = (LETTER_HIGH * DOTS_PER_METRE / PANEL_LARGER).dp
@@ -82,6 +92,25 @@ class LetterOnTable(room: Entity) {
     /** How much of her name is seen on the folded sheet. */
     var name by mutableFloatStateOf(1f)
         private set
+
+    /** Whether the writing is wanted, and drawn: with the first letter that takes seconds, and nobody shall see blank paper. */
+    var opens by mutableStateOf(false)
+        private set
+    private var written by mutableStateOf<String?>(null)
+    private var signed by mutableStateOf(false)
+
+    /** To be told what the face of the letter has just drawn: a passage, or nothing but her name. */
+    fun drew(passage: String?) {
+        if (passage == null) signed = true else written = passage
+    }
+
+    /** Waits until [done], and then until that has been on show. A table that nobody sees may draw nothing at all. */
+    private suspend fun drawn(done: () -> Boolean) {
+        withTimeoutOrNull(DRAWS) {
+            snapshotFlow(done).first { it }
+            repeat(3) { withFrameNanos {} }
+        }
+    }
 
     private var part = 0.0
     private var there = false
@@ -123,8 +152,8 @@ class LetterOnTable(room: Entity) {
         if (way > 0) animate(UNFOLDS * way) { show(from + (aim - from) * it) }
     }
 
-    /** Opens and folds it as the game goes on. */
-    suspend fun follow(game: Game, sounds: Sounds) {
+    /** Opens and folds it as the game goes on. It waits for the garden that it is about to [stand]. */
+    suspend fun follow(game: Game, sounds: Sounds, stand: () -> Boolean) {
         snapshotFlow { Triple(game.letter, game.reading, game.answering) }
             .collectLatest { (letter, reading, answering) ->
                 val next =
@@ -139,13 +168,20 @@ class LetterOnTable(room: Entity) {
                     if (part > 0.5) sounds.play(Sound.PAGE)
                     turnTo(0.0)
                 }
+                if (next == null) opens = false
+                if (letter != null && !there) drawn { signed }
                 there = letter != null
                 show(part)
                 if (next == null) return@collectLatest
                 if (next != words) page = 0
                 words = next
+                // What it was the last time says nothing about now.
+                if (!opens) written = null
+                opens = true
                 // On the way back from the full-size garden the table is there before it is seen.
                 snapshotFlow { Visit.shrinking }.first { !it }
+                withTimeoutOrNull(GARDEN_STANDS) { snapshotFlow(stand).first { it } }
+                drawn { written == words.getOrNull(page) }
                 if (answering && part == 0.0) delay(ANSWER_WAITS)
                 sounds.play(Sound.PAGE)
                 turnTo(1.0)
@@ -165,10 +201,12 @@ class LetterOnTable(room: Entity) {
 fun LetterSheet(letter: LetterOnTable, game: Game) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Box(Modifier.size(WIDE, HIGH)) {
+            // Drawn before it is seen.
+            if (letter.opens || letter.ink > 0f) LetterWriting(letter, game)
             if (letter.ink == 0f) {
-                // Only the lower half is there.
+                // Only the lower half is there, and lies over what is written.
                 Box(
-                    Modifier.align(Alignment.BottomCenter).size(WIDE, HIGH / 2).graphicsLayer { alpha = letter.name }.clickable(onClickLabel = "Read $GARDENER's letter", onClick = game::openLetter),
+                    Modifier.align(Alignment.BottomCenter).size(WIDE, HIGH / 2).tells { letter.drew(null) }.graphicsLayer { alpha = letter.name }.clickable(onClickLabel = "Read $GARDENER's letter", onClick = game::openLetter),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(Modifier.fillMaxWidth().height(HIGH / 2).padding(horizontal = 40.dp), Arrangement.spacedBy(30.dp), Alignment.CenterVertically) {
@@ -177,23 +215,31 @@ fun LetterSheet(letter: LetterOnTable, game: Game) =
                         Handwriting(GARDENER, 120, Modifier.weight(1f))
                     }
                 }
-                return@Box
-            }
-            Column(
-                Modifier.fillMaxSize().graphicsLayer { alpha = letter.ink }.paper().padding(start = 40.dp, end = 34.dp, top = 30.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val passage = letter.words.getOrNull(letter.page) ?: return@Column
-                val ends = letter.page == letter.words.lastIndex
-                Handwriting(passage, LARGE, Modifier.weight(1f).fillMaxWidth())
-                Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Handwriting(if (ends && !passage.endsWith(GARDENER)) GARDENER else "", 46, Modifier.weight(1f))
-                    if (ends) WayOn(if (game.answering) "Thank you" else "To the garden", onClick = game::putLetterAway)
-                    else WayOn("Read on", onClick = letter::readOn)
-                }
             }
         }
     }
+
+@Composable
+private fun LetterWriting(letter: LetterOnTable, game: Game) =
+    Column(
+        Modifier.fillMaxSize().graphicsLayer { alpha = letter.ink.coerceAtLeast(UNSEEN) }.paper().padding(start = 40.dp, end = 34.dp, top = 30.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val passage = letter.words.getOrNull(letter.page) ?: return@Column
+        val ends = letter.page == letter.words.lastIndex
+        Handwriting(passage, LARGE, Modifier.weight(1f).fillMaxWidth().tells { letter.drew(passage) })
+        Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Handwriting(if (ends && !passage.endsWith(GARDENER)) GARDENER else "", 46, Modifier.weight(1f))
+            if (ends) WayOn(if (game.answering) "Thank you" else "To the garden", onClick = game::putLetterAway)
+            else WayOn("Read on", onClick = letter::readOn)
+        }
+    }
+
+/** Calls [drew] once all of this has been drawn. */
+private fun Modifier.tells(drew: () -> Unit) = drawWithContent {
+    drawContent()
+    drew()
+}
 
 /** Writing paper that was folded once across its middle. */
 private fun Modifier.paper() = drawBehind {

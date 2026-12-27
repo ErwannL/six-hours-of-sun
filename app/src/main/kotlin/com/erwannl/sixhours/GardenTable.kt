@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.runningReduce
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -54,6 +55,7 @@ import sixhours.DOTS_PER_METRE
 import sixhours.LARGER
 import sixhours.LEVELS
 import sixhours.LessonPart
+import sixhours.MELTS
 import sixhours.NOTE_AT
 import sixhours.PANEL_AT
 import sixhours.PANEL_LARGER
@@ -163,17 +165,18 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             .collect { shrinking ->
                 if (shrinking) scene.sprout(0.0)
                 else if (away) {
-                    // The garden from around the player is a seed by now, and this one grows from another. A volume
-                    // that gets no frames is there at once, rather than never.
-                    withTimeoutOrNull(LONGEST_SPROUT) { animate(SPROUT, scene::sprout) }
+                    // The garden from around the player melts away now: see core WayBack.kt. A volume that gets no
+                    // frames is there at once, rather than never.
+                    withTimeoutOrNull(LONGEST_SPROUT) { animate(MELTS, scene::sprout) }
                     scene.sprout(1.0)
                     scene.feelAgain()
+                    launch { scene.welcomeBack { openingNow || moment.playing } }
                 }
                 away = shrinking
             }
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }
-    LaunchedEffect(Unit) { letter.follow(game, sounds) }
+    LaunchedEffect(Unit) { letter.follow(game, sounds) { standing == game.levelIndex && painted } }
     LaunchedEffect(Unit) { fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) } }
     LaunchedEffect(Unit) {
         lesson?.play(ready = { standing >= 0 && painted && dawn == null }, busy = { hand.holds })
@@ -406,8 +409,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
 /** How long the first morning takes, in seconds: about as long as the first garden needs to come. */
 private const val DAWN = 5f
 
-/** How long the table takes to grow after a visit to the full-size garden, in seconds, and at most, in milliseconds. */
-private const val SPROUT = 0.5
+/** The longest that the table takes to come after a visit to the full-size garden, in milliseconds. */
 private const val LONGEST_SPROUT = 1500L
 
 /** How long the page takes to unfold after the first lesson, in seconds. */

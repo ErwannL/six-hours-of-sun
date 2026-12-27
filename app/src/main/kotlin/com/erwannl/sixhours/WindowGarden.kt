@@ -243,6 +243,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Visit.steps.done("at the window")
         try {
             scene.decorate()
+            scene.invite()
             launch {
                 try {
                     scene.sharpen { !leaving && (nights.dark || story.part >= Part.NOW && !busy && !hand.holds) }

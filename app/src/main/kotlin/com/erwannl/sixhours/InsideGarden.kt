@@ -98,17 +98,15 @@ private const val LIE_BACK = 0.5
 /** How long somebody who sat in a bed has to look down again before the table opens, in milliseconds. */
 private const val EYES_COME_DOWN = 1500L
 
-/** How long it takes the small garden to shrink to a seed once the table is ready, in seconds. */
-private const val VANISH = 0.35
-
-/** How long a table that was out of sight takes to be seen, in seconds. It is called so much before the seed is gone. */
-private const val TABLE_SHOWS = 0.1
+/** How long after the player's arrival the rays are made, and the first fine picture comes, in milliseconds: one thing after the other. */
+private const val RAYS_WAIT = 1500L
+private const val PICTURES_WAIT = 5000L
 
 /**
  * The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too.
  * [made] was made ready while the table was on show. [onShow] is told that it can be seen, and says whether it is
  * still wanted. The table can be built from [onLeave] on, while the garden gets small. [onBack] waits for it, and
- * then makes the small garden vanish, which says when the table may be seen: never both, and never neither.
+ * then makes the small garden vanish, which says when the table may be seen: one melts into the other, and there is never neither.
  */
 @Composable
 fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend (vanish: suspend (showTable: () -> Unit) -> Unit) -> Unit) {
@@ -183,10 +181,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
             onBack { showTable ->
                 waiting.cancel()
-                animate(VANISH) {
-                    scene.vanish(it)
-                    if (it >= 1 - TABLE_SHOWS / VANISH) showTable()
-                }
+                scene.sayFarewell(showTable)
             }
         }
     }
@@ -245,8 +240,13 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
             // Whoever is on the way back by now has no use for them.
+            delay(RAYS_WAIT)
+            if (!leaving) scene.drawPath(game.sun)
+            delay(RAYS_WAIT)
             if (!leaving) thieves.prepare()
             try {
+                scene.invite()
+                delay(PICTURES_WAIT)
                 // Here, where there are frames to wait for.
                 scene.sharpen { !game.placing && !leaving && seat.still }
             } catch (e: CancellationException) {
@@ -308,7 +308,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 else scene.pools.hide()
                 // A bed changes nothing about it.
                 if (garden.casting != casting) {
-                    scene.showGround(withContext(Dispatchers.Default) { lawn.quickly(Visit.light.of(garden, sun)) })
+                    scene.showGround(withContext(Dispatchers.Default) { lawn.quickly(garden, Visit.light.of(garden, sun)) })
                     casting = garden.casting
                     coarse = true
                 }

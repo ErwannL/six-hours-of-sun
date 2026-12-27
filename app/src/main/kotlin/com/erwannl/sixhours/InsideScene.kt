@@ -74,13 +74,14 @@ import sixhours.signInHand
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
+import sixhours.mistThere
 import sixhours.sizeAfterWaiting
 import sixhours.softly
 import sixhours.solids
 import sixhours.spoiledBy
 import sixhours.standing
 import sixhours.tall
-import sixhours.toSeed
+import sixhours.toMeeting
 
 /** The walls that catch a pinch are this far from the player, beyond everything in the garden. They cannot be seen. */
 const val PINCH_AWAY = 14f
@@ -191,6 +192,18 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether the garden stands still, at its true size. */
     var atRest = true
         private set
+
+    /** What lies under the garden until its country is there. */
+    private val mist = MistLand(root)
+    private var mistAt = 0.0
+
+    private fun showMist() = mist.show(if (country.isEmpty()) mistThere(mistAt, 0.0) else mistThere(mistAt, seen.toDouble()), land.position.y - 0.05f * land.scale.y)
+
+    private val newcomers = Newcomers()
+    private val farewell = Farewell(root)
+
+    /** The light in which the small garden goes, on the way back. */
+    fun glow(seconds: Double) = farewell.show(seconds, land.position)
 
     private val turf = matt(BlendingMode.OPAQUE)
 
@@ -428,11 +441,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         stand(pose.copy(scale = pose.scale * dwindled))
     }
 
-    /** The end of the way back, before the table is seen: [part] goes from 0, as small as it is by now, to 1, gone. */
-    fun vanish(part: Double) {
+    /** The end of the way back, while the table comes: [part] goes from 0, as small as it is by now, to 1, gone, and [solid] back to 0. */
+    fun vanish(part: Double, solid: Float) {
         val pose = (way?.straighten(0.0) ?: return).walked(1.0)
-        land.enabled = part < 1
-        stand(pose.copy(scale = pose.scale * toSeed(dwindled, part)))
+        if (!land.selfEnabled) return
+        if (part >= 1) {
+            land.enabled = false
+            return
+        }
+        land.solid(solid)
+        stand(pose.copy(scale = pose.scale * toMeeting(dwindled, part)))
     }
 
     /** [part] goes from 0, small, to 1, all around the player. */
@@ -443,6 +461,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         block.enabled = part < 0.9
         sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
         showCountry(part.within(LAND_COMES))
+        mistAt = part
+        showMist()
     }
 
     /** From now on the garden stands still, and can be used. */
@@ -459,7 +479,18 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         showPath(true)
     }
 
-    private fun feelAgain() = things.forEach { (id, it) -> garden.things.firstOrNull { it.id == id }?.let(it.entity::canBePinched) }
+    private fun feelAgain() {
+        unfelt.clear()
+        unfelt += things.keys
+    }
+
+    /** What cannot be pinched as large as it is by now. One of them in each frame: each takes the main thread a moment. */
+    private val unfelt = ArrayDeque<String>()
+
+    private fun feelNext() {
+        val id = unfelt.removeFirstOrNull() ?: return
+        garden.things.firstOrNull { it.id == id }?.let { things[id]?.entity?.canBePinched(it) }
+    }
 
     /**
      * Puts the garden around somebody who sits in the place of [bed], three times larger, or with null around the
@@ -587,7 +618,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         breeze.place(garden.things)
     }
 
-    private var entered = false
+    var entered = false
+        private set
 
     /** Whether the player is on the way in. What they cannot see yet and what takes long waits until they are there. */
     var awaited = false
@@ -638,9 +670,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         for (it in lawn) {
             whileItRests()
             if (closed) return
-            val lane = breeze.put(ModelEntity(it.mesh().mine(), turf).shadows(casts = false), GRASS_LEANS, it.at)
+            val blades = ModelEntity(it.mesh().mine(), turf).apply { shadows(casts = false) }
+            val lane = breeze.put(blades, GRASS_LEANS, it.at)
             land.addChild(lane)
             if (it.beyond) join(lane)
+            if (atRest && entered) newcomers.growUp(blades)
             breathe()
         }
     }
@@ -727,6 +761,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             animals.sleepAt(cushion, catTurn)
         }
         animals.load()
+        val late = atRest && entered
+        if (late) newcomers.fadeIn(animals.entity)
         for (at in props) {
             breathe()
             if (closed) return
@@ -736,13 +772,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
             model.quaternion = aboutY(at.turn.toFloat())
             outside.addChild(model.shadows())
+            if (late) newcomers.fadeIn(model)
             this.props += at to model
         }
         if (closed) return
         // Things may have been moved while these were loading.
         clearProps()
-        visitors.load()
     }
+
+    /** Who comes by, the last of all to be loaded. */
+    suspend fun invite() = visitors.load()
 
     private val props = mutableListOf<Pair<PropAt, Entity>>()
     private var cushion = Vec(0.0, 0.0, 0.0)
@@ -1073,6 +1112,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     fun moveSun(direction: Vec) {
         sky.moveSun(direction)
+        mist.moveSun(direction)
         sunNow = direction
         placeSunNearby()
         animals.showSun(direction)
@@ -1095,7 +1135,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (outOfHaze < 1f) {
             outOfHaze = (outOfHaze + seconds / HAZE).coerceAtMost(1f)
             showCountry(countryAim)
+            showMist()
         }
+        newcomers.tick(seconds)
+        if (atRest) feelNext()
         if (atRest && seat == null) moveSigns(seconds)
         breeze.tick(seconds, blows = atRest)
         for (thing in garden.things) {
@@ -1112,7 +1155,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         leadRobin(seconds)
         animals.tick(seconds)
         greet(seconds)
-        sky.tick(time)
+        sky.tick(time, seconds)
         path?.tick(seconds)
         pools.tick(seconds)
     }
@@ -1143,6 +1186,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (root.valid) root.destroy(true)
         sky.close()
         blinkers.close()
+        mist.close()
+        farewell.close()
         path?.close()
         pools.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
@@ -1157,7 +1202,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 }
 
 /** How long the land takes to come out of the haze for a player who is there before it, in seconds. */
-private const val HAZE = 1.2f
+private const val HAZE = 2f
 
 /** How long fine pictures wait for memory, in milliseconds. Then they come one by one all the same. */
 private const val MEMORY_COMES = 15_000L
@@ -1175,7 +1220,7 @@ private fun Double.within(range: ClosedFloatingPointRange<Double>) =
     softly((this - range.start) / (range.endInclusive - range.start)).toFloat()
 
 /** Lets a frame go by. A yield would not: Compose runs all that waits before it gives the thread back. */
-private suspend fun breathe() = delay(1)
+internal suspend fun breathe() = delay(1)
 
 /** The file of a prop in models/. */
 val Prop.model

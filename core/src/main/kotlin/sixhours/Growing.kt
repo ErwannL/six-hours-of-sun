@@ -120,18 +120,15 @@ class Walked(private val first: Head, private val last: Head) {
 /** From [METRE_ON_TABLE] to 1, by the same part of itself in the same time, with soft ends. */
 fun scaleAt(part: Double) = METRE_ON_TABLE.pow(1 - softly(part))
 
-/** What the garden that rises from the table measures at first, and at last on the way back, as a part of its size there. */
+/** What the garden that rises from the table measures at first, as a part of its size there. For the way back: [MEETS_AT]. */
 const val SEED = 0.12
 
 /** The size of a garden that grows from a seed, for the [part] of the way from 0 to 1. */
 fun fromSeed(part: Double) = SEED + (1 - SEED) * softly(part)
 
-/** The same back to the seed, for a garden that is as large as [from]. */
-fun toSeed(from: Double, part: Double) = from + (SEED - from) * softly(part)
-
 /** The least that is left of a small garden that waits for the table, and after how many seconds half the way is done. */
-private const val WAITS_AT = 0.6
-private const val HALF_WAY = 1.2
+private const val WAITS_AT = MEETS_AT
+private const val HALF_WAY = 0.8
 
 /** The size of such a garden after so many [seconds]: it sets out softly, never stands still, and is never gone. */
 fun sizeAfterWaiting(seconds: Double) = (seconds.coerceAtLeast(0.0) / HALF_WAY).let { it * it }.let { 1 - (1 - WAITS_AT) * it / (1 + it) }

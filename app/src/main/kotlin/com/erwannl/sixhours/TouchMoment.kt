@@ -24,7 +24,8 @@ private const val GOLDEN_HOUR = 0.92
 
 /** Everybody is happy: one golden day goes by over the garden. Any touch ends it. */
 class SolvedMoment(private val game: Game, private val scene: Scene) {
-    private var playing = false
+    var playing = false
+        private set
     private var before = 0.0
 
     suspend fun play() {

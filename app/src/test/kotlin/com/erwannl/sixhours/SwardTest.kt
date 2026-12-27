@@ -27,6 +27,24 @@ class SwardTest {
     }
 
     @Test
+    fun `the quick picture has the colours of the finest, so that nobody sees them change`() {
+        val random = kotlin.random.Random(2)
+        val grass = IntArray(1024 * 1024) { (0xFF shl 24) or (random.nextInt(0x40, 0x80) shl 16) or (random.nextInt(0x50, 0x90) shl 8) or random.nextInt(0x20, 0x50) }
+        val quarter = halved(halved(grass, 1024), 512)
+        val finest = Sward(grass, 1024, map, level.garden)
+        for ((wide, small) in listOf(QUICK to quarter, FINE to halved(grass, 1024))) {
+            val sward = Sward(small, wide / 2, map, level.garden, wide)
+            // Of squares of 16 cm along some lines across the garden: a lane of the mower is three of them wide.
+            fun means(of: Sward, dots: Int, from: Int): List<Double> {
+                val deep = dots / 64
+                val rows = List(deep) { y -> IntArray(dots).also { of.row(from * deep + y, it) } }
+                return (0 until 64 * 3).map { i -> rows.sumOf { row -> (0 until deep).sumOf { row[i / 3 * deep + it] shr (8 * (i % 3)) and 0xFF } } / (deep * deep).toDouble() }
+            }
+            for (from in listOf(3, 20, 41, 60)) means(finest, FINEST, from).zip(means(sward, wide, from)).forEachIndexed { i, (a, b) -> assertTrue(kotlin.math.abs(a - b) < 4, "$wide, line $from, square $i: $a and $b") }
+        }
+    }
+
+    @Test
     fun `every dot is solid`() {
         val row = IntArray(dots).also { sward.row(700, it) }
         assertTrue(row.all { it ushr 24 == 0xFF })

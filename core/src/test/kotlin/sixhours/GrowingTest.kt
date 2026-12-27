@@ -90,19 +90,19 @@ class GrowingTest {
     }
 
     @Test
-    fun `on the way back the small garden never stands still, and ends as the seed from which the table grows`() {
+    fun `on the way back the small garden never stands still, and is as large as the table that comes`() {
         val waits = (0..600).map { sizeAfterWaiting(it / 72.0) }
         assertEquals(1.0, waits.first(), 1e-9)
         waits.zipWithNext().forEach { (a, b) -> assertTrue(b < a && a - b < 0.01, "$a, then $b") }
         // Within the half second that a table usually takes, one sees it move.
         assertTrue(sizeAfterWaiting(0.5) < 0.95)
-        assertTrue(sizeAfterWaiting(20.0) > 0.5)
+        assertTrue(sizeAfterWaiting(20.0) > MEETS_AT)
         for (seconds in listOf(0.0, 0.5, 20.0)) {
             val from = sizeAfterWaiting(seconds)
-            assertEquals(from, toSeed(from, 0.0), 1e-9)
-            assertEquals(fromSeed(0.0), toSeed(from, 1.0), 1e-9)
+            assertEquals(from, toMeeting(from, 0.0), 1e-9)
+            assertEquals(fromMeeting(0.0), toMeeting(from, 1.0), 1e-9)
         }
-        assertEquals(1.0, fromSeed(1.0), 1e-9)
+        assertEquals(1.0, fromMeeting(1.0), 1e-9)
     }
 
     @Test

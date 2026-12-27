@@ -6,7 +6,6 @@ import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
 import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.HoverEffectComponent
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -41,6 +40,7 @@ import sixhours.Garden
 import sixhours.Kind
 import sixhours.LARGER
 import sixhours.Landing
+import sixhours.MELTS
 import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
 import sixhours.PLOT
@@ -53,7 +53,8 @@ import sixhours.TIPPED
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.facing
-import sixhours.fromSeed
+import sixhours.fromMeeting
+import sixhours.tableThere
 import sixhours.nearestRest
 
 /** Metres on the table for one metre of garden: a 10 m plot becomes 78 cm. */
@@ -111,7 +112,7 @@ private class Standing(val entity: Entity) {
 }
 
 /** How long a thing takes to come up on an empty table, in seconds. */
-private const val COMES_UP = 0.9f
+private const val COMES_UP = 0.7f
 
 /** One model of a thing, in [slot]. [dress] gives it what the file does not know. */
 private class Piece(val name: String, val slot: Entity, val dress: (Entity) -> Unit) {
@@ -213,7 +214,7 @@ class Scene(private val models: Models) {
         )
         hours.forEach { table.addChild(it) }
 
-        sunBall.canBeGrabbed(ShapeResource.createSphere(0.055f * DRAWN))
+        sunBall.canBeDragged(ShapeResource.createSphere(0.055f * DRAWN))
         table.addChild(sunBall)
         sunLight.components.set(sunLamp)
         table.addChild(sunLight)
@@ -232,11 +233,13 @@ class Scene(private val models: Models) {
     }
 
     /**
-     * The table after a visit to the full-size garden: [part] goes from 0, where it cannot be seen, to 1. It grows
-     * about the middle of the garden, and the page comes out from there too. By scale only: see [shown].
+     * The table after a visit to the full-size garden: [part] goes from 0, where it cannot be seen, to 1. It comes out of
+     * nothing, nearly as large as it is, for the system may have put it far from where the small garden was. The page comes
+     * with it. Before that it is hidden by scale only: see [shown].
      */
     fun sprout(part: Double) {
-        val size = if (part > 0) fromSeed(part).toFloat() else 0.0001f
+        val size = if (part > 0) fromMeeting(part).toFloat() else 0.0001f
+        if (part > 0) root.solid(tableThere(part * MELTS).toFloat())
         root.scale = Vector3(size, size, size)
         root.position = EASEL * (1 - size)
     }
@@ -272,7 +275,6 @@ class Scene(private val models: Models) {
             }
         rim.components.set(CollisionComponent(shapes, touch()))
         rim.components.set(InteractableComponent())
-        rim.components.set(HoverEffectComponent())
         table.addChild(rim)
     }
 
@@ -404,7 +406,9 @@ class Scene(private val models: Models) {
         else models.fetch(all.inOrder().flatMap { modelsOf(it, place) }.map(models::onTable))
         val next = mutableMapOf<String, Standing>()
         val used = mutableSetOf<String>()
-        for (thing in all.inOrder()) {
+        for (thing in if (empty) all.soon(place) else all.inOrder()) {
+            // A frame for each: all together they would hold up the headset, and also whatever else is on show.
+            breathe()
             val mood = if (empty && thing.kind == Kind.BED) thing.id in happy else null
             if (empty) models.fetch(modelsOf(thing, place, mood).map(models::onTable))
             // A garden with two sheds needs two of them.
@@ -446,6 +450,13 @@ class Scene(private val models: Models) {
         standing.complete(Unit)
     }
 
+    /** The house first, for it is what the player knows the garden by. But if it takes long, the others do not wait for it. */
+    private suspend fun List<Thing>.soon(place: Place): List<Thing> {
+        val house = filter { it.kind == Kind.HOUSE }
+        val came = withTimeoutOrNull(HOUSE_FIRST) { models.fetch(house.flatMap { modelsOf(it, place) }.map(models::onTable)) } != null
+        return inOrder().let { if (came) it else it - house.toSet() + house }
+    }
+
     /**
      * Once the garden stands: first what the beds would show in another mood, and then, whenever the player is [calm],
      * the models with the fine pictures, in place of their twins as soon as they are here. Nobody sees the change.
@@ -462,8 +473,6 @@ class Scene(private val models: Models) {
             if (closed || !thing.entity.valid) return
             val old = piece.shown
             put(piece, thing)
-            // It lights up under the hand like the one before.
-            if (thing.entity.components[HoverEffectComponent::class.java] != null) thing.entity.components.set(HoverEffectComponent())
             try {
                 // Both for a moment, rather than none.
                 withTimeoutOrNull(500) { repeat(2) { withFrameNanos {} } }
@@ -761,7 +770,7 @@ class Scene(private val models: Models) {
         if (thing.movable) {
             val height = maxOf(thing.kind.height, 0.8)
             val shape = ShapeResource.createBox(Vec(thing.kind.width, height, thing.kind.depth).onTable())
-            holder.canBeGrabbed(shape.offsetByTranslation(Vec(0.0, height / 2, 0.0).onTable()))
+            holder.canBeDragged(shape.offsetByTranslation(Vec(0.0, height / 2, 0.0).onTable()))
         }
         return made
     }
@@ -790,10 +799,13 @@ fun Models.startTable(things: List<Thing>, place: Place, happy: Set<String>) {
 /** The lawn before its picture is there. */
 private const val FRESH = 0x6B7F42
 
-/** In what order things come to an empty table: the garden is about its beds, and a house takes the longest. */
+/** The longest that the others wait for the house, in milliseconds. */
+private const val HOUSE_FIRST = 2500L
+
+/** In what order things come to an empty table: the house gives it its place, and then the garden is about its beds. */
 private fun List<Thing>.inOrder() = sortedBy { ORDER.indexOf(it.kind) }
 
-private val ORDER = listOf(Kind.BED, Kind.TREE, Kind.SHED, Kind.FENCE, Kind.HOUSE)
+private val ORDER = listOf(Kind.HOUSE, Kind.BED, Kind.TREE, Kind.SHED, Kind.FENCE)
 
 /** Strong, over a lawn painted a little darker: what the sun does not reach then falls back clearly. */
 private const val SUNLIGHT = 2900f
@@ -858,15 +870,13 @@ internal fun Entity.at(x: Float, y: Float, z: Float) = apply { position = Vector
 /** How everything feels that a hand can take: the SDK wants to know, although nothing here ever falls. */
 internal fun touch() = kept("touch") { PhysicsMaterialResource(0.5f, 0.5f, 0f) }
 
-/** An entity can be dragged only with both of these. */
+/**
+ * An entity can be dragged only with both of these. None glows under the player's look: the system's glow turns a bed or the
+ * sun into a grey ghost, and a player looks at them all the time. What is taken has its brass ring: see [Marks].
+ */
 internal fun Entity.canBeDragged(shape: ShapeResource) {
     components.set(CollisionComponent(listOf(shape), touch()))
     components.set(InteractableComponent())
-}
-
-private fun Entity.canBeGrabbed(shape: ShapeResource) {
-    canBeDragged(shape)
-    components.set(HoverEffectComponent())
 }
 
 /**

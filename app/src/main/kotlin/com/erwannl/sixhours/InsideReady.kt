@@ -46,6 +46,8 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
                 scene.bringLand(context, models)
                 // Every blade of it takes seconds of work, and somebody who is on the way in needs them all.
                 while (scene.awaited && !scene.closed) delay(200)
+                // Nor right after that, when all the rest comes. The quick picture has the same colours.
+                if (scene.entered) delay(LAWN_WAITS)
                 if (!scene.closed) scene.refine(context, game)
             }
             return scene
@@ -58,11 +60,14 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
 /** Whether this is still the garden of [game]. */
 fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level.place && ready === game.sun
 
+/** How long the finer lawn waits once the player has arrived, in milliseconds. */
+private const val LAWN_WAITS = 5000L
+
 /** The lawn blade by blade, in place of the quick picture that is there before. False if that came too late: the garden has changed. */
 suspend fun InsideScene.refine(context: Context, game: Game): Boolean {
     val painted = game.garden
-    val lawn = Visit.lawn.paint(context, painted, game.sun)
-    if (game.garden.casting != painted.casting) return false
+    val lawn = Visit.lawn.paint(context, painted, game.sun, if (entered) FINE else FINEST)
+    if (closed || game.garden.casting != painted.casting) return false
     showLawn(lawn)
     return true
 }
@@ -87,11 +92,12 @@ suspend fun InsideScene.bringLand(context: Context, models: Models) {
             addLawn(blades.await())
             steps.done("lawn")
         }
-        // The robin sits in the grass from the start, if it is here already.
-        if (!closed && !awaited && models.has(GUESTS)) decorate()
+        // The robin sits in the grass from the start, and the bench stands there before the garden grows, if they are here already.
+        if (!closed && models.has(GUESTS)) decorate()
     } finally {
         landed = true
     }
+    if (!awaited) invite()
 }
 
 /** Fills the scene. Better a garden with something missing than a player left at the door. */
@@ -109,7 +115,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
                     painter = Visit.lawn.keeper(context)
                     // After a trip to the table the fine one is still there.
                     if (Visit.lawn.ready(garden, sun) != null) null
-                    else withContext(Dispatchers.Default) { painter!!.quickly(Visit.light.of(garden, sun)) }
+                    else withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) }
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
@@ -118,7 +124,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             val coarse = soil.await()
             val fine = Visit.lawn.ready(garden, sun)
             if (fine != null) showLawn(fine)
-            else showGround(coarse ?: withContext(Dispatchers.Default) { painter!!.quickly(Visit.light.of(garden, sun)) })
+            else showGround(coarse ?: withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) })
             steps.done("sky and ground")
             loaded.await()
             steps.done("models")
