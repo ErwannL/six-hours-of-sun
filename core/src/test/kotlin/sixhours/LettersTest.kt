@@ -24,6 +24,17 @@ class LettersTest {
     }
 
     @Test
+    fun `what is read at once is short, and together it is the whole letter`() {
+        for (letter in LETTERS + LAST_LETTER) {
+            assertEquals(letter.sheets.joinToString(" "), letter.passages.joinToString(" "))
+            for (passage in letter.passages) assertTrue(passage.length <= 200 && passage.last() in ".?\"" || passage.endsWith(GARDENER), passage)
+        }
+        LETTERS.forEach { assertTrue(it.passages.size <= 2, "${it.garden}: ${it.passages.map(String::length)}") }
+        // The first thing that anybody reads.
+        assertEquals("My father's tomatoes grow behind the house, and he picks four a year. Please move them. Odile", LETTERS[0].passages.single())
+    }
+
+    @Test
     fun `a brief leaves the beds their room`() =
         LEVELS.forEach { assertTrue(it.brief.length <= 90, "${it.title}: ${it.brief.length}") }
 

@@ -34,16 +34,28 @@ class PageWalks(private val page: Vec) {
     private var stood = 0.0
     private var where = feet
 
-    /** To its place on arrival, or beside it if it has no room there: [free] tells. */
-    fun putBack(free: (Vec) -> Boolean = { true }) {
+    /** To its place on arrival, or beside it if it has no room there: [free] tells. Best is one that hides nothing: [clear]. */
+    fun putBack(clear: (Vec) -> Boolean = { true }, free: (Vec) -> Boolean = { true }) {
         feet = Vec(0.0, 0.0, 0.0)
-        turn = (SIDES.firstOrNull { free(Stand(0.0, it.toDouble()).toRoom(page)) } ?: 0).toDouble()
+        turn = sideOf(feet, 0.0, free, clear) ?: 0.0
         aim = null
         stood = 0.0
     }
 
-    /** True if the page has moved. [free] tells whether it has room at a place. */
-    fun tick(head: Head, seconds: Double, free: (Vec) -> Boolean): Boolean {
+    private fun sideOf(feet: Vec, turn: Double, free: (Vec) -> Boolean, clear: (Vec) -> Boolean): Double? {
+        val sides = SIDES.map { turn + it }.filter { free(feet + Stand(0.0, it).toRoom(page)) }
+        return sides.firstOrNull { clear(feet + Stand(0.0, it).toRoom(page)) } ?: sides.firstOrNull()
+    }
+
+    /** Something was put down behind it. If it hides that now, it goes round the player to where it does not. */
+    fun makeWay(free: (Vec) -> Boolean, clear: (Vec) -> Boolean) {
+        if (aim != null || clear(at)) return
+        val side = sideOf(feet, turn, free, clear) ?: return
+        if (clear(feet + Stand(0.0, side).toRoom(page))) aim = feet to side
+    }
+
+    /** True if the page has moved. [free] tells whether it has room at a place, and [clear] whether it hides nothing there. */
+    fun tick(head: Head, seconds: Double, clear: (Vec) -> Boolean = { true }, free: (Vec) -> Boolean): Boolean {
         val now = Vec(head.at.x, 0.0, head.at.z)
         if (hypot(now.x - where.x, now.z - where.z) > SMALL_STEP) {
             where = now
@@ -52,8 +64,7 @@ class PageWalks(private val page: Vec) {
         stood += seconds
         if (aim == null) {
             if (stood < STANDS || hypot(at.x - now.x, at.z - now.z) < TOO_FAR) return false
-            val side = SIDES.firstOrNull { free(now + Stand(0.0, head.turn + it).toRoom(page)) } ?: return false
-            aim = now to head.turn + side
+            aim = now to (sideOf(now, head.turn, free, clear) ?: return false)
         }
         val (toFeet, toTurn) = aim!!
         val pull = 1 - exp(-seconds * 7)

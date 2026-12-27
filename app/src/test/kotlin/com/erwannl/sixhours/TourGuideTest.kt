@@ -27,7 +27,7 @@ class TourGuideTest {
     private fun Game.all() =
         listOf(
             saved(), progress(), levelIndex, own, garden, moves, canUndo, hint, hour, season, tableTurn,
-            solved, placing, reading, letter, soundOn, LEVELS.indices.map { listOf(stars(it), best(it), unlocked(it)) },
+            solved, placing, holding, reading, answering, letter, soundOn, LEVELS.indices.map { listOf(stars(it), best(it), unlocked(it)) },
         )
 
     /** A table without a scene: only the game is real. */
@@ -167,6 +167,25 @@ class TourGuideTest {
             tour.tidyUp()
             assertFalse(game.touring)
             assertEquals(before, game.all())
+        }
+    }
+
+    @Test
+    fun `it begins with the letter, which goes when the sun is taken, and no other garden brings one`() {
+        for (game in players()) {
+            val tour = TourGuide(game)
+            val table = Table(game)
+            tour.start()
+            var before = 0
+            var after = 0
+            tour.playAll(table) {
+                if (!tour.on) return@playAll
+                if (game.reading) before++
+                if (game.reading) assertTrue(game.levelIndex == 0 && !table.sun) else after++
+            }
+            assertTrue(before / 20.0 in 5.0..7.0, "read for ${before / 20.0} s")
+            assertTrue(after > 600)
+            tour.tidyUp()
         }
     }
 

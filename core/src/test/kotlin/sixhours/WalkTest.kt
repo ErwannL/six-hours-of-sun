@@ -70,7 +70,7 @@ class WalkTest {
             val sun = Sun(level.place.latitude, season.dayOfYear)
             val spot = level.garden.standingSpot(sun)
             val props = level.garden.propsAround(spot, sun)
-            val page = controlAt(level.garden.controlLook(spot, sun.direction(10.0)))
+            val page = controlAt(level.garden.controlLook(spot))
             for (bed in level.garden.beds) {
                 val solids = level.garden.solids(props, setOf(bed.id), BED_LARGER)
                 val here = at(bed.x, bed.z)

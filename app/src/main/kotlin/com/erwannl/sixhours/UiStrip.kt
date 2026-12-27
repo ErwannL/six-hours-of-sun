@@ -1,0 +1,124 @@
+package com.erwannl.sixhours
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import sixhours.Crop
+import sixhours.GARDENER
+import sixhours.Spot
+import sixhours.Thing
+import sixhours.bedToTry
+import sixhours.canGoBackTo
+import sixhours.invitation
+import sixhours.wayToSun
+
+/** What the player has done at full size since the app was opened. The strip tells of one thing after the other until then. */
+object Known {
+    var pulled by mutableStateOf(false)
+    var moved by mutableStateOf(false)
+    var asked by mutableStateOf(false)
+}
+
+/** The strip beside the way ahead: the day as a film, one line to read, and the ways to the bed and to the table. */
+@Composable
+fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPlay: () -> Unit, onSit: (Thing) -> Unit, onBack: () -> Unit) =
+    Strip {
+        val words by remember(spot) {
+            derivedStateOf {
+                // The other date can only be seen on the table: all signs are green, and yet it is not solved.
+                val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
+                stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)))
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
+            Words(words, 20, color = if (game.solved) Leaf else BrassInk, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
+        }
+        PlayHour(game, playing, onPlay)
+        Tool(UNDO, "Undo", Modifier.fillMaxWidth(), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
+        val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
+        bed?.let { it.crop?.let { crop -> SeeItAs(crop, enabled = game.sun.dayLength > 0) { onSit(it) } } }
+        Tool(BACK, "To the table", Modifier.fillMaxWidth(), primary = true, onClick = onBack)
+    }
+
+/** All that is needed in the place of [bed]: the hour, what it is like there, and the ways back. */
+@Composable
+fun BedControl(game: Game, bed: Thing, playing: Boolean, onPlay: () -> Unit, onStandUp: () -> Unit, onBack: () -> Unit) =
+    Strip {
+        Column(Modifier.fillMaxWidth().height(136.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { BedsOwnWords(game, bed) }
+        PlayHour(game, playing, onPlay)
+        Tool(MORE, "Stand up again", Modifier.fillMaxWidth(), primary = true, onClick = onStandUp)
+        Tool(BACK, "To the table", Modifier.fillMaxWidth(), onClick = onBack)
+    }
+
+/** The paper of both. Its size never changes, and is the one of [sixhours.CONTROL_HALF_HIGH]. All that can be pressed is as wide as it. */
+@Composable
+private fun Strip(lines: @Composable ColumnScope.() -> Unit) =
+    Column(
+        Modifier.width(216.dp).height(416.dp).page().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        content = lines,
+    )
+
+/** The hour, which is also what lets the day go by. On its own, so that nothing else is drawn again for every step of the sun. */
+@Composable
+private fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit) {
+    val can = game.sun.dayLength > 0
+    val name = if (playing) "Stop" else "Play the day"
+    Column(
+        Modifier.fillMaxWidth().height(76.dp).alpha(if (can) 1f else 0.45f).press(name, enabled = can, onClick = onPlay),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Words(clock(game.hour), 32, weight = FontWeight.Bold, book = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Sketch(if (playing) STOP else PLAY, Modifier.size(22.dp), Ink)
+            Words(name, 18, weight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** The way into the place of a bed. It names what grows there. */
+@Composable
+private fun SeeItAs(crop: Crop, enabled: Boolean, onClick: () -> Unit) =
+    Row(
+        Modifier.fillMaxWidth().height(76.dp).alpha(if (enabled) 1f else 0.45f).press(crop.invitation, edge = Leaf, edgeWidth = 2.dp, enabled = enabled, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Words(inTwo(crop.invitation), 19, Modifier.weight(1f), color = Leaf, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+    }
+
+/** "See it as the" stands on a line of its own: what follows is as long as that. */
+internal fun inTwo(invitation: String) = invitation.replaceFirst(" the ", " the\n")
+
+/** The one thing to read on the strip, in two short lines at most: how it ends, or what to try next, or where the sun is. */
+internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known): String {
+    val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
+    return when {
+        solved -> "All happy! $GARDENER has written"
+        otherDate != null -> "Not yet happy on $otherDate"
+        !known.pulled -> "Pull anywhere to move the sun"
+        !known.moved && loose.isNotEmpty() -> "Take ${loose.singleOrNull()?.let { "the $it" } ?: "anything loose"} to move it"
+        !known.asked && things.any { it.crop != null } -> "Tap a bed to see its light"
+        else -> wayToSun ?: "The sun is before you"
+    }
+}

@@ -148,6 +148,7 @@ class TourGuide(private val game: Game) {
     private suspend fun CoroutineScope.open(act: TourAct.Open, seconds: Double, table: TourTable) {
         val index = LEVELS.indexOf(act.level)
         game.open(index, act.garden)
+        if (act.open) game.openLetter()
         // The nearest of all the turns that look the same.
         act.turn?.let { game.turnTableTo((it + 360 * ((game.tableTurn - it) / 360).roundToInt()).toFloat()) }
         withTimeoutOrNull(WAIT_FOR_GARDEN) { snapshotFlow { table.built }.first { it == index } }

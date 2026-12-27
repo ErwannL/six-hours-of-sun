@@ -24,6 +24,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +63,8 @@ import sixhours.fromSeed
 import sixhours.inBed
 import sixhours.leavesRoom
 import sixhours.liftFor
+import sixhours.pageHidesBed
+import sixhours.signInHand
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
@@ -264,6 +267,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val now = head.now ?: return
         val eyes = now.at
         if (firstHead == null) firstHead = inRoot(now)
+        eyesNow = inRoot(now)
         if (atRest) {
             val larger = if (seat == null) 1.0 else BED_LARGER
             feelSolids()
@@ -273,9 +277,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             gone += view.around(wish - real + here) * larger
             // While something is in the hand, nothing else moves.
             val walks = pageWalks
-            if (held == null && walks != null && walks.tick(inRoot(now), seconds.toDouble(), ::hasRoom)) showDesk()
+            if (held == null && walks != null && walks.tick(inRoot(now), seconds.toDouble(), ::hidesNothing, ::hasRoom)) showDesk()
         }
-        if (atRest && seat == null) turnSigns(inRoot(now).at)
         val next = Vec(gone.x, liftFor(eyes.y, head.eyesBetween), gone.z).metres()
         if ((next - root.position).length() > 5e-4f) root.position = next
     }
@@ -295,6 +298,17 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private fun hasRoom(at: Vec): Boolean {
         val there = view.toGarden(Vec(at.x, 0.0, at.z) * (if (seat == null) 1.0 else 1 / BED_LARGER)) + Vec(view.x, 0.0, view.z)
         return solids.none { it.out(there.x, there.z) != null }
+    }
+
+    /** Where the player's head is on the stage. Until the system tells: where it is on arrival. */
+    private var eyesNow = Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0)
+
+    /** Whether the page would leave every bed in sight at this place on the stage. */
+    private fun hidesNothing(at: Vec): Boolean {
+        val eyes = eyesNow.at
+        val from = view.toGarden(Vec(eyes.x, 0.0, eyes.z) * (if (seat == null) 1.0 else 1 / BED_LARGER))
+        val here = view.copy(x = view.x + from.x, z = view.z + from.z)
+        return !garden.pageHidesBed(here, if (seat == null) EYE_HEIGHT else EYES_IN_BED, at - eyes, but = seat)
     }
 
     /** The page with the hour comes along with a player who walks. */
@@ -408,7 +422,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         stand(if (bed == null) spot.standing() else view.inBed())
         // Where it was on arrival. If that is too far away from the player's own place, it comes to them there.
         feelSolids()
-        pageWalks?.putBack(::hasRoom)
+        head.now?.let { eyesNow = inRoot(it) }
+        pageWalks?.putBack(::hidesNothing, ::hasRoom)
         showDesk()
         sky.entity.quaternion = aboutY(view.turn.toFloat())
         feelAgain()
@@ -669,6 +684,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         clearProps()
         showHappy(happyIds)
         animals.robin?.home = perch()
+        if (!atRest || seat != null) return
+        feelSolids()
+        pageWalks?.makeWay(::hasRoom, ::hidesNothing)
     }
 
     /** The hand has [thing]. It hangs over the garden until [letGo]. */
@@ -699,6 +717,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     fun letGo() {
         marks.hide()
+        carried = null
         val id = held ?: return
         held = null
         garden.things.firstOrNull { it.id == id }?.let { things[id]?.mover?.letGo(it) }
@@ -719,17 +738,31 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun faceMarks(thing: Thing) = marks.face(aboutY(facing(spot.x - thing.x, spot.z - thing.z).toFloat()))
 
-    /** From where the signs are read, around the player's own place, and where they hang. */
+    /** From where the signs are read, around the player's own place, where each is and where it belongs. */
     private var reader = Vec(0.0, EYE_HEIGHT, 0.0)
     private val signsAt = mutableMapOf<String, Vec>()
+    private val signsAim = mutableMapOf<String, Vec>()
 
-    /** The signs turn to a player who walks: from behind, their words would be mirrored. */
-    private fun turnSigns(eyes: Vec) {
-        if (hypot(eyes.x - reader.x, eyes.z - reader.z) < 0.03) return
-        reader = Vec(eyes.x, EYE_HEIGHT, eyes.z)
-        signsAt.forEach { (id, at) ->
-            // Right under a sign there is no side to turn it to.
-            if (hypot(at.x - eyes.x, at.z - eyes.z) > 0.4) signs[id]?.lookAt(at.metres(), reader)
+    /** The bed in hand, where the hand has it. */
+    private var carried: Thing? = null
+
+    /**
+     * The sign of a bed in hand goes with it, and never out of the player's sight. The others glide to their places, and
+     * turn to a player who walks: from behind, their words would be mirrored.
+     */
+    private fun moveSigns(seconds: Float) {
+        carried?.let { signsAim[it.id] = spot.signInHand(it, eyesNow) }
+        val eyes = eyesNow.at
+        val walked = hypot(eyes.x - reader.x, eyes.z - reader.z) >= 0.03
+        if (walked) reader = Vec(eyes.x, EYE_HEIGHT, eyes.z)
+        val pull = (1 - exp(-seconds * 10f)).toDouble()
+        for ((id, aim) in signsAim) {
+            val at = signsAt[id] ?: continue
+            val left = aim - at
+            val moves = left dot left > 0.0
+            if (!moves && !walked) continue
+            signsAt[id] = if ((left dot left) < 1e-6) aim else at + left * pull
+            signs[id]?.hang(signsAt.getValue(id))
         }
     }
 
@@ -741,29 +774,34 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun placeSigns() {
         val places = garden.signPlaces(spot, control, around)
-        signs.forEach { (id, sign) -> places[id]?.let { sign.showSign(id, it) } }
+        for ((id, at) in places) {
+            signsAim[id] = at
+            val sign = signs[id]
+            if (sign == null || id in signsAt) continue
+            signsAt[id] = at
+            sign.hang(at)
+        }
     }
 
-    /** The sign goes with its bed, right above the plants: its hours are what the player wants to see now. */
+    /** The hours of a bed in hand are what the player wants to see now. */
     private fun followSign(bed: Thing) {
-        val crop = bed.crop ?: return
-        signs[bed.id]?.showSign(bed.id, spot.around(Vec(bed.x, crop.tall + 0.55, bed.z)))
+        carried = bed.takeIf { it.crop != null }
     }
 
     /** Further signs are larger, to be read from here. */
-    private fun Entity.showSign(id: String, at: Vec) {
-        signsAt[id] = at
+    private fun Entity.hang(at: Vec) {
         face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 4.0).toFloat())
-        lookAt(at.metres(), reader)
+        // Right under a sign there is no side to turn it to.
+        if (hypot(at.x - reader.x, at.z - reader.z) > 0.4) lookAt(at.metres(), reader)
     }
 
     /** Where the names of those hang that take the light of a bed, around the player's feet, while the sun stands at [light]. */
     fun namePlaces(garden: Garden, thieves: List<String>, light: Vec) =
         garden.namePlaces(spot, control, garden.signPlaces(spot, control, around).values, thieves, light)
 
-    /** The page with the hour stays within reach, and never before the sun of [light]. It comes before the signs. */
-    fun carryControl(panel: Entity, light: Vec) {
-        control = garden.controlLook(spot, light)
+    /** The page with the hour stays within reach, as high as the waist. It comes before the signs. */
+    fun carryControl(panel: Entity) {
+        control = garden.controlLook(spot)
         panel.face(controlAt(control).metres(), CONTROL_LARGER.toFloat(), HEAD_AHEAD.toFloat())
         desk.addChild(panel)
         pageWalks = PageWalks(controlAt(control))
@@ -861,6 +899,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private fun live(seconds: Float) {
         time += seconds
         walk(seconds)
+        if (atRest && seat == null) moveSigns(seconds)
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)

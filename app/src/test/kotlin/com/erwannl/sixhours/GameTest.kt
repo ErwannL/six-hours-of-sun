@@ -230,25 +230,65 @@ class GameTest {
         val game = Game().apply { resume(null) }
         assertTrue(game.reading)
         assertEquals(LETTERS[0], game.letter)
-        // Moving the sun leaves the letter open, taking a bed puts it away.
+        // Nobody has to read it: whoever takes the sun puts it away too.
         game.grab(placing = false)
+        assertFalse(game.reading)
         game.release()
-        assertTrue(game.reading)
         game.open(1)
         assertTrue(game.reading)
         game.drag("tomato", -3.0, -1.0)
         assertFalse(game.reading)
-        assertEquals(listOf(LETTERS[1]), game.found)
+        assertEquals(LETTERS.take(2), game.found)
         game.openLetter()
         assertTrue(game.reading)
         game.putLetterAway()
-        game.open(0)
+        game.open(2)
         assertTrue(game.reading)
         game.open(1)
         assertFalse(game.reading)
         game.openOwn()
         game.openLetter()
         assertFalse(game.reading)
+    }
+
+    @Test
+    fun `her answer comes when a garden is solved, and goes when the player goes on`() {
+        val game = Game().apply { resume(null) }
+        game.answerComes()
+        assertFalse(game.answering)
+        game.solve()
+        assertFalse(game.answering)
+        game.answerComes()
+        assertTrue(game.answering && !game.reading)
+        game.grab(placing = false)
+        assertFalse(game.answering)
+        game.release()
+        game.answerComes()
+        game.open(1)
+        assertTrue(game.reading && !game.answering)
+        // The player's own garden asks for nothing, and nobody answers.
+        game.openOwn()
+        game.answerComes()
+        assertFalse(game.answering)
+    }
+
+    @Test
+    fun `the game knows what is in hand, and that nothing is`() {
+        val game = Game().apply { resume(null) }
+        assertFalse(game.holding)
+        game.grab(placing = true, "tomato")
+        assertTrue(game.holding && game.heldBed == "tomato")
+        game.release()
+        assertTrue(!game.holding && game.heldBed == null)
+        game.grab(placing = true, "shed")
+        assertTrue(game.holding && game.heldBed == null)
+        game.undo()
+        assertFalse(game.holding)
+        // A tour that is stopped with the bed in the air leaves nothing in hand.
+        game.startTour()
+        game.grab(placing = true, "tomato")
+        game.endTour()
+        assertTrue(!game.holding && game.heldBed == null)
     }
 
     @Test

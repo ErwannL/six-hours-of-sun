@@ -125,13 +125,21 @@ class Game {
     var placing by mutableStateOf(false)
         private set
 
+    /** Whether the player has anything in hand: a thing, the sun or the edge of the table. */
+    var holding by mutableStateOf(false)
+        private set
+
+    /** The bed in hand, if it is one. */
+    var heldBed by mutableStateOf<String?>(null)
+        private set
+
     var soundOn by mutableStateOf(true)
 
     /** The letter that came with the garden. The player's own garden has none on its page. */
     val letter: Letter?
         get() = if (own) null else letterOf(level)
 
-    /** Whether that letter lies open on the page. */
+    /** Whether that letter lies open beside the garden. */
     var reading by mutableStateOf(false)
         private set
 
@@ -141,14 +149,23 @@ class Game {
     /** Whether every garden is solved and the player does not know yet what comes after. */
     val lastLetterWaits by derivedStateOf { done.has(LAST_LETTER) && LAST_LETTER.garden !in done.letters }
 
+    /** Whether her answer lies open there. */
+    var answering by mutableStateOf(false)
+        private set
+
+    /** The garden was solved just now, and she writes back. */
+    fun answerComes() {
+        answering = solved && letter != null
+    }
+
     fun openLetter() {
         reading = letter != null
     }
 
-    /** Going on with the garden puts its letter away too, so that it never has to be dismissed. */
+    /** Going on with the garden puts the letter away too, so that it never has to be dismissed. */
     fun putLetterAway() {
-        // The page goes away when the tour begins, and the letter waits with the rest of the player's game.
-        if (!reading || touring) return
+        answering = false
+        if (!reading) return
         reading = false
         letter?.let(::read)
     }
@@ -159,7 +176,9 @@ class Game {
 
     /** A letter opens its garden, but only until it has been read. */
     private fun letterArrives() {
-        reading = !solved && letter?.let { it.garden !in done.letters } ?: false
+        answering = false
+        // Of all the gardens of the tour, only the first gives the time to read: see [openLetter].
+        reading = !solved && !touring && letter?.let { it.garden !in done.letters } ?: false
     }
 
     val isLast by derivedStateOf { levelIndex >= LEVELS.lastIndex }
@@ -200,6 +219,7 @@ class Game {
         val history: History,
         val hint: Hint?,
         val reading: Boolean,
+        val answering: Boolean,
         val hour: Double,
         val tableTurn: Float,
         val saved: String,
@@ -221,7 +241,9 @@ class Game {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, hint, reading, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, hint, reading, answering, hour, tableTurn, saved(), progress())
+        // It waits with the rest of the player's game.
+        putLetterAway()
     }
 
     fun endTour() {
@@ -236,6 +258,7 @@ class Game {
         history = before.history
         hint = before.hint
         reading = before.reading
+        answering = before.answering
         hour = before.hour
         tableTurn = before.tableTurn
     }
@@ -328,6 +351,8 @@ class Game {
     /** The garden changes under the hand, which then has nothing left to move. */
     private fun dropped() {
         placing = false
+        holding = false
+        heldBed = null
         inHand = null
     }
 
@@ -383,17 +408,21 @@ class Game {
     /** The garden as it was when something was picked up. */
     private var inHand: Garden? = null
 
-    /** Everything that moves between [grab] and [release] is taken back in one go. */
-    fun grab(placing: Boolean) {
+    /** Everything that moves between [grab] and [release] is taken back in one go. [id] is the thing in hand. */
+    fun grab(placing: Boolean, id: String? = null) {
         this.placing = placing
-        // The sun may be moved while reading. Whoever takes a bed wants to see its hours.
-        if (placing) putLetterAway()
+        holding = true
+        heldBed = garden.beds.firstOrNull { it.id == id }?.id
+        // Nobody has to read to the end: the letter folds by itself, and can be opened again.
+        putLetterAway()
         inHand = garden
         history = history.grab()
     }
 
     fun release() {
         placing = false
+        holding = false
+        heldBed = null
         history = history.release()
         // A release without a grab happens when a drag is cancelled twice.
         inHand?.let(::forgetHint)

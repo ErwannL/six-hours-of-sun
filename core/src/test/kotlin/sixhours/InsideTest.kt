@@ -43,7 +43,7 @@ class InsideTest {
 
     /** Neither the page with the hour nor any sign covers a bed, except where there is no room for more. */
     private fun signsHideNothing(garden: Garden, spot: Spot, light: Vec, name: String) {
-        val control = garden.controlLook(spot, light)
+        val control = garden.controlLook(spot)
         val signs = garden.signPlaces(spot, control)
         assertEquals(garden.beds.map { it.id }.toSet(), signs.keys)
         for (at in signs.values) {
@@ -61,7 +61,7 @@ class InsideTest {
     fun `there is a free place for every sign of the first look`() {
         LEVELS.forEach { level ->
             val spot = level.garden.standingSpot(level.sun(), 10.0)
-            val control = level.garden.controlLook(spot, level.sun().direction(10.0))
+            val control = level.garden.controlLook(spot)
             level.garden.signPlaces(spot, control).forEach { (bed, at) ->
                 val up = atan2(at.y - EYE_HEIGHT, hypot(at.x, at.z))
                 assertTrue(up < 0.85, "${level.title}: the sign of $bed hangs in the sky")
@@ -115,8 +115,8 @@ class InsideTest {
             val hour = half / 2.0
             val sun = Sun(level.place.latitude, season.dayOfYear)
             val spot = level.garden.standingSpot(sun, hour)
-            val control = level.garden.controlLook(spot, sun.direction(hour))
-            val name = "garden ${i + 1}, ${season.label}, at $hour: $control"
+            val control = level.garden.controlLook(spot)
+            val name = "garden ${i + 1}, ${season.label}, at $hour: ${control.toList().map(Math::toDegrees)}"
             highest = maxOf(highest, Math.toDegrees(control.second))
             for (ahead in listOf(0.0, 0.1, HEAD_AHEAD)) {
                 val page = controlPatch(control, ahead)
@@ -130,7 +130,9 @@ class InsideTest {
                     assertTrue(Math.toDegrees(abs(atan2(x, z))) < 39.6, "$name is cut for an eye $eye beside, $ahead ahead")
                 }
                 assertTrue(maxOf(abs(page.left), abs(page.right)) <= Math.toRadians(38.0), "$name is cut")
-                assertTrue(page.low > Math.toRadians(-38.0) && page.high < Math.toRadians(30.0), "$name is too low or too high")
+                assertTrue(page.low > Math.toRadians(-52.0), "$name is too low")
+                // Whoever looks ahead has it out of the way: the emulator shows 25 degrees down.
+                assertTrue(page.high < Math.toRadians(-20.0), "$name is too high")
                 val eyes = spot.copy(x = spot.x + spot.lookX * ahead, z = spot.z + spot.lookZ * ahead)
                 assertTrue(level.garden.beds.none { eyes.patchOf(it).overlaps(page) }, "$name hides a bed")
                 val light = spot.around(sun.direction(hour) + Vec(spot.x, 0.0, spot.z))
@@ -138,6 +140,7 @@ class InsideTest {
                 assertTrue(x !in page.left..page.right || y !in page.low..page.high, "$name hides the sun")
             }
             assertTrue(abs(control.first) > Math.toRadians(17.5), "$name stands in the middle of the view")
+            assertTrue(controlAt(control).y in 0.9..1.2, "$name is not as high as the waist")
             // Within an arm's length.
             val at = controlAt(control) + Vec(0.0, -EYE_HEIGHT, HEAD_AHEAD)
             assertEquals(CONTROL_AWAY, sqrt(at dot at), 1e-9)
@@ -146,11 +149,31 @@ class InsideTest {
     }
 
     @Test
+    fun `the page is a slim strip, and leaves most of what lies before the player free`() {
+        // The page of before took 16.5 by 21 degrees, a sixth of what the emulator shows.
+        val (wide, high) = listOf(CONTROL_HALF_WIDE, CONTROL_HALF_HIGH).map { Math.toDegrees(2 * atan2(it, CONTROL_AWAY)) }
+        assertTrue(wide < 9.5 && high < 18, "$wide by $high degrees")
+    }
+
+    @Test
+    fun `no sign is cut by the edge of the first look`() {
+        for (level in LEVELS) for (season in level.seasons) for (hour in 9..18) {
+            val sun = Sun(level.place.latitude, season.dayOfYear)
+            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            for ((bed, at) in level.garden.signPlaces(spot, level.garden.controlLook(spot), level.garden.propsAround(spot, sun))) {
+                val side = abs(Math.toDegrees(atan2(at.x, -at.z)))
+                val half = Math.toDegrees(SIGN_HALF_WIDE)
+                assertTrue(side + half <= IN_VIEW + 1e-6 || side - half >= IN_VIEW - 1e-6, "${level.title} at $hour: the sign of $bed at $side degrees")
+            }
+        }
+    }
+
+    @Test
     fun `the page of the tour does not hide its words`() {
         val garden = (TOUR.last { it.act is TourAct.Open }.act as TourAct.Open).garden
         val sun = LEVELS[0].sun()
         for (hour in listOf(9.0, 9.5, 10.0)) {
-            val control = garden.controlLook(garden.standingSpot(sun, hour), sun.direction(hour))
+            val control = garden.controlLook(garden.standingSpot(sun, hour))
             // The words hang half a metre above the eyes, 1.8 m before the middle of the stage.
             for (ahead in listOf(0.0, HEAD_AHEAD))
                 assertTrue(controlPatch(control, ahead).high < atan2(0.44, 1.8 - ahead), "at $hour: $control")
@@ -189,7 +212,7 @@ class InsideTest {
             val sun = level.sun()
             val spot = level.garden.standingSpot(sun, hour.toDouble())
             val props = level.garden.propsAround(spot, sun)
-            val control = level.garden.controlLook(spot, sun.direction(hour.toDouble()))
+            val control = level.garden.controlLook(spot)
             level.garden.signPlaces(spot, control, props).forEach { (bed, at) ->
                 for (ahead in listOf(0.0, HEAD_AHEAD))
                     assertTrue(!covered(level.garden, spot, props, at, ahead), "garden ${i + 1} at $hour: the sign of $bed at $at is hidden")
@@ -213,7 +236,7 @@ class InsideTest {
             val spot = level.garden.standingSpot(sun)
             // They stay where they were put on arrival.
             val props = level.garden.propsAround(spot, sun)
-            val control = level.garden.controlLook(spot, sun.direction(10.0))
+            val control = level.garden.controlLook(spot)
             val bench = props.firstOrNull { it.prop == Prop.BENCH }
             val random = Random(11)
             for (bed in level.garden.beds.filter { it.movable }) repeat(30) { n ->

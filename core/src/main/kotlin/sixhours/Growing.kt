@@ -83,8 +83,8 @@ class Growing(private val garden: Garden, private val spot: Spot, private val ta
     }
 }
 
-/** Where the player's head is on the stage, and by how many degrees it is turned to the left of the first look. */
-data class Head(val at: Vec, val turn: Double) {
+/** Where the player's head is on the stage, by how many degrees it is turned to the left of the first look, and how far it looks [up]. */
+data class Head(val at: Vec, val turn: Double, val up: Double = 0.0) {
     /** Whether a head can be there: a place that nobody has filled in yet is on the floor. */
     fun isTrue() = listOf(at.x, at.z, turn).all { it.isFinite() } && at.y in 0.5..2.3 && hypot(at.x, at.z) < 2 * WALK_AWAY
 

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,7 +50,7 @@ private fun handOf(size: Int) = hand.copy(color = Ink, fontSize = size.sp, lineH
 
 /** Written by hand, as large as there is room for and never larger than [largest]. Nothing is ever cut. */
 @Composable
-private fun Handwriting(text: String, largest: Int, modifier: Modifier = Modifier, ruled: Boolean = false) =
+internal fun Handwriting(text: String, largest: Int, modifier: Modifier = Modifier, ruled: Boolean = false) =
     BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
         val measurer = rememberTextMeasurer()
         val (size, lines) =
@@ -90,14 +89,6 @@ fun LetterCard(letter: Letter, modifier: Modifier, sheet: Int = 0, answered: Boo
         }
         if (answered) Answer(letter)
     }
-
-/** The two sentences that come with the first garden, above its lesson. Once the lesson goes on they have been read. */
-@Composable
-fun FirstLetter(game: Game) {
-    val letter = game.letter ?: return
-    DisposableEffect(letter) { onDispose { game.putLetterAway() } }
-    Note(letter.sheets[0], 90)
-}
 
 /** What she writes back about a garden that is solved. */
 @Composable

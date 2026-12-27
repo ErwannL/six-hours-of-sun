@@ -86,21 +86,15 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -
             else {
                 Header(game, bare = steps.inGarden, opening, onTour, onStepInside) { picking = true }
                 if (steps.inGarden) {
-                    FirstLetter(game)
-                    FirstLesson(steps, game.placing, Modifier.weight(1f))
+                    FirstLesson(steps, Modifier.weight(1f))
                     return@Column
                 }
-                val letter = game.letter
                 if (game.own) OwnGardenPages(game, ownPage) { ownPage = it }
-                else if (letter != null && game.reading) LetterCard(letter, Modifier.weight(1f)) {
-                    WayOn("To the garden", onClick = game::putLetterAway)
-                }
                 else {
                     SeasonTabs(game)
                     // The first garden waits for its last step, and nobody is hurried while something is in hand.
                     if (game.solved && !game.placing && !steps.showing) {
                         Solved(game) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
-                        letter?.let { Answer(it) }
                     } else {
                         Message(game, steps)
                         Beds(game)
@@ -110,8 +104,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, onTour: (() -
                     playing = false
                     game.showHour(it)
                 }
-                if (game.placing) LightLegend()
-                else Tools(game, playing, wanted = steps.reading && !playing) { playing = !playing }
+                Tools(game, playing, wanted = steps.reading && !playing) { playing = !playing }
             }
         }
     }
