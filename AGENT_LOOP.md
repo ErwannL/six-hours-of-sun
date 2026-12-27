@@ -59,7 +59,7 @@ The round after it, five areas, all from commit `c428b2e`. The judge had asked f
 | `v3-places` | A country for each of the six places | `8b91d37` |
 | `v3-sense` | Shade that is heard, and ticks of the controller | `5c01e5a` |
 
-The latest round, five agents in parallel, all from commit `95eaa43`. A strict judge had found the game clever but a little dry, its story hidden and the full-size garden empty and still:
+The round after it, five agents in parallel, all from commit `95eaa43`. A strict judge had found the game clever but a little dry, its story hidden and the full-size garden empty and still:
 
 | Branch | What it built | Commits |
 | --- | --- | --- |
@@ -69,12 +69,22 @@ The latest round, five agents in parallel, all from commit `95eaa43`. A strict j
 | `v4-window` | The last scene, "Four was enough" | `2b59435` |
 | `v4-alive` | Wind, borders and passing birds in the full-size garden, one set for each place | `fee5890` |
 
+The latest round, again five agents in parallel. Two strict judges had found the last scene too hard to reach, the first gardens too easy, and the way in still a break:
+
+| Branch | What it built | Last commit |
+| --- | --- | --- |
+| `v5-arrive` | Grass that spreads in forty pieces while the garden grows, and two bare places dressed | `7a9a246` |
+| `v5-tour` | A tour that follows the story and ends with the father at dawn | `5e9170b` |
+| `v5-ending` | The card that opens the last scene, and a first lesson that ends with the golden day | `1bb5df9` |
+| `v5-puzzles` | Gardens 2 and 4 that ask for two moves, hints in two steps, dates that can be changed at full size | `f40baaf` |
+| `v5-chair` | The father's chair, which the player sits in and moves out of the sun | `74e5171` |
+
 Smaller rounds before and after these fixed what reviews and the emulator had shown.
 The branch names are local. The commits of the first two tables are in the history of `main`, those of the later two on the branch `v2`.
 
 **4. Checks.** `tools/check.sh` runs what a machine can decide:
 
-- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`, 358 after the review of the latest round.
+- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`, 358 after the review of the fourth round, 440 now.
 - **The solver.** Every garden must be solvable in the number of moves we promise, and not clearly easier than the one before.
 - **The build.**
 - **The models.** `models/check.py` compares the shadow of each house, shed, fence and tree with the shadow the rules count. Above the limit, the check fails. Faces that may flicker only give a warning, and some models still have a few.
@@ -118,6 +128,7 @@ Version 2:
 | `1789d28`, `46ccf4d` | The player tried it again and became a dwarf or a giant, since a mouse moves the head up and down. On film, a bed turned pale when one pointed at it | In the emulator the eyes stay at the height of a person. A bed at full size keeps its colours |
 | `7b61eba` to `3fe2049` | On film, the sun over Tromsø stuck at 22:31 and never got past midnight. The emulator's hand does not turn with the head, and a hand that pinches from afar goes as far as it points, not as far as it moves | A pull at full size counts by angle and by where the player looks. A test pulls the sun from one end of the day to the other in every garden, with the head turned nine ways |
 | `c0a2435` to `bd63baa` | On film, blue fog took the place of the ground while the garden grew, the strip with the hour left the picture after a bed was moved, a tap turned a bed, and in the last scene the button for the way back hung out of view | A meadow spreads around the small garden, the strip only goes where it is seen, and what hangs near the player is placed for the eyes that were measured in the emulator |
+| `f1ca665`, `304a548` | A date changed at full size: the sun jumped, then it glided but stood still for up to 0.8 seconds first | What is heavy is made before the glide or after it. The wait is now 0.07 and 0.21 seconds in the two gardens that were filmed |
 
 The row about the bed was found minutes after the build had gone public. The tests knew about walls and about beds, but not about both at once.
 Only the look at all twelve gardens showed it.
@@ -130,7 +141,7 @@ In the emulator, on 27 December 2026, with the build `4314662`.
 - The way back to the table takes 3.4 to 3.7 seconds.
 - Frames a second, settled: 41 to 52 with the model, 46 to 53 at full size, about 60 in the last scene. The longest frame on arrival took between 121 and 259 milliseconds in five gardens.
 - Memory: 318 to 352 MB.
-- The build that is public now, `1a5c4af`, was looked at once more: the way in and back, the last scene up to the kitchen, and a solved garden.
+- The build that is public now, `304a548`, was looked at once more: the way in and back, the change of dates in two gardens, the whole tour, the last scene and a cold start. No crash. The first way in after a start took 10 seconds that time, later ones 7.
 - No crash: five gardens in and back, the tour, and the last scene twice, once untouched and once with the pot carried by the hand.
 - Android can close the app if it is opened within seconds after the emulator has booted, for lack of memory. The next launch works.
 
