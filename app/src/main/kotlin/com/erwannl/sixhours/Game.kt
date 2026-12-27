@@ -241,6 +241,17 @@ class Game {
     val touring
         get() = kept != null
 
+    /** Where the father's chair was given its shade, if it was. See FathersChair.kt. */
+    val chairPlace: Pair<Double, Double>?
+        get() = done.chair
+
+    /** Where it was left without, in which garden. This is not written down. */
+    var chairLeft: Pair<Garden, Pair<Double, Double>>? = null
+
+    fun chairStands(at: Pair<Double, Double>) {
+        done = done.copy(chair = at)
+    }
+
     /** The number of the garden on show, for whoever watches it change. The tour's gardens are not the player's. */
     val page
         get() = if (touring) -1 - levelIndex else levelIndex

@@ -70,6 +70,7 @@ quarter of an hour. Trees are not measured. On the other half of the earth the g
 | `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |
 | `robin` | `body`, `head`, `wing_left`, `wing_right`: origins sit in the joints; turn a wing about the game's z to flap |
 | `bee` | `body`, `wing_left`, `wing_right` |
+| `chair` | `chair`, and `hat`: hidden until the father has his shade |
 | `hand` | `open`, and `pinch` while it holds something: its finger tips are at the origin |
 
 Sizes in metres: robin 0.19 from beak to tail, cat 0.45, hedgehog 0.3, bee 0.06. On the table a robin is 1 cm long: scale it by two.

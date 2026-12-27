@@ -407,3 +407,7 @@ class Solver(private val level: Level) {
             }
     }
 }
+
+/** This garden as the hints would solve it. Takes a moment. */
+fun Level.solvedOnce(): Garden =
+    Solver(this).plan(garden).fold(garden) { now, hint -> Garden(now.things.map { if (it.id == hint.thingId) it.copy(x = hint.x, z = hint.z, turned = hint.turned) else it }) }

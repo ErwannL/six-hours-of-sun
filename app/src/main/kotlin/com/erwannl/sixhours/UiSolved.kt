@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -77,7 +78,9 @@ fun ColumnScope.Solved(game: Game, onNext: () -> Unit) {
             else WayOn(if (game.isLast) "All gardens" else "Next garden", drawing = if (game.isLast) GARDENS else NEXT, onClick = onNext)
         }
         // The picture takes the room that is left, if there is enough of it.
-        Canvas(
+        val note = chairNote(game)
+        if (note != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Note(note, 100) }
+        else Canvas(
             Modifier.weight(1f).fillMaxWidth().drawWithContent { if (size.height > 44.dp.toPx()) drawContent() }
         ) {
             noon(Sun(game.level.place.latitude, game.season.dayOfYear), dawn.value)

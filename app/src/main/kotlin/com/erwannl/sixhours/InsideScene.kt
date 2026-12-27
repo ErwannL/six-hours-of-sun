@@ -82,6 +82,7 @@ import sixhours.firstGrass
 import sixhours.landComes
 import sixhours.meadowSpread
 import sixhours.meadowWaiting
+import sixhours.sitting
 import sixhours.mistReach
 import sixhours.pageHidesSign
 import sixhours.sizeAfterWaiting
@@ -422,7 +423,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether the page would leave every bed and every sign in sight at this place on the stage. */
     private fun hidesNothing(at: Vec): Boolean {
         val eyes = eyesNow.at
-        if (seat == null && signsAim.values.any { pageHidesSign(at - eyes, it - eyes) }) return false
+        if (seat == null && !indoors && signsAim.values.any { pageHidesSign(at - eyes, it - eyes) }) return false
         val from = view.toGarden(Vec(eyes.x, 0.0, eyes.z) * (if (seat == null) 1.0 else 1 / BED_LARGER))
         val here = view.copy(x = view.x + from.x, z = view.z + from.z)
         return !garden.pageHidesBed(here, if (seat == null) EYE_HEIGHT else EYES_IN_BED, at - eyes, but = seat)
@@ -562,6 +563,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (closed || !atRest && bed != null) return
         things[seat]?.crops?.enabled = true
         indoors = false
+        inChair = false
         takePlace(bed != null)
         seat = bed?.id
         // The player would stand in their own leaves.
@@ -582,15 +584,28 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether the player sits in the house, where nothing of the garden is in their way. For the last scene only. */
     private var indoors = false
 
+    /** Whether that is the chair in the garden: the page with the hour and the path of the sun belong to it. */
+    private var inChair = false
+
     /** Puts the garden around somebody who sits in the house and looks out as in [from], or stands there and only looks. [sitIn] with null brings them back. */
     fun sitIndoors(from: Spot, pose: Pose) {
         if (closed) return
         takePlace(true)
         indoors = true
+        inChair = false
         view = from
         stand(pose)
         sky.entity.quaternion = aboutY(from.turn.toFloat())
         placeSunNearby()
+    }
+
+    /** Puts it around somebody who sits in the chair and looks out as in [from], with the page with the hour before them. */
+    fun sitOnChair(from: Spot) {
+        sitIndoors(from, from.sitting())
+        inChair = true
+        head.now?.let { eyesNow = inRoot(it) }
+        pageWalks?.putBack(::hidesNothing, Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0), ::hasRoom)
+        showDesk()
     }
 
     fun showHouse(on: Boolean) = things.forEach { (id, it) -> if (garden[id].kind == Kind.HOUSE) it.entity.enabled = on }
@@ -604,9 +619,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun showPages(on: Boolean) {
         if (closed || !atRest) return
         pages.shown(on && seat == null && !indoors)
-        desk.shown(on && !indoors)
+        desk.shown(on && (!indoors || inChair))
         words.shown(on)
-        showPath(on && !indoors)
+        showPath(on && (!indoors || inChair))
     }
 
     /** How much of the country has come out of the ground, and how much of it there would be if it was here in time. */
@@ -815,7 +830,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
 
     /** Where the props are or will be: no sign may stand behind one. */
-    private var around = listOf<PropAt>()
+    var around = listOf<PropAt>()
+        private set
 
     /**
      * What a gardener leaves about, and the animals. If they are not loaded yet, all this comes when the garden is

@@ -8,6 +8,7 @@ private const val REACHED = "reached"
 private const val PLAYING = "playing"
 private const val OWN = "own"
 private const val LETTER = "letter"
+private const val HIS_CHAIR = "chair"
 
 /**
  * What the player has done so far. Gardens go by title, as in [save], so that a new one in the middle
@@ -23,6 +24,8 @@ data class Progress(
     val own: OwnGarden? = null,
     /** The gardens whose letters were read. */
     val letters: Set<String> = emptySet(),
+    /** Where the father's chair has its shade, once it was carried there. */
+    val chair: Pair<Double, Double>? = null,
 ) {
     fun solvedIn(level: Level, moves: Int) = copy(best = best + (level.title to minOf(moves, best[level.title] ?: moves)))
 
@@ -44,7 +47,7 @@ data class Progress(
         (best.map { (title, moves) -> "$SOLVED $moves $title" } +
                 listOfNotNull(reached?.let { "$REACHED $it" }, playing?.let { (title, moves) -> "$PLAYING $moves $title" }) +
                 own?.save()?.lines()?.map { "$OWN $it" }.orEmpty() +
-                letters.map { "$LETTER $it" })
+                letters.map { "$LETTER $it" } + listOfNotNull(chair?.let { (x, z) -> "$HIS_CHAIR $x $z" }))
             .joinToString("\n")
 
     companion object {
@@ -60,9 +63,15 @@ data class Progress(
                 playing = all(PLAYING).firstNotNullOfOrNull(::counted),
                 own = OwnGarden.restore(all(OWN).joinToString("\n")),
                 letters = all(LETTER).filter { it.isNotBlank() }.toSet(),
+                chair = all(HIS_CHAIR).firstNotNullOfOrNull(::placeOnPlot),
             )
         }
     }
+}
+
+private fun placeOnPlot(line: String): Pair<Double, Double>? {
+    val at = line.split(' ').map { it.toDoubleOrNull() ?: return null }
+    return if (at.size == 2 && at.all { it in -PLOT / 2..PLOT / 2 }) at[0] to at[1] else null
 }
 
 private fun List<Level>.placeOf(title: String?) = indexOfFirst { it.title == title }

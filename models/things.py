@@ -107,7 +107,18 @@ def chair():
     cross = straw.math("ABSOLUTE", straw.math("SUBTRACT", x, y))
     gold = straw.mix(straw.ramp(lines, (0.1, "#000000"), (0.42, "#FFFFFF")), "#E6C982", "#8E6A34")
     parts.append(box((0.43, 0.41, 0.045), (0, -0.005, 0.462), straw.done(straw.mix(straw.ramp(cross, (0.004, "#FFFFFF"), (0.012, "#000000")), gold, "#7A5829"), 0.95), 0.016))
-    return [bake(bury(join(parts, "chair")), 512)]
+    chair_ = bake(bury(join(parts, "chair")), 512)
+    # His straw hat over one post of the back. The game shows it once he has his shade.
+    lean = Matrix.Rotation(-0.42, 3, "X") @ Matrix.Rotation(0.2, 3, "Y")
+    at = Vector((0.18, 0.287, 0.872))
+    straw = Paint("plait")
+    split = straw.node("ShaderNodeSeparateXYZ")
+    straw.put(split.inputs[0], straw.at)
+    rings = straw.math("ABSOLUTE", straw.math("SUBTRACT", straw.math("FRACT", straw.math("MULTIPLY", straw.math("ADD", straw.math("MULTIPLY", split.outputs[2], 1.6), straw.math("SQRT", straw.math("ADD", straw.math("POWER", straw.math("SUBTRACT", split.outputs[0], at.x), 2), straw.math("POWER", straw.math("SUBTRACT", split.outputs[1], at.y), 2)))), 60)), 0.5))
+    straw = straw.done(straw.mix(straw.ramp(rings, (0.08, "#000000"), (0.4, "#FFFFFF")), "#EBCF8C", "#B98F4C"), 0.95)
+    brim = [(0.0, 0.012), (0.09, 0.008), (0.168, -0.012), (0.178, -0.010), (0.176, -0.004), (0.096, 0.02), (0.091, 0.05), (0.086, 0.088), (0.066, 0.108), (0.03, 0.1), (0.0, 0.098)]
+    hat_ = [lathe(brim, at, straw, 20, lean), lathe([(0.0985, 0.0), (0.0965, 0.028)], at + lean @ Vector((0, 0, 0.018)), plain("#4A3A2C", 0.9, name="band"), 20, lean)]
+    return [chair_, bake(join(hat_, "hat"), 256)]
 
 
 def barrel():
