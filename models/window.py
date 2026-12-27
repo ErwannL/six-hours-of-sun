@@ -329,7 +329,7 @@ def kitchen_parts():
         parts.append(tube([rest @ Vector((s * 0.06, 0, 0.026)), rest @ Vector((s * 0.052, -0.05, 0.012)), rest @ Vector((-s * 0.03, -0.062 - 0.006 * s, 0.004))], [0.0015] * 3, brass, 5))
     parts.append(tube([rest @ Vector((-0.009, 0, 0.026)), rest @ Vector((0, 0, 0.031)), rest @ Vector((0.009, 0, 0.026))], [0.0015] * 3, brass, 5))
     # On the board of the window: a jug, to the side, where it hides nothing.
-    parts.append(lathe([(0.035, 0), (0.052, 0.02), (0.056, 0.06), (0.043, 0.105), (0.034, 0.125), (0.041, 0.15), (0.036, 0.15), (0.029, 0.125), (0.037, 0.1), (0.045, 0.05)], (0.545, -WALL - 0.02, SILL + 0.004), rimmed, 24))
+    parts.append(lathe([(0.035, 0), (0.052, 0.02), (0.056, 0.06), (0.043, 0.105), (0.034, 0.125), (0.041, 0.15), (0.036, 0.15), (0.029, 0.125), (0.037, 0.1), (0.045, 0.05)], (0.44, -WALL - 0.02, SILL + 0.004), rimmed, 24))
 
     # The sink beside the window, with what was washed up this morning.
     grey = plain("#B7AE9C", 0.75, name="stone", edge=0.01)
@@ -445,9 +445,9 @@ def kitchen():
     room = join(kitchen_parts(), "kitchen")
     cloth = linen("#F4EAD2", 0.55)
     swing = []
-    # One hangs still. The other has the wind in it, and is a node of its own that hangs from its rod.
-    swing.append(drape(-HALF - 0.29, -HALF + 0.08, SILL - 0.16, TOP + 0.075, -WALL - 0.075, cloth, 5, 0.022, thick=0.002, seed=3))
-    swing.append(drape(HALF - 0.09, HALF + 0.27, SILL - 0.16, TOP + 0.075, -WALL - 0.075, cloth, 5, 0.022, hem=-0.05, thick=0.002, seed=5))
+    # Both end just over the board, or it would come through their folds. One hangs still. The other has the wind in it, and is a node of its own that hangs from its rod.
+    swing.append(drape(-HALF - 0.29, -HALF + 0.08, SILL + 0.012, TOP + 0.075, -WALL - 0.075, cloth, 5, 0.022, thick=0.002, seed=3))
+    swing.append(drape(HALF - 0.09, HALF + 0.27, SILL + 0.012, TOP + 0.075, -WALL - 0.075, cloth, 5, 0.022, hem=-0.05, thick=0.002, seed=5))
     for name, ob in zip(("curtain_left", "curtain_right"), swing):
         ob.name = ob.data.name = name
         kinds = ob.data.attributes.new("part", "INT", "FACE")
