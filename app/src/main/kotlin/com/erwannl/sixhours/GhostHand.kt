@@ -17,6 +17,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
+import sixhours.EYE
 import sixhours.GHOST_MORNING
 import sixhours.GHOST_SUN
 import sixhours.Ghost
@@ -82,8 +83,8 @@ class GhostHand(private val room: Entity) {
         return true
     }
 
-    /** Its finger tips are at [tips], in the volume. Without a [ghost] it is not there. */
-    fun show(ghost: Ghost?, tips: Vec = Vec(0.0, 0.0, 0.0)) {
+    /** Its finger tips are at [tips], in the volume or on the stage, for somebody whose [eyes] are there. Without a [ghost] it is not there. */
+    fun show(ghost: Ghost?, tips: Vec = Vec(0.0, 0.0, 0.0), eyes: Vec = EASEL_AT + EYE) {
         if (closed || !entity.valid) return
         val there = ghost?.there?.toFloat() ?: 0f
         val seen = there > 0.01f
@@ -91,7 +92,7 @@ class GhostHand(private val room: Entity) {
         if (ghost == null || !seen) return
         // It comes from below, like the player's own.
         entity.position = tips.metres() + Vector3(-0.07f, -0.06f, 0.05f) * (1 - there)
-        entity.quaternion = facingEye(tips - EASEL_AT)
+        entity.quaternion = facingEye(tips - eyes + EYE)
         val size = 0.85f + 0.15f * there
         entity.scale = Vector3(size, size, size)
         pearl.setOpacity(0.93f * there)

@@ -199,14 +199,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             busy = true
             launch { onLeave() }
             // The garden stays until there is a table: nobody waits before an empty sky.
-            onBack { showTable ->
-                animate(COVER) { scene.sky.cover(it.toFloat()) }
-                scene.land.enabled = false
-                showTable()
-                scene.sky.cover(0f)
-                scene.sky.appear(1f, 0f)
-                animate(OPEN) { scene.sky.appear(1 - it.toFloat(), 0f) }
-            }
+            onBack { showTable -> scene.goBehindTheSky(showTable) }
         }
     }
 

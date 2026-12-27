@@ -16,11 +16,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import sixhours.Crop
+import sixhours.Ghost
 import sixhours.Kind
 import sixhours.LEVELS
 import sixhours.Level
 import sixhours.TOUR
 import sixhours.TOUR_INSIDE
+import sixhours.TourAct
 
 class TourGuideTest {
     /** Everything of the game that a player would notice. */
@@ -41,9 +43,27 @@ class TourGuideTest {
 
         override var opening by mutableStateOf(false)
 
+        override val letterOpen
+            get() = game.reading
+
         override suspend fun fetch(level: Level) {}
 
+        override suspend fun loadHand() {}
+
+        /** Whether the hand is seen now, and with what. */
+        var hand: Ghost? = null
+
+        override fun show(hand: Ghost?, act: TourAct) {
+            this.hand = hand
+        }
+
+        override fun closeHand() {
+            hand = null
+        }
+
         override fun takeSun() {
+            if (sun) return
+            assertTrue(held == null)
             game.grab(placing = false)
             sun = true
         }
@@ -73,6 +93,65 @@ class TourGuideTest {
         override fun stepInside(): Boolean {
             steppedIn++
             return false
+        }
+    }
+
+    /** A full-size garden without a scene: whatever is asked for comes [late] seconds later. */
+    private class Around(val game: Game, val late: Double = 1.0) : TourGarden {
+        val did = mutableListOf<String>()
+        private var change: (() -> Unit)? = null
+        private var left = 0.0
+        private var bed: String? = null
+        private var day = 0.0
+        override var atDawn = false
+        var morning = -1.0
+        var handSeen = 0
+
+        override val seated
+            get() = change == null && bed != null
+
+        override val standing
+            get() = change == null && bed == null && !atDawn
+
+        override val dayGoes
+            get() = day > 0
+
+        private fun later(what: String, then: () -> Unit) {
+            assertNull(change, "$what comes too early")
+            did += what
+            left = late
+            change = then
+        }
+
+        override fun sitDown(id: String) = later("sits in $id") {
+            bed = id
+            day = DAY_OF_A_BED
+        }
+
+        override fun standUp() = later("stands") { bed = null }
+
+        override fun toDawn() = later("dawn") { atDawn = true }
+
+        override fun showMorning(seconds: Double) {
+            assertTrue(atDawn && seconds >= morning)
+            morning = seconds
+        }
+
+        override fun show(hand: Ghost?, act: TourAct) {
+            if (hand?.holds == true) handSeen++
+        }
+
+        override fun leave() {
+            did += "leaves"
+        }
+
+        fun frame() {
+            day -= 0.05
+            left -= 0.05
+            if (left <= 0) change?.let {
+                change = null
+                it()
+            }
         }
     }
 
@@ -163,7 +242,7 @@ class TourGuideTest {
             assertEquals(1, table.steppedIn)
             assertTrue(0 in table.solvedIn)
             val onTable = TOUR.filterIndexed { i, _ -> i !in TOUR_INSIDE && i != TOUR_INSIDE.first - 1 }.sumOf { it.seconds }
-            assertEquals(onTable, took, 3.0)
+            assertEquals(onTable, took, 4.0)
             tour.tidyUp()
             assertFalse(game.touring)
             assertEquals(before, game.all())
@@ -183,15 +262,15 @@ class TourGuideTest {
                 if (game.reading) before++
                 if (game.reading) assertTrue(game.levelIndex == 0 && !table.sun) else after++
             }
-            assertTrue(before / 20.0 in 5.0..7.0, "read for ${before / 20.0} s")
-            assertTrue(after > 600)
+            assertTrue(before / 20.0 in 8.0..10.5, "read for ${before / 20.0} s")
+            assertTrue(after > 500)
             tour.tidyUp()
         }
     }
 
     @Test
     fun `stopped at any moment, it leaves nothing behind`() {
-        for (game in players()) for (second in 0..56 step 2) {
+        for (game in players()) for (second in 0..58 step 2) {
             val before = game.all()
             val tour = TourGuide(game)
             tour.start()
@@ -217,7 +296,7 @@ class TourGuideTest {
     }
 
     @Test
-    fun `inside, it lets the day go by and goes back to the table for the end`() {
+    fun `inside, it sits down for a day, stands up, sees his morning and goes back to the table for the end`() {
         val game = Game()
         val tour = TourGuide(game)
         val table = object : TourTable by Table(game) {
@@ -233,11 +312,13 @@ class TourGuideTest {
         // The table waits until it is taken away.
         film(80.0) { tour.playOnTable(table) }
         assertTrue(tour.on && tour.entering && !tour.calledOff)
-        assertTrue(game.solved)
-        var days = 0
-        var left = 0
-        film { tour.playInside(playDay = { days++ }, leave = { left++ }) }
-        assertEquals(listOf(1, 1), listOf(days, left))
+        assertEquals(LEVELS[0].garden, game.garden)
+        val garden = Around(game)
+        val took = film(eachFrame = garden::frame) { tour.playInside(garden) }
+        assertEquals(listOf("sits in tomato", "stands", "dawn", "leaves"), garden.did)
+        assertEquals(TOUR.slice(TOUR_INSIDE).sumOf { it.seconds }, took, 5.0)
+        assertTrue(garden.handSeen > 40)
+        assertTrue(garden.morning > 8.5)
         assertTrue(tour.on && !tour.entering)
         val last = film { tour.playOnTable(table) }
         assertEquals(TOUR.last().seconds, last, 1.0)
@@ -258,7 +339,7 @@ class TourGuideTest {
         }
         tour.start()
         film(80.0) { tour.playOnTable(table) }
-        film(1.0) { tour.playInside(playDay = {}, leave = {}) }
+        film(1.0) { tour.playInside(Around(game)) }
         assertTrue(tour.on)
         film(5.0) { tour.playOnTable(table) }
         assertFalse(tour.on)
@@ -274,6 +355,71 @@ class TourGuideTest {
         // The player's own way in is not.
         tour.steppingInside()
         assertFalse(tour.calledOff)
+    }
+
+    @Test
+    fun `what comes late inside is waited for, and nothing is left out`() {
+        val game = Game()
+        val tour = TourGuide(game).inside(game)
+        val garden = Around(game, late = 20.0)
+        val took = film(eachFrame = garden::frame) { tour.playInside(garden) }
+        assertEquals(listOf("sits in tomato", "stands", "dawn", "leaves"), garden.did)
+        assertTrue(took > TOUR.slice(TOUR_INSIDE).sumOf { it.seconds } + 50)
+        assertTrue(garden.morning > 8.5)
+    }
+
+    @Test
+    fun `stopped at any moment inside, it does nothing more but leave`() {
+        val before = Game().all()
+        for (second in 0..36) {
+            val game = Game()
+            val tour = TourGuide(game).inside(game)
+            val garden = Around(game)
+            film(second.toDouble(), garden::frame) { tour.playInside(garden) }
+            tour.stop()
+            val did = garden.did.toList()
+            film(3.0, garden::frame) { tour.playInside(garden) }
+            assertEquals(did + "leaves", garden.did, "stopped after $second s")
+            assertNull(tour.caption)
+            tour.tidyUp()
+            assertEquals(before, game.all())
+        }
+    }
+
+    /** Played on the table until it stands in the full-size garden. */
+    private fun TourGuide.inside(game: Game) = apply {
+        val table = object : TourTable by Table(game) {
+            override val opening = true
+
+            override fun stepInside(): Boolean {
+                steppingInside()
+                return true
+            }
+        }
+        start()
+        film(80.0) { playOnTable(table) }
+        assertTrue(on && entering)
+    }
+
+    @Test
+    fun `slow models make the table wait too`() {
+        val game = Game()
+        val real = Table(game)
+        var built = 0
+        var waits = 0
+        val table = object : TourTable by real {
+            override val built
+                get() = built
+        }
+        val tour = TourGuide(game)
+        tour.start()
+        val took = film(300.0, eachFrame = {
+            if (game.levelIndex != built && ++waits % 400 == 0) built = game.levelIndex
+            // Nothing of the next garden is done before it stands there.
+            if (game.levelIndex != built) assertNull(real.hand)
+        }) { tour.playOnTable(table) }
+        assertTrue(took > 90, "$took")
+        assertEquals(1, real.steppedIn)
     }
 
     @Test

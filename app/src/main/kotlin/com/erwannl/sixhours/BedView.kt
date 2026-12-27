@@ -11,6 +11,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import sixhours.Thing
+import sixhours.Vec
 import sixhours.onlyLeavesLit
 import sixhours.seenFrom
 import sixhours.until
@@ -60,22 +61,8 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
                 if (next == bed) return@collect
                 changing = true
                 try {
-                    // Before anything is covered, all that takes long: the leaves in the light of the clearer hour, and the sky to come.
-                    val hours = listOf(game.hour, hourAt(next)).map(game.sun::direction)
-                    val (leaves, air) = notLost { LeafVeil.paint(hours.maxBy { it.y }) to SkyDome.paintAir(hours[1]) }
-                    scene.sky.wearLeaves(leaves)
-                    scene.showPages(false)
-                    animate(COVER) { scene.sky.cover(it.toFloat(), withLeaves = true) }
-                    change()
-                    scene.sky.showAir(air)
-                    // What is another size now is drawn once before it is seen.
-                    repeat(2) { withFrameNanos {} }
-                    scene.showPages(true)
-                    animate(OPEN) { scene.sky.cover(1 - it.toFloat()) }
+                    scene.behindLeaves(game.sun.direction(game.hour), game.sun.direction(hourAt(next))) { change() }
                 } finally {
-                    // Whatever happened, nobody is left without a garden.
-                    scene.sky.cover(0f)
-                    scene.showPages(true)
                     changing = false
                 }
                 if (bed != null && still) onSeated()
@@ -103,6 +90,27 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
     fun giveBackHour() {
         before?.takeIf { it.first == game.page }?.let { game.showHour(it.second) }
         before = null
+    }
+}
+
+/** Light through leaves passes before the player's eyes, and behind it [change] happens. The sun goes [from] where it stands [to] another place. */
+suspend fun InsideScene.behindLeaves(from: Vec, to: Vec, change: suspend () -> Unit) {
+    try {
+        // Before anything is covered, all that takes long: the leaves in the light of the clearer hour, and the sky to come.
+        val (leaves, air) = notLost { LeafVeil.paint(listOf(from, to).maxBy { it.y }) to SkyDome.paintAir(to) }
+        sky.wearLeaves(leaves)
+        showPages(false)
+        animate(COVER) { sky.cover(it.toFloat(), withLeaves = true) }
+        change()
+        sky.showAir(air)
+        // What is another size now is drawn once before it is seen.
+        repeat(2) { withFrameNanos {} }
+        showPages(true)
+        animate(OPEN) { sky.cover(1 - it.toFloat()) }
+    } finally {
+        // Whatever happened, nobody is left without a garden.
+        sky.cover(0f)
+        showPages(true)
     }
 }
 

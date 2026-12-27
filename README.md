@@ -15,7 +15,8 @@ adb install -r app-release.apk
 adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ez tour true
 ```
 
-The tour plays the real game by itself for about a minute and a half, plus loading. Any touch stops it. Without a
+The tour plays the real game by itself in less than two minutes: a letter, the sun, a bed that is moved, a midnight sun,
+a day in the place of the tomatoes, and somebody who comes early in the morning. Any touch stops it. Without a
 command, press "Watch the tour" at the first start, or "Tour" on the "Gardens" page later. Your own game comes
 back as you left it.
 

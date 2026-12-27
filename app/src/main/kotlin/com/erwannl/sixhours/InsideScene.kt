@@ -70,6 +70,7 @@ import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
+import sixhours.fingersOnStrip
 import sixhours.fromSeed
 import sixhours.inBed
 import sixhours.leans
@@ -151,6 +152,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** The page with the hour. It stays when the player sits in a bed, and the others go. */
     private val desk = Entity()
+
+    /** The words of the tour, which stay in the place of a bed too. */
+    private val words = Entity()
 
     /** Where the player is: at [spot], or in the place of the bed [seat]. */
     var view = spot
@@ -273,6 +277,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         root.addChild(land)
         root.addChild(pages)
         root.addChild(desk)
+        root.addChild(words)
         land.addChild(outside)
         land.addChild(block.shadows(casts = false))
         table.scale = Vector3(1 / SCALE, 1 / SCALE, 1 / SCALE)
@@ -450,6 +455,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (seat != null) sitIn(null)
         if (back) walked = Walked.between(firstHead, head.now?.let(::inRoot))
         desk.shown(false)
+        words.shown(false)
         showPath(false)
         way = Growing(garden, spot, tableTurn.toDouble())
     }
@@ -510,6 +516,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         feelAgain()
         pages.shown(true)
         desk.shown(true)
+        words.shown(true)
         showPath(true)
     }
 
@@ -555,7 +562,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether the player sits in the house, where nothing of the garden is in their way. For the last scene only. */
     private var indoors = false
 
-    /** Puts the garden around somebody who sits in the house and looks out as in [from]. [sitIn] with null brings them back. */
+    /** Puts the garden around somebody who sits in the house and looks out as in [from], or stands there and only looks. [sitIn] with null brings them back. */
     fun sitIndoors(from: Spot, pose: Pose) {
         if (closed) return
         takePlace(true)
@@ -576,9 +583,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Nothing to read, and no path of the sun, for as long as the sky is closed. In a bed only the page with the hour comes back. */
     fun showPages(on: Boolean) {
         if (closed || !atRest) return
-        pages.shown(on && seat == null)
-        desk.shown(on)
-        showPath(on)
+        pages.shown(on && seat == null && !indoors)
+        desk.shown(on && !indoors)
+        words.shown(on)
+        showPath(on && !indoors)
     }
 
     private var seen = 1f
@@ -1089,7 +1097,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val at = wordsPlace(control)
         panel.face(at.metres(), (WORDS_WIDE * DOTS_PER_METRE / 1000).toFloat())
         panel.components[TransformComponent::class.java]?.eulerAngles = EulerAngles(tippedTo(at, Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)).toFloat(), 0f, 0f)
-        pages.addChild(panel)
+        words.addChild(panel)
+    }
+
+    /** Where the hand of the tour presses a [button] of the page with the hour, wherever that page is by now. */
+    fun onStrip(button: Pair<Double, Double>): Vec {
+        val there = fingersOnStrip(control, button)
+        return pageWalks?.let { it.feet + Stand(0.0, it.turn).toRoom(there) } ?: there
     }
 
     /** The sun's way across the sky. Made when the garden stands still: the way in does not wait for it. */

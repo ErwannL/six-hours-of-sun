@@ -51,7 +51,7 @@ import sixhours.softly
 private const val TAG = "SixHours"
 
 /** What this scene shows and no other does. The models are given back when it closes. */
-private const val FOUR_PLANTS = "tomato_four"
+internal const val FOUR_PLANTS = "tomato_four"
 private const val POT = "tomato_pot"
 private const val ROOM = "kitchen"
 private const val BEE = "bee"
@@ -559,6 +559,12 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
 
     suspend fun prepare() {
         lightTheWindow()
+        drawHim()
+        plant()
+    }
+
+    /** Only he and the four tomatoes: all that the tour shows of it. Behind the closed sky, for the bed changes at once. */
+    suspend fun prepareHim() {
         drawHim()
         plant()
     }
