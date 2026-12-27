@@ -46,6 +46,20 @@ class WindTest {
     }
 
     @Test
+    fun `a lawn that cannot be bent is pressed down in a gust, and stands up again`() {
+        for ((land, wind) in winds) {
+            val all = minutes.map { pressed(wind.lean(0.0, it, GRASS_LEANS)) }
+            assertTrue(all.min() in 0.6..0.9 && all.max() > 0.97 && all.max() <= 1.0, "$land: ${all.min()} to ${all.max()}")
+        }
+    }
+
+    @Test
+    fun `bamboo stakes hardly move`() {
+        // 1.4 m tall, at their tips.
+        for ((land, wind) in winds) for (time in minutes) assertTrue(abs(wind.lean(0.0, time, Crop.TOMATO.leans)) * Math.PI / 180 * 1.4 < 0.045, "$land")
+    }
+
+    @Test
     fun `there are gusts and lulls in every place, and never a storm`() {
         for ((land, wind) in winds) {
             val all = minutes.map { wind.lean(0.0, it, GRASS_LEANS) }

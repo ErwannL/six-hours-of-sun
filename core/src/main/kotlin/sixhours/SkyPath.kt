@@ -3,13 +3,20 @@ package sixhours
 import kotlin.math.ceil
 
 /** Half the width of the sun's path in the sky, and half the length of the bead at a full hour and at noon, in radians. */
-private const val HALF_WIDE = 0.0070
-private const val BEAD = 0.0135
-private const val NOON_BEAD = 0.0200
+private const val HALF_WIDE = 0.0034
+private const val BEAD = 0.0075
+private const val NOON_BEAD = 0.0110
+
+/** So high up, as the sine of the angle, the path is as wide as it gets. Below that it thins out towards the horizon. */
+private const val CLEAR_OF_HAZE = 0.2
+
+/** What is left of its width at the horizon. Where the sun never sets, its way along the horizon has to be seen. */
+private const val AT_HORIZON = 0.04
+private const val AT_MIDNIGHT = 0.5
 
 /** The path is so many straight pieces, and as wide as each of these parts of its width: its edges are fainter than its middle. */
 private const val PIECES = 120
-private val WIDTHS = listOf(1.0, 0.75, 0.5, 0.3)
+private val WIDTHS = listOf(1.0, 0.72, 0.45, 0.22)
 
 /**
  * The way of [sun] across the sky from sunrise to sunset, as a ribbon with a bead at every full hour. It is made for
@@ -25,7 +32,7 @@ class SkyPath(private val sun: Sun) {
             val first = points.size
             for (i in 0..PIECES) {
                 val hour = sun.sunrise + sun.dayLength * i / PIECES
-                val side = sideAt(hour) * (HALF_WIDE * wide)
+                val side = sideAt(hour) * (HALF_WIDE * wide * clearAt(hour))
                 add(hour, side * -1.0)
                 add(hour, side)
             }
@@ -35,7 +42,7 @@ class SkyPath(private val sun: Sun) {
             }
             var hour = ceil(sun.sunrise + 0.1)
             while (hour < sun.sunset - 0.1) {
-                bead(hour, (if (hour == 12.0) NOON_BEAD else BEAD) * wide)
+                bead(hour, (if (hour == 12.0) NOON_BEAD else BEAD) * wide * clearAt(hour))
                 hour++
             }
         }
@@ -47,6 +54,13 @@ class SkyPath(private val sun: Sun) {
         val side = sideAt(hour) * half
         for (it in listOf(on * -1.0, side, on, side * -1.0)) add(hour, it)
         triangles += listOf(a, a + 1, a + 2, a, a + 2, a + 3)
+    }
+
+    /** How wide the path is at [hour], from 0 to 1: a thread that is lost in the haze at both ends. */
+    private fun clearAt(hour: Double): Double {
+        val up = (sun.direction(hour).y / CLEAR_OF_HAZE).coerceIn(0.0, 1.0)
+        val least = if (sun.neverSets) AT_MIDNIGHT else AT_HORIZON
+        return least + (1 - least) * up * up * (3 - 2 * up)
     }
 
     private fun add(hour: Double, off: Vec) {

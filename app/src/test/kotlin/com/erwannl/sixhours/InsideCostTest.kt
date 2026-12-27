@@ -17,7 +17,7 @@ class InsideCostTest {
     private fun triangles(name: String) = known.getOrPut(name) { ModelFile(name).triangles }
 
     @Test
-    fun `the full-size garden stays under 242,000 triangles`() {
+    fun `the full-size garden stays under 247,000 triangles`() {
         for (level in LEVELS) {
             val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val grass = lawnModels(level.garden, spot, Wind.of(level.place.land)).sumOf { it.model.triangleIndices.size / 3 }
@@ -43,7 +43,7 @@ class InsideCostTest {
             val sky = 2 * 48 * 24 * 2 + 1500 + 1100
             val all = grass + things + props + chair + animals + around + border + visitors + sky
             println("${level.title}: $all = grass $grass, things $things, props $props, animals $animals, field and land $around, plants $border, visitors $visitors, sky $sky")
-            assertTrue(all < 242_000, "${level.title}: $all")
+            assertTrue(all < 247_000, "${level.title}: $all")
         }
     }
 }

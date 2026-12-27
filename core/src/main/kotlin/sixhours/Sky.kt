@@ -63,3 +63,16 @@ fun haloColour(sun: Vec): Tint {
     val clear = (sun.y / 0.5).coerceIn(0.0, 1.0).let { it * (2 - it) }
     return Tint(1.0, 0.46 + 0.42 * clear, 0.14 + 0.48 * clear)
 }
+
+/** The clouds over a garden: how far their picture is [turn]ed about the vertical in degrees, how [high] they stand and how [bright] they are, both at most 1. */
+class Clouds(val turn: Double, val high: Double, val bright: Double)
+
+/** Which part of the one picture of clouds stands ahead in the first look of each garden, in degrees from its left edge. The last is for one's own. */
+private val AHEAD = listOf(270, 146, 30, 313, 95, 200, 345, 120, 245, 60, 170, 292, 10)
+
+/** No two gardens open on the same clouds, although there is one picture for all of them. [spot] is where the player stands. */
+fun cloudsOver(garden: Garden, place: Place, spot: Spot): Clouds {
+    val plants = garden.things.map { it.id }.toSet()
+    val n = LEVELS.indexOfFirst { it.place == place && it.garden.things.map(Thing::id).toSet() == plants }.let { if (it < 0) LEVELS.size else it }
+    return Clouds((AHEAD[n] - spot.turn).mod(360.0), 1 - 0.09 * (n * 2 % 4), 1 - 0.12 * (n * 2 % 5 % 3))
+}

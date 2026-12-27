@@ -12,6 +12,19 @@ const val FLOWERS_LEAN = 11.0
 const val CROPS_LEAN = 5.0
 const val CROWN_LEANS = 1.3
 
+/** How far the plants of a bed lean. Those that are tied to a stake hardly do. */
+val Crop.leans
+    get() = if (this == Crop.TOMATO) 1.2 else CROPS_LEAN
+
+/** How much of its height a lawn loses in the strongest gust where it cannot be bent, and what leans less in proportion. */
+private const val PRESSED = 0.30
+
+/**
+ * What the wind leaves of the height of plants that lean by [degrees], if the headset cannot bend them: it presses them
+ * down. So a gust still runs over the lawn as a wave, and every foot keeps its place.
+ */
+fun pressed(degrees: Double) = 1 - PRESSED * (degrees / GRASS_LEANS).coerceIn(0.0, 1.3)
+
 /**
  * The wind over the full-size garden of one place. It is never quite still, and every few seconds a gust runs across
  * the lawn: what stands [along] its way leans one after the other, and springs back. A function of place and time only.

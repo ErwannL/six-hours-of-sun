@@ -86,9 +86,8 @@ class VolumeTest {
     @Test
     fun `the words of the tour are whole`() {
         val half = CAPTION_WIDE / 2.0
-        val yaw = Math.toRadians(CAPTION_YAW.toDouble())
         for (side in listOf(-1, 1)) {
-            val end = CAPTION_AT + Vec(side * half * cos(yaw), 0.0, -side * half * sin(yaw))
+            val end = CAPTION_AT + Vec(side * half, 0.0, 0.0)
             assertTrue(whole(end, 0.0, half * CAPTION_HIGH), "$end")
         }
     }

@@ -40,12 +40,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
+import sixhours.EYE
 import sixhours.LARGER
 import sixhours.Level
 import sixhours.TOUR_GARDEN
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.landing
+import sixhours.tippedTo
 
 /** The name of the panel with the words of the tour, on the table and in the full-size garden. */
 const val CAPTION = "caption"
@@ -56,9 +58,12 @@ internal const val CAPTION_WIDE = 0.88f * DRAWN
 /** Above the sun's path and the hour the sun carries, and below the top of the volume. */
 internal val CAPTION_AT = Vec(EASEL_AT.x, 0.4 * LARGER, 0.1 * LARGER)
 
-/** Turned to the player, in degrees, and its height as a part of its width. */
-internal const val CAPTION_YAW = 10f
+/** Its height as a part of its width. */
 internal const val CAPTION_HIGH = 0.085f
+
+/** The size of its letters, as a part of its width, on the table and in the full-size garden, whose lines are shorter. */
+private const val LETTERS = 0.037f
+const val LARGE_LETTERS = 0.048f
 
 /** The hand of the tour on the table. It does what the player's hand does, and with the same sounds. */
 private class TourHand(
@@ -228,8 +233,8 @@ fun TourInside(tour: TourGuide, playing: Boolean, still: () -> Boolean, onPlay: 
 fun Entity.hangCaption(panel: Entity) {
     panel.components[TransformComponent::class.java]?.apply {
         position = CAPTION_AT.metres()
-        // Its face to the player, who sits a little to the right.
-        eulerAngles = EulerAngles(0f, CAPTION_YAW, 0f)
+        // Its face to the player, and never turned aside: that would make its line slant.
+        eulerAngles = EulerAngles(tippedTo(CAPTION_AT - EASEL_AT, EYE).toFloat(), 0f, 0f)
     }
     addChild(panel)
 }
@@ -243,7 +248,7 @@ fun TableCaption(tour: TourGuide) {
 
 /** The words of the tour, one short line at a time. Without words the panel keeps its size and stays empty. */
 @Composable
-fun Caption(tour: TourGuide, wide: Dp) {
+fun Caption(tour: TourGuide, wide: Dp, letters: Float = LETTERS) {
     // The words that are seen, which fade before the next ones come.
     var words by remember { mutableStateOf(tour.caption) }
     val ink = remember { Animatable(0f) }
@@ -257,13 +262,13 @@ fun Caption(tour: TourGuide, wide: Dp) {
     }
     // Sizes follow from the width alone: 46 letters fit on the line, and the text size of the headset is left out.
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
-        Box(Modifier.width(wide).height(wide * CAPTION_HIGH), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(wide).height(wide * (CAPTION_HIGH + (letters - LETTERS) * 1.4f)), contentAlignment = Alignment.Center) {
             val line = words ?: return@Box
             Box(
                 Modifier.alpha(ink.value).card(paper = Paper, edge = Brass, edgeWidth = 2.dp)
                     .padding(horizontal = wide * 0.022f, vertical = wide * 0.008f),
             ) {
-                Words(line, (wide.value * 0.037f).toInt(), weight = FontWeight.SemiBold, book = true, align = TextAlign.Center)
+                Words(line, (wide.value * letters).toInt(), weight = FontWeight.SemiBold, book = true, align = TextAlign.Center)
             }
         }
     }

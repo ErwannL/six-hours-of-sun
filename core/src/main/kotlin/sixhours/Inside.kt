@@ -95,7 +95,46 @@ private fun Garden.bestView(x: Double, z: Double, away: ClosedFloatingPointRange
         .sortedByDescending { it.second }
         .map { it.first }
         // Only among the best: to look for the page takes longer than all the rest.
+        .let { all -> all.filter { firstLook(it).isOpen }.ifEmpty { all } }
         .let { best -> best.take(BEST).firstOrNull(::pageFits) ?: best.firstOrNull() }
+}
+
+/** What fills the first look, as parts of the square picture: walls without a window, all walls, the sky, and the ground. */
+class FirstLook(val blank: Double, val walls: Double, val sky: Double, val land: Double) {
+    /** Never mostly a wall, least of all a bare one, and both sky and land beside it. */
+    val isOpen
+        get() = blank <= 0.12 && walls <= 0.52 && sky >= 0.2 && land >= 0.2
+}
+
+/** What the player sees who looks level from [spot]. */
+fun Garden.firstLook(spot: Spot): FirstLook {
+    val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
+    var blank = 0
+    var walls = 0
+    var sky = 0
+    var land = 0
+    for (i in -5..5) for (j in -5..5) {
+        val (u, v) = i / 5.5 * IN_SQUARE to j / 5.5 * IN_SQUARE
+        val look = Vec(spot.lookX - spot.lookZ * u, v, spot.lookZ + spot.lookX * u).unit()
+        val wall = things.filter { it.kind != Kind.BED && it.kind != Kind.TREE }.map { it to it.reachOfModel(eye, look) }.filter { it.second < Double.MAX_VALUE }.minByOrNull { it.second }
+        when {
+            wall != null -> {
+                walls++
+                if (wall.first.isBareAt(eye + look * wall.second)) blank++
+            }
+            things.any { it.kind == Kind.TREE && it.shades(eye, look) } -> {}
+            v >= 0 -> sky++
+            else -> land++
+        }
+    }
+    return 121.0.let { FirstLook(blank / it, walls / it, sky / it, land / it) }
+}
+
+/** Whether nothing but bare wall is there: the houses have their doors and windows on both long sides, and none at their ends. */
+private fun Thing.isBareAt(at: Vec): Boolean {
+    if (kind != Kind.HOUSE) return false
+    val (along, across) = if (turned) at.z - z to at.x - x else at.x - x to at.z - z
+    return kind.width / 2 - abs(along) < kind.depth / 2 - abs(across)
 }
 
 /** So many of the most beautiful places are tried before the page may hide a part of a bed. */
@@ -177,6 +216,8 @@ private fun Garden.beauty(spot: Spot, light: Vec): Double {
     if (things.any { it.kind != Kind.BED && it.distance(spot.x, spot.z) < ELBOW_WALL }) points -= 0.7
     // Two beds in one line look like one.
     if (beds.count { bed -> spot.around(Vec(bed.x, 0.0, bed.z)).let { it.z < 0 && abs(it.x) < 0.2 } } > 1) points -= 1.0
+    // Beds that cannot be seen from here, or are behind the player, have to be looked for.
+    points -= beds.count { bed -> spot.around(Vec(bed.x, 0.0, bed.z)).z > 0 || behind(spot, bed) != null } * 0.8
     // The sun ahead, or beside. From behind, all shadows hide behind what throws them.
     val flat = hypot(light.x, light.z).coerceAtLeast(1e-6)
     val ahead = (light.x * spot.lookX + light.z * spot.lookZ) / flat
@@ -266,8 +307,14 @@ const val HEAD_AHEAD = 0.2
 /** The two places where the eyes may be, so many metres before the middle of the stage. */
 private val HEADS = listOf(0.0, HEAD_AHEAD)
 
-/** How far to the side the whole page has to be seen, in degrees. One eye in the emulator sees up to 39.6. */
+/**
+ * How far to the side something has to be seen, in degrees. One eye in the emulator sees 39.6 to every side, also up and
+ * down: its picture is a square. Measured on five corners of garden 1, which fit to 11 dots of 1100.
+ */
 const val IN_VIEW = 37.0
+
+/** How far from the middle of that square a page may reach for whoever looks level, as a part of its distance. Its edge is at 0.83. */
+val IN_SQUARE = tan(Math.toRadians(36.5))
 
 /** The page with the hour is within reach of a hand, this far from the eyes. */
 const val CONTROL_AWAY = 0.85
@@ -279,10 +326,21 @@ const val CONTROL_LARGER = 0.8
 const val CONTROL_HALF_WIDE = 216 / DOTS_PER_METRE * CONTROL_LARGER / 2
 const val CONTROL_HALF_HIGH = 416 / DOTS_PER_METRE * CONTROL_LARGER / 2
 
-/** Where it is best seen, in degrees: as high as the waist, and out of the way ahead. */
-private const val WAIST = -38
-private val AT_WAIST = -42..-32 step 2
+/** Where it is best seen, in degrees: so low that it is out of the way ahead, and so high that all of it is in view. */
+private const val LOW = -26
+private val LOW_ENOUGH = -30..-20
 private const val ASIDE = 20
+
+private fun controlCorners(control: Pair<Double, Double>): List<Vec> {
+    val (side, up) = control
+    val right = Vec(cos(side), 0.0, sin(side)) * CONTROL_HALF_WIDE
+    val top = Vec(-sin(up) * sin(side), cos(up), sin(up) * cos(side)) * CONTROL_HALF_HIGH
+    return listOf(-1.0, 1.0).flatMap { u -> listOf(-1.0, 1.0).map { v -> controlAt(control) + right * u + top * v } }
+}
+
+/** Whether whoever looks level sees all of a plate with these [corners] in a square picture, with their eyes [ahead] metres before the middle of the stage. */
+fun inSquare(corners: List<Vec>, ahead: Double = HEAD_AHEAD) =
+    corners.all { (-it.z - ahead).let { far -> far > 0 && abs(it.x) <= IN_SQUARE * far && abs(it.y - EYE_HEIGHT) <= IN_SQUARE * far } }
 
 /** What is taken up by a plate with these [corners], for eyes [ahead] metres before the middle of the stage. */
 private fun patchOf(corners: List<Vec>, ahead: Double): Patch {
@@ -299,31 +357,25 @@ fun controlAt(control: Pair<Double, Double>): Vec {
 }
 
 /** What the page hides that is seen at [control] on arrival, for eyes [ahead] metres before the middle of the stage. */
-fun controlPatch(control: Pair<Double, Double>, ahead: Double = HEAD_AHEAD): Patch {
-    val (side, up) = control
-    val right = Vec(cos(side), 0.0, sin(side)) * CONTROL_HALF_WIDE
-    val top = Vec(-sin(up) * sin(side), cos(up), sin(up) * cos(side)) * CONTROL_HALF_HIGH
-    return patchOf(listOf(-1.0, 1.0).flatMap { u -> listOf(-1.0, 1.0).map { v -> controlAt(control) + right * u + top * v } }, ahead)
-}
+fun controlPatch(control: Pair<Double, Double>, ahead: Double = HEAD_AHEAD): Patch = patchOf(controlCorners(control), ahead)
 
 /** The player so many metres further on in the direction of the first look. */
 private fun Spot.onwards(ahead: Double) = copy(x = x + lookX * ahead, z = z + lookZ * ahead)
 
 /**
- * Where the page with the hour is seen on arrival, in radians to the right and up: at the side of the way ahead and as
- * high as the player's waist, like the top of a garden gate. It never hides a bed, and never the sun, which is not that low.
+ * Where the page with the hour is seen on arrival, in radians to the right and up: at the side of the way ahead and
+ * below it, but all of it in the first look. It never hides a bed, and never the sun, which is not that low.
  */
 fun Garden.controlLook(spot: Spot): Pair<Double, Double> {
     val taken = HEADS.map { ahead -> spot.onwards(ahead).let { eyes -> beds.map { eyes.patchOf(it) } } }
-    val edge = Math.toRadians(IN_VIEW)
     return (ASIDE..36).flatMap { listOf(it, -it) }
-        .flatMap { side -> AT_WAIST.map { side to it } }
+        .flatMap { side -> LOW_ENOUGH.map { side to it } }
         .minBy { (side, up) ->
             val look = Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble())
             val pages = HEADS.map { controlPatch(look, it) }
             val hidden = pages.zip(taken).sumOf { (page, beds) -> beds.count { it.overlaps(page) } }
-            val cut = pages.any { it.left < -edge || it.right > edge }
-            (if (cut) 10_000.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - WAIST) * 1.5
+            val cut = !inSquare(controlCorners(look))
+            (if (cut) 10_000.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - LOW) * 1.5
         }
         .let { (side, up) -> Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble()) }
 }
@@ -336,6 +388,19 @@ private val NEARER = listOf(1.0, 0.8, 0.6)
 
 /** No sign hangs nearer than this, in metres: there it would seem larger than it is reckoned here. */
 private const val SIGN_NEAREST = 1.45
+
+/** How far away and how high the sign of a bed may hang that cannot be seen: before what hides it, in metres, and never in the sky, in radians. */
+private val BEFORE = listOf(4.0, 3.2, 2.6, 2.0, SIGN_NEAREST)
+private val NEVER_IN_THE_SKY = -0.24..0.03
+
+/** What the player at [spot] has before [bed], so that neither its soil nor its plants are seen. Null if they see some of it. */
+fun Garden.behind(spot: Spot, bed: Thing): Kind? {
+    val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
+    val points = bed.bedPoints().flatMap { listOf(it + Vec(0.0, 0.1, 0.0), it + Vec(0.0, bed.crop?.tall ?: 0.3, 0.0)) }
+    if (points.any { at -> (at - eye).let { way -> things.none { it.reachOfModel(eye, way.unit()) < sqrt(way dot way) && it.kind != Kind.BED } } }) return null
+    val way = (Vec(bed.x, 0.5, bed.z) - eye).unit()
+    return things.filter { it.kind != Kind.BED }.minByOrNull { it.reachOfModel(eye, way) }?.kind
+}
 
 /**
  * Where the sign of each bed stands, around the player's feet: beside its bed as they see it, before what would
@@ -377,8 +442,16 @@ fun Garden.signPlaces(spot: Spot, control: Pair<Double, Double>, props: List<Pro
                 (-20..20).flatMap { i -> (-4..14).map { j -> middle + i * 0.08 to j * 0.06 } }
                     .sortedBy { (side, up) -> hypot(side - middle, up - above) }
         )
+        // Nobody looks for a bed above the roof that hides it: its sign hangs before the wall, on the way to it.
+        val before =
+            if (behind(spot, bed) == null) emptyList()
+            else (-25..25).flatMap { i -> (-6..2).map { j -> middle + i * 0.04 to j * 0.04 } }
+                .filter { it.second - SIGN_HALF_HIGH >= NEVER_IN_THE_SKY.start && it.second + SIGN_HALF_HIGH <= NEVER_IN_THE_SKY.endInclusive + SIGN_HALF_HIGH }
+                .sortedBy { (side, up) -> hypot(side - middle, up + 0.08) }
+                .filter { look -> taken.none { it.overlaps(patch(look)) } }
+                .flatMap { look -> BEFORE.filter { it < far }.map { look to it } }
         val best =
-            besides.firstOrNull { (look, away) -> whole(look) && seen(look, away) }
+            before.firstOrNull { (look, away) -> whole(look) && seen(look, away) } ?: besides.firstOrNull { (look, away) -> whole(look) && seen(look, away) }
                 ?: others.firstOrNull { (look, away) -> whole(look) && seen(look, away) }
                 ?: (besides + others).firstOrNull { (look, away) -> seen(look, away) }
                 ?: ((middle to 0.9) to far)

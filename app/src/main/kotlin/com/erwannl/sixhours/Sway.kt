@@ -9,9 +9,13 @@ import sixhours.Lean
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Wind
+import sixhours.pressed
 
-/** What cannot be sheared is turned about the middle of its group, but only by so much of it: some feet leave the ground. */
-private const val TURNED_ONLY = 0.15
+/** What cannot be sheared is turned about the middle of its group, but only by so many degrees in the strongest gust: some feet leave the ground. */
+private const val TURNED_ONLY = 0.9
+
+/** What leans less than this is not pressed down either, in degrees: a tall plant that gets shorter looks like rubber. */
+private const val STIFF = 8.0
 
 /** How long the wind takes to get up after the garden has come to rest, in seconds. */
 private const val GETS_UP = 3f
@@ -20,7 +24,7 @@ private const val GETS_UP = 3f
  * Plants that lean with the wind together, each about its own foot: see [Lean]. [inner] holds them and never moves
  * again. [outer] moves with every frame. The feet are [high] metres up, and [most] is how far they lean, in degrees.
  */
-class Sway(private val outer: Entity, private val inner: Entity, private val wind: Wind, private val along: () -> Double, private val most: Double, high: Double = 0.0) {
+class Sway(private val outer: Entity, private val inner: Entity, private val wind: Wind, private val along: () -> Double, private val most: Double, private val high: Double = 0.0) {
     /** How far what holds them is turned about the vertical, in degrees. */
     var held = 0.0
         set(value) {
@@ -29,10 +33,11 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
             face()
         }
 
+    /** Whether [inner] is turned back by [Lean.BACK]. */
+    private var askew = false
+
     init {
         outer.position = Vector3(0f, high.toFloat(), 0f) + outer.position
-        val down = (-high * sqrt(0.5)).toFloat()
-        inner.position = Vector3(down, down, 0f)
         face()
     }
 
@@ -40,27 +45,41 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
         get() = (wind.turn - held).toFloat()
 
     private fun face() {
-        inner.quaternion = aboutZ(Lean.BACK.toFloat()) * aboutY(-turn)
+        set(askew = shears)
         lean(0.0)
+    }
+
+    /** Askew for the shear, whose stretch lies across the plants. Without it the scale has to have their own axes. */
+    private fun set(askew: Boolean) {
+        this.askew = askew
+        val down = (-high * sqrt(0.5)).toFloat()
+        inner.position = if (askew) Vector3(down, down, 0f) else Vector3(0f, (-high).toFloat(), 0f)
+        inner.quaternion = if (askew) aboutZ(Lean.BACK.toFloat()) * aboutY(-turn) else aboutY(-turn)
     }
 
     fun tick(time: Double, part: Double) = lean(wind.lean(along(), time, most) * part)
 
     fun lean(degrees: Double) {
-        val lean = Lean(if (shears) degrees else degrees * TURNED_ONLY * 2)
-        outer.quaternion = aboutY(turn) * aboutZ(lean.turn.toFloat())
-        if (shears) outer.scale = Vector3(lean.longer.toFloat(), lean.shorter.toFloat(), 1f)
+        if (askew != shears) set(shears)
+        if (shears) {
+            val lean = Lean(degrees)
+            outer.quaternion = aboutY(turn) * aboutZ(lean.turn.toFloat())
+            outer.scale = Vector3(lean.longer.toFloat(), lean.shorter.toFloat(), 1f)
+            return
+        }
+        outer.quaternion = aboutY(turn) * aboutZ(-(degrees * minOf(TURNED_ONLY / most, 0.3)).toFloat())
+        if (most > STIFF) outer.scale = Vector3(1f, pressed(degrees).toFloat(), 1f)
     }
 
     companion object {
-        /** Whether this headset bends things: see [Trial]. Until that is known they are only turned. */
+        /** Whether this headset bends things: see [Trial]. Until that is known they are pressed down. */
         var shears = false
     }
 }
 
 /**
  * Finds out whether this headset stretches what is turned inside of what is stretched, as [Lean] needs it. An engine
- * could also keep nothing but one turn and one scale for each thing. Then everything is turned as a whole, and less.
+ * could also keep nothing but one turn and one scale for each thing. Then everything is turned as a whole, by a hair, and pressed down.
  * It works with things that have no shape, and asks the engine where a point of them ends up.
  */
 private class Trial(private val stage: Entity) {
@@ -68,7 +87,11 @@ private class Trial(private val stage: Entity) {
     private val outer = Entity().apply { addChild(inner) }
     private var frames = 0
 
+    /** Turned, but not stretched: every engine knows where this one is. As long as this one does not, it has not looked yet. */
+    private val control = Entity().apply { quaternion = aboutZ(90f) }
+
     init {
+        stage.addChild(control)
         val lean = Lean(DEGREES)
         outer.quaternion = aboutZ(lean.turn.toFloat())
         outer.scale = Vector3(lean.longer.toFloat(), lean.shorter.toFloat(), 1f)
@@ -81,20 +104,25 @@ private class Trial(private val stage: Entity) {
         if (++frames < 5) return false
         Sway.shears =
             try {
+                val known = control.convertPositionTo(Vector3(1f, 0f, 0f), stage)
+                if (abs(known.x) + abs(known.y - 1) + abs(known.z) > 0.02 && frames < LONGEST) return false
                 val at = inner.convertPositionTo(Vector3(0.5f, 1f, 0f), stage)
                 val (x, y) = Lean(DEGREES).of(0.5, 1.0)
+                Log.i("SixHours", "the trial of the wind, after $frames frames: control $known, seen $at, bent $x $y")
                 abs(at.x - x) + abs(at.y - y) + abs(at.z) < 0.02
             } catch (e: Exception) {
                 Log.w("SixHours", "no way to tell how the wind bends things", e)
                 false
             }
-        Log.i("SixHours", if (Sway.shears) "the wind bends the plants" else "the wind only turns the plants")
+        Log.i("SixHours", if (Sway.shears) "the wind bends the plants" else "the wind presses the plants down")
+        control.destroy(true)
         outer.destroy(true)
         return true
     }
 
     private companion object {
         const val DEGREES = 24.0
+        const val LONGEST = 120
     }
 }
 

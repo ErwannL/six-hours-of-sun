@@ -33,12 +33,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BED_LARGER
 import sixhours.CONTROL_LARGER
-import sixhours.CROPS_LEAN
 import sixhours.CROWN_LEANS
+import sixhours.DOTS_PER_METRE
+import sixhours.DUSK_LARGE
 import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.Dimming
 import sixhours.EyeLevel
+import sixhours.GLIMMER
 import sixhours.GRASS_LEANS
 import sixhours.Garden
 import sixhours.Growing
@@ -61,13 +63,16 @@ import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Walk
+import sixhours.WORDS_WIDE
 import sixhours.Wind
+import sixhours.cloudsOver
 import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
 import sixhours.facing
 import sixhours.fromSeed
 import sixhours.inBed
+import sixhours.leans
 import sixhours.leavesRoom
 import sixhours.pageHidesBed
 import sixhours.signInHand
@@ -81,7 +86,9 @@ import sixhours.solids
 import sixhours.spoiledBy
 import sixhours.standing
 import sixhours.tall
+import sixhours.tippedTo
 import sixhours.toMeeting
+import sixhours.wordsPlace
 
 /** The walls that catch a pinch are this far from the player, beyond everything in the garden. They cannot be seen. */
 const val PINCH_AWAY = 14f
@@ -151,7 +158,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      */
     val table = Entity()
     private class Standing(val entity: Entity) {
-        val mover = Mover(entity)
+        val mover = Mover(entity, LOW_LIFT)
+
+        /** The grass that hangs over the boards of a bed, and what grows at the foot of a shed. The lawn does not go up with them. */
+        var tufts: Entity? = null
+        var foot: Entity? = null
+
+        fun onGround(on: Boolean) = listOfNotNull(tufts, foot).forEach { it.enabled = on }
         var plants: Plants? = null
         var crown: Entity? = null
         var crops: Entity? = null
@@ -208,7 +221,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val turf = matt(BlendingMode.OPAQUE)
 
     /** The light of a day, while a thing is in hand. */
-    val pools = Pools(land, 1f, OVER_TRUE_GRASS, turf)
+    val pools = Pools(land, 1f, OVER_TRUE_GRASS, turf, DUSK_LARGE, GLIMMER)
+
+    private val under = CarriedShadow(land)
     private val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     private val body = matt(BlendingMode.OPAQUE, 0x1D1A17)
     private val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
@@ -248,6 +263,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         land.addChild(block.shadows(casts = false))
         table.scale = Vector3(1 / SCALE, 1 / SCALE, 1 / SCALE)
         table.addChild(marks.entity)
+        // On the table they lie over the blades. The same height here would be that of a shin.
+        marks.entity.position = Vector3(0f, -0.08f * SCALE, 0f)
         land.addChild(table)
         petals.entity.scale = Vector3(PETAL_SIZE, PETAL_SIZE, PETAL_SIZE)
         land.addChild(petals.entity)
@@ -259,6 +276,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sky.veil.position = sky.entity.position
         root.addChild(sky.veil)
         sky.lightUp(land)
+        cloudsOver(garden, place, spot).let { sky.placeClouds(it.turn, it.high, it.bright) }
         flight.scale = Vector3(BUTTERFLY, BUTTERFLY, BUTTERFLY)
         butterflies.forEach { flight.addChild(it.entity) }
         flight.shadows(casts = false, receives = false)
@@ -689,7 +707,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         country += plants
         for (thing in garden.things) {
             val foot = greenery.footOf(thing.kind) ?: continue
-            things[thing.id]?.entity?.addChild(foot)
+            things[thing.id]?.let {
+                it.entity.addChild(foot)
+                it.foot = foot
+            }
             country += foot
         }
     }
@@ -871,7 +892,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         when (thing.kind) {
             Kind.HOUSE -> add(place.house) { it.part("glass")?.paint(window) }
             Kind.BED -> {
-                add("bed")
+                add("bed") {
+                    standing.tufts = it.part("tufts")
+                    if (held == thing.id) standing.tufts?.enabled = false
+                }
                 val name = thing.crop!!.model
                 // One more entity in between, so that growing does not undo the scale of the model.
                 val (well, sad) = listOf(name, "${name}_sad").map { file -> Entity().also { add(file, it) } }
@@ -879,7 +903,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
                 val inner = Entity().also(crops::addChild)
                 inner.addChild(well)
                 inner.addChild(sad)
-                breeze.carry(thing.id, crops, inner, CROPS_LEAN, SOIL_OF_BED) { garden.things.firstOrNull { it.id == thing.id } }
+                breeze.carry(thing.id, crops, inner, thing.crop!!.leans, SOIL_OF_BED) { garden.things.firstOrNull { it.id == thing.id } }
                 standing.crops = crops
                 standing.plants = Plants(well, sad)
             }
@@ -930,7 +954,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             it.home = perch()
         }
         things[thing.id]?.mover?.hold()
+        things[thing.id]?.onGround(false)
         marks.show(thing, null)
+        under.under(thing)
         followSign(thing)
     }
 
@@ -951,8 +977,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun letGo() {
         marks.hide()
         carried = null
+        under.hide()
         val id = held ?: return
         held = null
+        things[id]?.onGround(true)
         garden.things.firstOrNull { it.id == id }?.let { things[id]?.mover?.letGo(it) }
         settle()
     }
@@ -1040,9 +1068,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         pageWalks = PageWalks(controlAt(control))
     }
 
-    /** The words of the tour: straight ahead, above the beds and their signs, and nearer than any wall. */
+    /** The words of the tour: low before the player and below the beds, with a level line. After the page with the hour. */
     fun carryCaption(panel: Entity) {
-        panel.face(Vec(0.0, EYE_HEIGHT + 0.5, -1.8).metres(), 1.4f)
+        val at = wordsPlace(control)
+        panel.face(at.metres(), (WORDS_WIDE * DOTS_PER_METRE / 1000).toFloat())
+        panel.components[TransformComponent::class.java]?.eulerAngles = EulerAngles(tippedTo(at, Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)).toFloat(), 0f, 0f)
         pages.addChild(panel)
     }
 
@@ -1058,8 +1088,15 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         path?.on = on
     }
 
+    /** The path of the sun is quiet for as long as nobody moves the sun. */
+    var sunMoves = false
+        set(value) {
+            field = value
+            path?.pulled = value
+        }
+
     fun drawPath(sun: Sun) {
-        if (!closed && path == null) path = PathInSky(sky.entity, sun).also { it.on = pathOn }
+        if (!closed && path == null) path = PathInSky(sky.entity, sun).also { it.on = pathOn; it.pulled = sunMoves }
     }
 
     private var party = 0f
@@ -1147,6 +1184,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             it.plants?.tick(seconds, time)
             it.crown?.quaternion = breeze.crown(CROWN_LEANS, thing)
         }
+        held?.let { things[it] }?.let { under.follow(it.entity) }
         marks.tick(seconds, time)
         party = (party - seconds).coerceAtLeast(0f)
         // Guests come while there is a party, but fly from bed to bed like the others.
@@ -1190,6 +1228,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         farewell.close()
         path?.close()
         pools.close()
+        under.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
         pieces.mapNotNull { it.file }.filter { it.isTwin }.forEach(models::release)

@@ -47,11 +47,25 @@ class FirstLookTest {
             val looks = looks(level)
             fun worst(what: (Look) -> Double) = looks.maxOf(what) to looks.minOf(what)
             println("garden ${i + 1}: near wall up to %.2f, sky at least %.2f, sun on the grass %.2f to %.2f".format(worst(Look::near).first, worst(Look::sky).second, worst(Look::lawn).second, worst(Look::lawn).first))
-            // The one bed of the first garden lies at the foot of a house: see below.
+            // The one bed of the first garden lies at the foot of a house: see below. That of the eleventh too, and there
+            // one either sees the front with its windows, as now, or the bare end.
             if (i == 0) return@forEachIndexed
-            assertTrue(looks.all { it.near < 0.36 }, "garden ${i + 1}: a wall fills the view")
+            assertTrue(looks.all { it.near < if (i == 10) 0.46 else 0.36 }, "garden ${i + 1}: a wall fills the view")
             assertTrue(looks.all { it.sky > 0.12 }, "garden ${i + 1}: hardly any sky")
         }
+
+    @Test
+    fun `no bare wall fills the first look, and a bed, sky and land are in it, at any hour`() {
+        for ((i, level) in LEVELS.withIndex()) for (season in level.seasons) for (hour in 8..18) {
+            val sun = Sun(level.place.latitude, season.dayOfYear)
+            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val look = level.garden.firstLook(spot)
+            val name = "garden ${i + 1}, ${season.label}, at $hour, from $spot"
+            assertTrue(look.blank < 0.13, "$name: ${look.blank} is bare wall")
+            assertTrue(look.sky > 0.14 && look.land > 0.16, "$name: ${look.sky} sky, ${look.land} land")
+            assertTrue(level.garden.beds.any { bed -> spot.around(Vec(bed.x, 0.0, bed.z)).let { it.z < 0 && kotlin.math.abs(it.x) < 0.1 } && level.garden.behind(spot, bed) == null }, "$name: no bed")
+        }
+    }
 
     @Test
     fun `the first garden shows as little of its wall as it can with the bed in the middle of the view`() {

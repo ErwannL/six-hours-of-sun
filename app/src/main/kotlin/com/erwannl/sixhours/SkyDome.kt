@@ -200,11 +200,21 @@ class SkyDome {
     }
 
     private var cloudColour = Vector3(1f, 1f, 1f)
+    private var cloudTurn = 0f
+    private var cloudLight = 1f
+
+    /** Each garden has another part of the one picture before it, lower or higher, and more or less of it. */
+    fun placeClouds(turn: Double, high: Double, bright: Double) {
+        cloudTurn = turn.toFloat()
+        cloudLight = bright.toFloat()
+        cloudDome.quaternion = aboutY(cloudTurn)
+        cloudDome.scale = Vector3(1f, high.toFloat(), 1f)
+    }
     private var glowColour = Vector3(1f, 1f, 1f)
 
     /** Both are added to the sky: black is nothing. */
     private fun showLights() {
-        clouds.setBaseColor((cloudColour * lights).let { Color4(it.x, it.y, it.z, 1f) })
+        clouds.setBaseColor((cloudColour * (lights * cloudLight)).let { Color4(it.x, it.y, it.z, 1f) })
         glow.setBaseColor((glowColour * lights).let { Color4(it.x, it.y, it.z, 1f) })
     }
 
@@ -279,7 +289,7 @@ class SkyDome {
     /** Clouds drift too slowly to be felt, only noticed after a while. */
     fun tick(time: Float, seconds: Float) {
         leaves.tick(seconds)
-        cloudDome.quaternion = aboutY(time * 0.02f)
+        cloudDome.quaternion = aboutY(cloudTurn + time * 0.02f)
     }
 
     /** Comes after the entities are gone. */

@@ -1,5 +1,10 @@
 package sixhours
 
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sign
+import kotlin.math.sin
+
 /** What happens in one step of the tour. The app does each of these with the same calls as the player's hand. */
 sealed interface TourAct {
     /** Nothing moves: time to look. */
@@ -56,8 +61,11 @@ private val MENDED = HOME.garden.move(INTO_THE_LIGHT.id, INTO_THE_LIGHT.x, INTO_
 private val NORTHERN = LEVELS.first { it.title == "North of here" }
 private val SOUTHERN = LEVELS.first { it.title == "Upside down" }
 
-/** North is on the player's right: so the shadows of noon point right in one garden and left in the other. */
-private const val NORTH_ON_THE_RIGHT = 270.0
+/** North is on the player's right: so the shadows of noon point right in one garden and left in the other. The houses show their fronts, not only their ends. */
+private const val NORTH_ON_THE_RIGHT = 255.0
+
+/** The southern garden with its ferns a little nearer to the tomatoes. Where they were planted, the sun of noon hangs before their sign. */
+private val SOUTHERN_NOON = SOUTHERN.garden.move("fern", 2.25, -1.0)
 
 /**
  * The tour that plays itself, in about 90 seconds: one garden is mended, two others show that the shadows of
@@ -78,7 +86,7 @@ val TOUR: List<TourStep> =
         TourStep(TourAct.Open(NORTHERN, turn = NORTH_ON_THE_RIGHT), 2.0, "Edinburgh at noon: every shadow points north."),
         TourStep(TourAct.DrawSun(12.0), 2.5, "Edinburgh at noon: every shadow points north."),
         TourStep(TourAct.Look, 3.0, "Edinburgh at noon: every shadow points north."),
-        TourStep(TourAct.Open(SOUTHERN, turn = NORTH_ON_THE_RIGHT), 2.0, "Melbourne at noon: every shadow points south."),
+        TourStep(TourAct.Open(SOUTHERN, SOUTHERN_NOON, turn = NORTH_ON_THE_RIGHT), 2.0, "Melbourne at noon: every shadow points south."),
         TourStep(TourAct.DrawSun(12.0), 2.5, "Melbourne at noon: every shadow points south."),
         TourStep(TourAct.Look, 3.0, "Melbourne at noon: every shadow points south."),
         TourStep(TourAct.Open(HOME, MENDED), 2.0, "Now let us step into our garden."),
@@ -97,3 +105,25 @@ val TOUR_INSIDE: IntRange =
 /** The garden that the tour steps into: the last one it opens before that. */
 val TOUR_GARDEN: Level =
     TOUR.take(TOUR_INSIDE.first).mapNotNull { it.act as? TourAct.Open }.last().level
+
+/** The words of the tour in the full-size garden: how far from the eyes, how far below them and how far aside, in degrees, and how wide in metres. */
+private const val WORDS_AWAY = 1.5
+private const val WORDS_LOW = -33.5
+private const val WORDS_ASIDE = 10.0
+const val WORDS_WIDE = 0.98
+
+/** The most letters of one line there, which are larger than those over the table. */
+const val WORDS_LETTERS = 36
+
+/**
+ * Where the words of the tour hang, around the player's feet: low in the first look, over nothing but grass, and a little
+ * away from the page with the hour, which is seen at [control].
+ */
+fun wordsPlace(control: Pair<Double, Double>): Vec {
+    val side = Math.toRadians(-WORDS_ASIDE * sign(control.first))
+    val up = Math.toRadians(WORDS_LOW)
+    return Vec(sin(side) * cos(up) * WORDS_AWAY, EYE_HEIGHT + sin(up) * WORDS_AWAY, -cos(side) * cos(up) * WORDS_AWAY - HEAD_AHEAD)
+}
+
+/** How far a plate that hangs [at] a place is tipped back to be read from [eyes], in degrees. Its lines stay level, wherever it hangs. */
+fun tippedTo(at: Vec, eyes: Vec) = Math.toDegrees(atan2(at.y - eyes.y, eyes.z - at.z))

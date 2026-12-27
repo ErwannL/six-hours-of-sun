@@ -8,7 +8,7 @@ import kotlin.math.sin
 import sixhours.Thing
 
 /** How high a thing is lifted, in metres on the table. */
-private const val LIFT = 0.014f * DRAWN
+const val LIFT = 0.014f * DRAWN
 
 /** Much gentler than the real one, or a fall of a centimetre is over before anybody sees it. */
 private const val GRAVITY = 0.45f * DRAWN
@@ -21,7 +21,7 @@ private const val LEAN = 9f
  * How a thing gets to where the game has it: lifted by the hand, leaning as it is carried, set down
  * with a small bounce. It costs nothing while the thing stands still.
  */
-class Mover(private val entity: Entity) {
+class Mover(private val entity: Entity, private val lift: Float = LIFT) {
     private var x = 0f
     private var z = 0f
     private var aimX = 0f
@@ -105,7 +105,7 @@ class Mover(private val entity: Entity) {
 
         if (held) {
             fall = 0f
-            height += (LIFT - height) * (1 - exp(-seconds * 14f))
+            height += (lift - height) * (1 - exp(-seconds * 14f))
         } else if (height > 0f || fall != 0f) {
             fall -= GRAVITY * seconds
             height += fall * seconds

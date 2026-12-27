@@ -9,11 +9,11 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.tan
 
-/** How far above and below the middle of the view something has to be seen, in degrees. The emulator shows 25. */
+/** How far above and below the middle of the view something has to be seen, in degrees. The emulator shows 39. */
 const val IN_VIEW_UP = 22.0
 
-/** How far above its plants the sign of a bed in hand floats, in metres. */
-private const val OVER_PLANTS = 0.55
+/** Between the plants of a bed in hand and the sign above them, in metres. */
+private const val OVER_PLANTS = 0.06
 
 /** Between a bed and the sign beside it, in radians. */
 private const val BESIDE = 0.03
@@ -63,7 +63,7 @@ fun Spot.signInHand(bed: Thing, head: Head): Vec {
     val top = max(atan2(tall - head.at.y, far + round), atan2(tall - head.at.y, max(far - round, 0.3)))
     val bottom = atan2(-head.at.y, max(far - round, 0.3))
     fun covers(look: Look) = abs(look.side - middle) < halfBed + wide && look.up - high < top && look.up + high > bottom
-    val above = head.keepInView(Look(middle, atan2(tall + OVER_PLANTS - head.at.y, far)), wide, high)
+    val above = head.keepInView(Look(middle, atan2(tall + OVER_PLANTS - head.at.y, far) + high), wide, high)
     if (!covers(above)) return head.placeAt(above, far)
     val inwards = if (middle > 0) -1 else 1
     val beside = head.keepInView(Look(middle + inwards * (halfBed + wide + BESIDE), top - high), wide, high)
