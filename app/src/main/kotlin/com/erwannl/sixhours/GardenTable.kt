@@ -172,6 +172,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }
     LaunchedEffect(Unit) { letter.follow(game, sounds) }
+    LaunchedEffect(Unit) { fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) } }
     LaunchedEffect(Unit) {
         lesson?.play(ready = { standing >= 0 && painted && dawn == null }, busy = { hand.holds })
         Visit.teaching = false

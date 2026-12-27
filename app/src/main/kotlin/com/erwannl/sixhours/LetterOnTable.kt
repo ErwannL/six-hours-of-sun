@@ -35,6 +35,8 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import sixhours.Crop
 import sixhours.DOTS_PER_METRE
 import sixhours.GARDENER
 import sixhours.LETTER_HIGH
@@ -142,6 +144,8 @@ class LetterOnTable(room: Entity) {
                 if (next == null) return@collectLatest
                 if (next != words) page = 0
                 words = next
+                // On the way back from the full-size garden the table is there before it is seen.
+                snapshotFlow { Visit.shrinking }.first { !it }
                 if (answering && part == 0.0) delay(ANSWER_WAITS)
                 sounds.play(Sound.PAGE)
                 turnTo(1.0)
@@ -167,7 +171,11 @@ fun LetterSheet(letter: LetterOnTable, game: Game) =
                     Modifier.align(Alignment.BottomCenter).size(WIDE, HIGH / 2).graphicsLayer { alpha = letter.name }.clickable(onClickLabel = "Read $GARDENER's letter", onClick = game::openLetter),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Handwriting(GARDENER, 120, Modifier.fillMaxWidth().padding(start = 150.dp).height(HIGH / 2))
+                    Row(Modifier.fillMaxWidth().height(HIGH / 2).padding(horizontal = 40.dp), Arrangement.spacedBy(30.dp), Alignment.CenterVertically) {
+                        // She draws one on every letter.
+                        Sketch(drawingOf(Crop.TOMATO), Modifier.size(170.dp))
+                        Handwriting(GARDENER, 120, Modifier.weight(1f))
+                    }
                 }
                 return@Box
             }

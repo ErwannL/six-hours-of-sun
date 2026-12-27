@@ -253,6 +253,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         snapshotFlow { game.garden }.drop(1).collect { scene.place(it) }
     }
     LaunchedEffect(Unit) { thieves.follow() }
+    LaunchedEffect(Unit) { fathersChair(game, scene.land, 1f) { Vec(spot.x, EYE_HEIGHT, spot.z) } }
     LaunchedEffect(Unit) {
         // The app was opened again, and its table is about to come: from now on the sun is moved there.
         snapshotFlow { Visit.inside }.first { !it }

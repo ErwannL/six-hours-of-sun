@@ -9,7 +9,7 @@ const val LETTER_HIGH = 0.556
 private const val FOLDED = 0.36
 
 /** Where its fold is in the volume: folded, on its two feet before the tray, and open, where the page beside the garden is. */
-private val STANDS = Vec(0.44, -0.51, 0.36)
+private val STANDS = Vec(0.42, -0.475, 0.25)
 private val OPENS = Vec(0.62, 0.1, 0.2)
 
 /** Where the few words of the first lesson are, below the open letter, and how high they are, in metres. */
