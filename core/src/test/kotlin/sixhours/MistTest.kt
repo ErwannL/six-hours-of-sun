@@ -22,7 +22,9 @@ class MistTest {
             val near = mistColour(0.1, i / 20.0)
             assertTrue(near.g > near.r && near.g > near.b * 1.5)
         }
-        assertTrue(mistColour(0.95, 0.3).b > 0.8)
+        assertTrue(mistColour(1.0, 0.3).b > 0.7)
+        // Nearly all of it is far: whoever sees it spread, from its rim on, sees a meadow and no sky.
+        for (i in 0..20) assertTrue(mistColour(0.88, i / 20.0).let { it.g > it.b * 1.25 })
         // The same land where the picture begins and ends.
         for (far in listOf(0.2, 0.5, 0.8)) assertEquals(mistColour(far, 0.0).g, mistColour(far, 1.0).g, 1e-9)
         assertTrue(MIST_RINGS.zipWithNext().all { (a, b) -> b > a })

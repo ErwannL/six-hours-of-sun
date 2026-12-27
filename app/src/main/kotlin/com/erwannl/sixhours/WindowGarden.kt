@@ -61,6 +61,7 @@ import sixhours.WATERS
 import sixhours.WAY_BACK_AT
 import sixhours.WAY_BACK_IN_KITCHEN
 import sixhours.WAY_BACK_LARGER
+import sixhours.WAY_BACK_SMALLER
 import sixhours.fatherAt
 import sixhours.greets
 import sixhours.pace
@@ -492,7 +493,7 @@ private class WindowPages(private val scene: InsideScene) {
 
     /** The room is too small for where it hangs outside. */
     fun placeWayBack(inKitchen: Boolean) {
-        wayBack?.face((if (inKitchen) WAY_BACK_IN_KITCHEN else WAY_BACK_AT).metres(), if (inKitchen) 0.7f else 0.7f * WAY_BACK_LARGER.toFloat())
+        wayBack?.face((if (inKitchen) WAY_BACK_IN_KITCHEN else WAY_BACK_AT).metres(), 0.7f * (if (inKitchen) WAY_BACK_SMALLER else WAY_BACK_LARGER).toFloat())
     }
 
     private var panel: Entity? = null

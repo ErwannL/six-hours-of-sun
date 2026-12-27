@@ -81,6 +81,7 @@ import sixhours.placeOf
 import sixhours.signPlaces
 import sixhours.MIST_WAITS
 import sixhours.mistReach
+import sixhours.pageHidesSign
 import sixhours.sizeAfterWaiting
 import sixhours.softly
 import sixhours.solids
@@ -399,9 +400,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Where the player's head is on the stage. Until the system tells: where it is on arrival. */
     private var eyesNow = Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0)
 
-    /** Whether the page would leave every bed in sight at this place on the stage. */
+    /** Whether the page would leave every bed and every sign in sight at this place on the stage. */
     private fun hidesNothing(at: Vec): Boolean {
         val eyes = eyesNow.at
+        if (seat == null && signsAim.values.any { pageHidesSign(at - eyes, it - eyes) }) return false
         val from = view.toGarden(Vec(eyes.x, 0.0, eyes.z) * (if (seat == null) 1.0 else 1 / BED_LARGER))
         val here = view.copy(x = view.x + from.x, z = view.z + from.z)
         return !garden.pageHidesBed(here, if (seat == null) EYE_HEIGHT else EYES_IN_BED, at - eyes, but = seat)

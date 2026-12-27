@@ -408,12 +408,15 @@ private const val ARM_LONG = 0.9
 /**
  * Where the two cards hang, around the player's feet, both in view of whoever looks at the window: the line over it, and
  * the way back to the right and low, beside the bed and, in the kitchen, beside the cup. What is near is seen further to
- * the side than from the middle of the stage, for the eyes are before it: outside, the way back is [WAY_BACK_LARGER].
+ * the side than from the middle of the stage, for the eyes are before it: so outside the way back hangs further away.
  */
 val HINT_AT = beside(-1.0, 17.0, 1.1)
 val WAY_BACK_AT = beside(28.4, -22.0, 2.0)
-val WAY_BACK_IN_KITCHEN = beside(28.0, -24.0, 0.85) + Vec(0.0, 0.0, -HEAD_AHEAD)
+val WAY_BACK_IN_KITCHEN = beside(27.5, -24.0, 0.5) + Vec(0.0, 0.0, -HEAD_AHEAD)
+
+/** How much larger it is outside, and smaller in the kitchen, before the wall and the jug on the board of the window. */
 const val WAY_BACK_LARGER = 2.0 / 0.85
+const val WAY_BACK_SMALLER = 0.5 / 0.85
 
 private fun beside(right: Double, up: Double, far: Double): Vec {
     val (side, high) = Math.toRadians(right) to Math.toRadians(up)

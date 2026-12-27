@@ -283,7 +283,7 @@ class LastSceneTest {
         // Each half as wide and as high as it is drawn: 430 by 84 and some 250 by 60 dots, 1250 to the metre.
         val hint = Triple(HINT_AT, 0.172, 0.034)
         val back = Triple(WAY_BACK_AT, 0.075 * WAY_BACK_LARGER, 0.018 * WAY_BACK_LARGER)
-        val inKitchen = Triple(WAY_BACK_IN_KITCHEN, 0.075, 0.018)
+        val inKitchen = Triple(WAY_BACK_IN_KITCHEN, 0.075 * WAY_BACK_SMALLER, 0.018 * WAY_BACK_SMALLER)
         // The emulator shows 39.6 degrees to every side, for eyes that were measured there.
         val eyes = Vec(0.0, EYE_HEIGHT + 0.04, -HEAD_AHEAD - 0.07)
         for ((at, wide, high) in listOf(hint, back, inKitchen)) (at - eyes).let {
@@ -311,6 +311,8 @@ class LastSceneTest {
         }
         for ((name, thing) in outside) for (card in listOf(hint, back)) clear(card, thing, name)
         clear(inKitchen, cup, "cup")
+        // Before the wall, and before the jug on the board of the window.
+        assertTrue(HER_EYES.z + WAY_BACK_IN_KITCHEN.z > KITCHEN.inside + 0.15)
     }
 
     @Test

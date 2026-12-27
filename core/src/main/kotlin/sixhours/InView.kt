@@ -91,6 +91,15 @@ fun Garden.pageHidesBed(here: Spot, eyesHigh: Double, toPage: Vec, but: String? 
     }
 }
 
+/** The same for the sign of a bed: [toPage] and [toSign] lead from the player's eyes to the middle of each. */
+fun pageHidesSign(toPage: Vec, toSign: Vec): Boolean {
+    val page = pagePatch(toPage)
+    val middle = (page.left + page.right) / 2
+    val side = (atan2(toSign.x, -toSign.z) - middle).let { it - 2 * PI * Math.round(it / (2 * PI)) } + middle
+    val up = atan2(toSign.y, hypot(toSign.x, toSign.z))
+    return page.overlaps(Patch(side - SIGN_HALF_WIDE, side + SIGN_HALF_WIDE, up - SIGN_HALF_HIGH, up + SIGN_HALF_HIGH))
+}
+
 /** What a page takes up for eyes that it is turned to. [toPage] leads from them to its middle. */
 private fun pagePatch(toPage: Vec): Patch {
     val side = atan2(toPage.x, -toPage.z)

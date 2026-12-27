@@ -88,6 +88,14 @@ class PageWalksTest {
     }
 
     @Test
+    fun `it hides a sign that is right behind it, also behind the player, and none beside it`() {
+        val page = Vec(0.3, -0.3, -0.7)
+        assertTrue(pageHidesSign(page, page * 3.0))
+        assertTrue(pageHidesSign(Vec(0.02, -0.3, 0.8), Vec(-0.05, -1.0, 2.6)))
+        assertFalse(pageHidesSign(page, Vec(-0.6, -0.9, -2.1)))
+    }
+
+    @Test
     fun `what hides a bed is told alike by both ways to reckon it`() {
         for (level in LEVELS) {
             val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))

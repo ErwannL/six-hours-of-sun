@@ -11,15 +11,15 @@ val MIST_RINGS = listOf(0.0, 0.8, 2.0, 4.0, 7.5, 14.0, 26.0, 48.0, 95.0)
 
 private val MEADOW_NEAR = Tint(0.44, 0.55, 0.27)
 private val MEADOW_FAR = Tint(0.60, 0.72, 0.52)
-private val PALE = Tint(0.82, 0.90, 0.92)
+private val PALE = Tint(0.74, 0.84, 0.74)
 
-/** Its colour on ring [far], from 0, at the player's feet, to 1, and [around], from 0 to 1. Meadows and hedges can be guessed. */
+/** Its colour on ring [far], from 0, at the player's feet, to 1, and [around], from 0 to 1. Meadows and hedges can be guessed. While it spreads all of it is near, so only its rim is pale. */
 fun mistColour(far: Double, around: Double): Tint {
     val a = 2 * PI * around
     // Bands that never close to a ring: whoever turns sees another land.
     val bands = 0.5 * sin(far * 31 + 2.2 * sin(a * 2 + 0.7)) + 0.3 * sin(far * 57 + 1.9 * sin(a * 3)) + 0.2 * sin(a * 5 + far * 9)
     val land = MEADOW_NEAR.to(MEADOW_FAR, softly(far / 0.75)) * (1 + 0.13 * bands * softly(far / 0.3))
-    return land.to(PALE, softly((far - 0.68) / 0.3))
+    return land.to(PALE, softly((far - 0.88) / 0.12))
 }
 
 /** What the hour makes of it, to be multiplied with its colour. */
