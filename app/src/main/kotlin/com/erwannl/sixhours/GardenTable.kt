@@ -121,7 +121,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     // The hour of the first morning, which goes by while the first garden comes up.
     var dawn by remember { mutableStateOf(Visit.sunrise()) }
     val openingNow by rememberUpdatedState(opening)
-    TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside, { thieves.watch.show(it) }) { moment.skip(takesSun = true) }
+    TourOnTable(tour, game, scene, sounds, { standing }, { letter.ink >= 1f && !game.answering }, opening, onStepInside, { thieves.watch.show(it) }) { moment.skip(takesSun = true) }
     GardenLooksForward(scene, sounds, opening)
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 

@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,14 +37,18 @@ import com.pico.spatial.ui.platform.metersToDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
 import sixhours.EYE
+import sixhours.Ghost
 import sixhours.LARGER
 import sixhours.Level
 import sixhours.TOUR_GARDEN
 import sixhours.Thing
+import sixhours.TourAct
 import sixhours.Vec
+import sixhours.fingersOnBed
+import sixhours.fingersOnPanel
+import sixhours.fingersOnSun
 import sixhours.landing
 import sixhours.tippedTo
 
@@ -71,6 +74,7 @@ private class TourHand(
     private val scene: Scene,
     private val sounds: Sounds,
     private val builtNow: () -> Int,
+    private val letterNow: () -> Boolean,
     private val openingNow: () -> Boolean,
     private val onAsk: (String) -> Unit,
     private val onStepInside: () -> (() -> Unit)?,
@@ -83,6 +87,40 @@ private class TourHand(
 
     override val opening
         get() = openingNow()
+
+    override val letterOpen
+        get() = letterNow()
+
+    private var light: GhostHand? = null
+
+    /** Where the hand has the bed, or had it last. */
+    private var bedAt: Pair<Double, Double>? = null
+
+    override suspend fun loadHand() {
+        closeHand()
+        light = GhostHand(scene.root).also { it.load() }
+    }
+
+    override fun show(hand: Ghost?, act: TourAct) {
+        val light = light ?: return
+        val bed = (act as? TourAct.Ask)?.id ?: (act as? TourAct.Carry)?.id
+        val tips =
+            when {
+                act == TourAct.StepIn -> fingersOnPanel()
+                act is TourAct.DrawSun -> fingersOnSun(game.sun.direction(game.hour), scene.stand)
+                // It is not there if the app was opened again.
+                bed != null -> (bedAt ?: game.garden.things.firstOrNull { it.id == bed }?.let { it.x to it.z })?.let { (x, z) -> fingersOnBed(x, z, scene.stand) }
+                else -> null
+            }
+        if (act !is TourAct.Carry) bedAt = null
+        light.show(hand.takeIf { tips != null }, tips ?: return)
+    }
+
+    override fun closeHand() {
+        light?.close()
+        light = null
+        bedAt = null
+    }
 
     override suspend fun fetch(level: Level) {
         scene.prepare(level.garden.things, level.place)
@@ -101,6 +139,7 @@ private class TourHand(
     }
 
     override fun takeSun() {
+        if (sun) return
         game.grab(placing = false)
         scene.grabSun(true)
         sun = true
@@ -123,6 +162,7 @@ private class TourHand(
         val landing = game.garden.landing(id, x, z)
         game.move(id, x, z)
         scene.carry(x, z, landing, game.garden[id])
+        bedAt = x to z
     }
 
     override fun letGo() {
@@ -156,6 +196,7 @@ fun TourOnTable(
     scene: Scene,
     sounds: Sounds,
     built: () -> Int,
+    letterOpen: () -> Boolean,
     opening: Boolean,
     onStepInside: (() -> Unit)?,
     onAsk: (String) -> Unit,
@@ -163,9 +204,14 @@ fun TourOnTable(
 ) {
     val openingNow by rememberUpdatedState(opening)
     val stepNow by rememberUpdatedState(onStepInside)
-    val hand = remember { TourHand(game, scene, sounds, built, { openingNow }, onAsk, { stepNow }) }
+    val hand = remember { TourHand(game, scene, sounds, built, letterOpen, { openingNow }, onAsk, { stepNow }) }
     // Before the table goes away, or the thing would be put down on a table that is gone.
-    DisposableEffect(Unit) { onDispose { hand.letGo() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            hand.letGo()
+            hand.closeHand()
+        }
+    }
     LaunchedEffect(Unit) {
         snapshotFlow {
                 when {
@@ -196,36 +242,6 @@ fun TourOnTable(
         tour.wanted = false
         delay(3000)
         tour.start()
-    }
-}
-
-/** Plays the tour in the full-size garden, if it is the tour that led here, once that stands [still]. */
-@Composable
-fun TourInside(tour: TourGuide, playing: Boolean, still: () -> Boolean, onPlay: () -> Unit, onLeave: () -> Unit) {
-    val playingNow by rememberUpdatedState(playing)
-    val play by rememberUpdatedState(onPlay)
-    val leave by rememberUpdatedState(onLeave)
-    LaunchedEffect(Unit) {
-        if (!tour.entering) return@LaunchedEffect
-        // Until then the table is still there, and this place cannot be left yet.
-        snapshotFlow { Visit.arrived }.first { it }
-        // Its words hang in the garden, and are not there while it grows.
-        while (!still()) withFrameNanos {}
-        snapshotFlow { tour.on }
-            .collectLatest { on ->
-                if (!on) {
-                    tour.steppedBack()
-                    return@collectLatest leave()
-                }
-                tour.playInside(
-                    playDay = {
-                        if (!playingNow) play()
-                        withTimeoutOrNull(2_000) { snapshotFlow { playingNow }.first { it } }
-                        snapshotFlow { playingNow }.first { !it }
-                    },
-                    leave = { leave() },
-                )
-            }
     }
 }
 
@@ -287,7 +303,9 @@ fun TourPage(tour: TourGuide, game: Game, opening: Boolean) =
                 Words(game.level.title, 32, weight = FontWeight.Bold, book = true)
             }
             Beds(game)
-            Words(
+            // The hand of the tour is about to press this. For anybody else it is one more way out, as the whole page is.
+            if (tour.stepsIn) WayOn(if (opening) "Opening the garden..." else "Step into the garden", Modifier.fillMaxWidth().height(84.dp)) { tour.stop() }
+            else Words(
                 if (opening) "Opening the garden..." else "The tour plays by itself. Your game is kept as you left it.",
                 22,
                 Modifier.fillMaxWidth(),

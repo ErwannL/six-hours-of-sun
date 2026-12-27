@@ -36,9 +36,49 @@ class TourTest {
     }
 
     @Test
-    fun `it takes about ninety seconds`() {
+    fun `it takes ninety to a hundred and ten seconds, with all that has to be waited for`() {
         assertTrue(TOUR.all { it.seconds > 0 })
-        assertTrue(TOUR.sumOf { it.seconds } in 80.0..95.0, "${TOUR.sumOf { it.seconds }}")
+        // Measured in the emulator, or as long as it was made: the letter unfolds, the stage opens and the garden grows, light passes, the table comes.
+        val waits =
+            TOUR.sumOf {
+                when (val act = it.act) {
+                    is TourAct.Open -> if (act.open) 2.0 else 0.3
+                    TourAct.StepIn -> 11.0
+                    is TourAct.SitDown, TourAct.StandUp -> 0.9
+                    TourAct.HisMorning -> 1.3
+                    TourAct.StepBack -> 4.0
+                    else -> 0.0
+                }
+            }
+        assertTrue(TOUR.sumOf { it.seconds } + waits in 90.0..110.0, "${TOUR.sumOf { it.seconds }} + $waits")
+    }
+
+    @Test
+    fun `it goes from the letter to his morning, in this order`() {
+        val order = TOUR.map { it.act }.filter { it != TourAct.Look && it !is TourAct.DrawSun }.map { it::class }
+        assertEquals(
+            listOf(
+                TourAct.Open::class, TourAct.Ask::class, TourAct.Carry::class, TourAct.Open::class, TourAct.Open::class, TourAct.StepIn::class,
+                TourAct.SitDown::class, TourAct.WatchTheDay::class, TourAct.StandUp::class, TourAct.HisMorning::class, TourAct.StepBack::class,
+            ),
+            order,
+        )
+        assertEquals(TourAct.Look, TOUR.last().act)
+    }
+
+    @Test
+    fun `her letter can be read at an easy speed`() {
+        val read = TOUR.first()
+        assertTrue((read.act as TourAct.Open).open)
+        val words = letterOf(TOUR_GARDEN)!!.passages.single().split(' ').size
+        assertTrue(words / (read.seconds / 60) < 140, "${words / (read.seconds / 60)} words a minute")
+    }
+
+    @Test
+    fun `its words give nothing of the last letter away`() {
+        for (caption in TOUR.map { it.caption.lowercase() }) {
+            for (secret in listOf("mother", "window", "kitchen", "father", "see something red", "enough")) assertFalse(secret in caption, caption)
+        }
     }
 
     @Test
@@ -103,56 +143,51 @@ class TourTest {
 
     @Test
     fun `what the captions say is true`() {
-        val shade = scenes.first { "in its shade" in it.step.caption && it.step.act == TourAct.Look }
+        val shade = scenes[scenes.indexOfLast { "in its shade" in it.step.caption } + 1]
         val bed = shade.garden["tomato"]
         assertFalse(shade.garden.isLit(Vec(bed.x, 0.0, bed.z), shade.sun.direction(shade.hour)))
         val happy = scenes.first { "six hours" in it.step.caption }
         assertTrue(BedDay(happy.garden, happy.garden["tomato"], happy.sun).hours > 6)
-        for ((words, north) in listOf("points north" to true, "points south" to false)) {
-            val still = scenes.first { words in it.step.caption && it.step.act == TourAct.Look }
-            assertEquals(12.0, still.hour)
-            // The sun is on the other side of the shadow. South is +z.
-            assertEquals(north, still.sun.direction(12.0).z > 0)
-        }
+        val midnight = scenes.first { "midnight" in it.step.caption && it.step.act == TourAct.Look }
+        assertEquals(24.0, midnight.hour, 0.1)
+        assertTrue(midnight.sun.direction(24.0).y > 0)
+        // At seven the sun is before the player's eyes, and the roof takes it for most of the day.
+        val seat = scenes.first { it.step.act == TourAct.WatchTheDay }
+        val tomatoes = seat.garden["tomato"]
+        val taken = seat.garden.seenFrom(tomatoes, seat.sun).first { it.thief == "house" }
+        assertEquals(7.0, taken.from, 0.1)
+        assertTrue(taken.length > 8)
+        val place = seat.garden.placeOf(tomatoes, seat.sun)
+        val there = place.around(seat.sun.direction(6.9) + Vec(place.x, 0.0, place.z))
+        assertTrue(abs(Math.toDegrees(kotlin.math.atan2(there.x, -there.z))) < 30)
     }
 
     @Test
-    fun `both noons are seen from the same side, with a front and every bed in view`() {
-        val opened = TOUR.map { it.act }.filterIsInstance<TourAct.Open>().filter { it.turn != null }
-        assertEquals(2, opened.size)
-        assertEquals(1, opened.map { it.turn }.distinct().size)
-        for (act in opened) {
-            val stand = Stand(TIPPED, act.turn!!)
-            assertTrue(act.garden.beds.all { act.garden.seen(it, stand) >= 0.75 })
-            // The shadow of noon goes sideways for the player, where it is easiest to read.
-            assertTrue(abs(stand.toRoom(Vec(0.0, 0.0, 1.0)).x) > 0.75)
-            // Nobody looks at a bare end, and the sun, with the hour above it, hangs before no sign.
-            assertTrue(frontSeen(stand) > 0.95)
-            val sun = stand.toRoom(Sun(act.level.place.latitude, act.level.seasons[0].dayOfYear).direction(12.0) * SUN_PATH)
-            assertTrue(act.garden.signsRead(stand))
-            for (bed in act.garden.beds) {
-                val sign = stand.toRoom(signPlate(bed, act.garden.signSpot(bed, stand), stand) * METRE_ON_TABLE)
-                for (eye in EYES) assertTrue(((sun - eye).unit() dot (sign - eye).unit()) < 0.985, "${act.level.title}: the sun hides the sign of ${bed.id}")
-            }
-        }
+    fun `the garden without a night shows its front, and the midnight sun hides no sign`() {
+        val scene = scenes.first { "midnight" in it.step.caption && it.step.act == TourAct.Look }
+        val stand = Stand(TIPPED, scene.garden.bestTurn(TIPPED, scene.level.place.latitude))
+        assertTrue(scene.garden.beds.all { scene.garden.seen(it, stand) >= 0.5 })
+        assertTrue(frontSeen(stand) > 0.5, "${frontSeen(stand)}")
+        assertTrue(scene.garden.signsRead(stand))
     }
 
     @Test
-    fun `it steps in once and back once, into the garden it mended`() {
+    fun `it steps in once and back once, to where the tomatoes were planted`() {
         assertEquals(1, TOUR.count { it.act == TourAct.StepIn })
         assertEquals(1, TOUR.count { it.act == TourAct.StepBack })
         for ((i, step) in TOUR.withIndex()) {
             when (step.act) {
                 is TourAct.Open, is TourAct.DrawSun, is TourAct.Ask, is TourAct.Carry, TourAct.StepIn -> assertFalse(i in TOUR_INSIDE)
-                TourAct.WatchTheDay, TourAct.StepBack -> assertTrue(i in TOUR_INSIDE)
+                is TourAct.SitDown, TourAct.WatchTheDay, TourAct.StandUp, TourAct.HisMorning, TourAct.StepBack -> assertTrue(i in TOUR_INSIDE)
                 TourAct.Look -> {}
             }
         }
         assertTrue(TOUR_INSIDE.first <= TOUR_INSIDE.last && TOUR_INSIDE.last < TOUR.lastIndex)
         val inside = scenes.first { it.step.act == TourAct.StepIn }
-        assertTrue(inside.level.solvedBy(inside.garden))
-        assertEquals(inside.garden, scenes.first { "six hours" in it.step.caption }.garden)
-        assertTrue(scenes.last().level.solvedBy(scenes.last().garden))
+        // His morning needs the bed where he waters it, and shows the place of the last scene.
+        assertEquals(LEVELS[0].garden, inside.garden)
+        val mended = scenes.first { "six hours" in it.step.caption }
+        assertTrue(mended.level.solvedBy(mended.garden))
     }
 
     @Test

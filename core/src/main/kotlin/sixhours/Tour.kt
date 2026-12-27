@@ -34,8 +34,17 @@ sealed interface TourAct {
     /** From the table into the full-size garden. */
     data object StepIn : TourAct
 
-    /** The day goes by around the player, until sunset. */
+    /** Takes the place of the bed [id], three times smaller. */
+    data class SitDown(val id: String) : TourAct
+
+    /** The day of that bed goes by around the player, until sunset. */
     data object WatchTheDay : TourAct
+
+    /** Back to the player's own size. */
+    data object StandUp : TourAct
+
+    /** Seen from further off, early on a summer's day: somebody waters four tomatoes. It is not said who, or why there. */
+    data object HisMorning : TourAct
 
     /** Back to the table. */
     data object StepBack : TourAct
@@ -55,47 +64,38 @@ val INTO_THE_LIGHT = TourAct.Carry("tomato", x = -1.25, z = -2.5, byX = -0.5, by
 
 private val HOME = LEVELS[0]
 
-/** The first garden as the tour leaves it. */
-private val MENDED = HOME.garden.move(INTO_THE_LIGHT.id, INTO_THE_LIGHT.x, INTO_THE_LIGHT.z)
-
-private val NORTHERN = LEVELS.first { it.title == "North of here" }
-private val SOUTHERN = LEVELS.first { it.title == "Upside down" }
-
-/** North is on the player's right: so the shadows of noon point right in one garden and left in the other. The houses show their fronts. */
-private const val NORTH_ON_THE_RIGHT = 230.0
-
-/** The southern garden with its beds beside the house, as this side of it asks: where they were planted, the house hides one of them. */
-private val SOUTHERN_NOON = SOUTHERN.garden.move("tomato", 2.0, 1.5).move("fern", 2.25, -2.0)
+private val NIGHTLESS = LEVELS.first { it.title == "The sun that never sets" }
 
 /**
- * The tour that plays itself, in about 90 seconds: one garden is mended, two others show that the shadows of
- * the south point the other way, and then the player stands in the first one at its true size.
+ * The tour that plays itself. One garden is mended on the table, and one shows a sun that never sets. Then the player
+ * stands where the tomatoes were planted at first: only there the sun goes behind the roof before their eyes, and
+ * whoever waters them comes there too. That morning is as much as the tour gives away of the last letter.
  */
 val TOUR: List<TourStep> =
     listOf(
         // Somebody first, and then what it is about: her letter lies open until the sun is taken.
-        TourStep(TourAct.Open(HOME, open = true), 6.0, "Odile's father picks four tomatoes a year."),
-        TourStep(TourAct.DrawSun(7.0), 2.0, "Take the sun, and the shadows follow."),
-        TourStep(TourAct.DrawSun(17.0), 7.0, "Take the sun, and the shadows follow."),
-        TourStep(TourAct.DrawSun(12.0), 2.5, "The house keeps the tomatoes in its shade."),
-        TourStep(TourAct.Look, 1.5, "The house keeps the tomatoes in its shade."),
-        TourStep(TourAct.Ask("tomato"), 5.0, "A tap shows who takes their sun."),
-        TourStep(INTO_THE_LIGHT, 4.5, "So we carry them into the light."),
+        TourStep(TourAct.Open(HOME, open = true), 8.5, "Odile sends you a garden and a letter."),
+        TourStep(TourAct.DrawSun(7.0), 2.8, "Take the sun, and the shadows follow."),
+        TourStep(TourAct.DrawSun(17.0), 6.0, "Take the sun, and the shadows follow."),
+        TourStep(TourAct.DrawSun(12.0), 3.6, "The house keeps the tomatoes in its shade."),
+        TourStep(TourAct.Ask("tomato"), 4.4, "A tap shows who takes their sun."),
+        TourStep(INTO_THE_LIGHT, 5.6, "So we carry them into the light."),
         // The game itself celebrates here, with a golden day of about six seconds, and her answer comes.
-        TourStep(TourAct.Look, 7.0, "Over six hours of sun: happy tomatoes!"),
-        TourStep(TourAct.Open(NORTHERN, turn = NORTH_ON_THE_RIGHT), 2.0, "Edinburgh at noon: every shadow points north."),
-        TourStep(TourAct.DrawSun(12.0), 2.5, "Edinburgh at noon: every shadow points north."),
-        TourStep(TourAct.Look, 3.0, "Edinburgh at noon: every shadow points north."),
-        TourStep(TourAct.Open(SOUTHERN, SOUTHERN_NOON, turn = NORTH_ON_THE_RIGHT), 2.0, "Melbourne at noon: every shadow points south."),
-        TourStep(TourAct.DrawSun(12.0), 2.5, "Melbourne at noon: every shadow points south."),
-        TourStep(TourAct.Look, 3.0, "Melbourne at noon: every shadow points south."),
-        TourStep(TourAct.Open(HOME, MENDED), 2.0, "Now let us step into our garden."),
-        TourStep(TourAct.DrawSun(9.5), 1.5, "Now let us step into our garden."),
-        TourStep(TourAct.StepIn, 9.0, "Now let us step into our garden."),
+        TourStep(TourAct.Look, 6.5, "Over six hours of sun: happy tomatoes!"),
+        TourStep(TourAct.Open(NIGHTLESS), 1.2, "Up in Tromsø, the sun shines at midnight."),
+        TourStep(TourAct.DrawSun(23.95), 7.0, "Up in Tromsø, the sun shines at midnight."),
+        TourStep(TourAct.Look, 0.8, "Up in Tromsø, the sun shines at midnight."),
+        TourStep(TourAct.Open(HOME), 1.6, "Now step in, to where he planted them."),
+        TourStep(TourAct.StepIn, 2.4, "Now step in, to where he planted them."),
         TourStep(TourAct.Look, 3.5, "The same garden, at its true size."),
-        TourStep(TourAct.WatchTheDay, 17.0, "The same sun passes over your head."),
-        TourStep(TourAct.StepBack, 4.0, "And back to the table."),
-        TourStep(TourAct.Look, 4.5, "Now it is your turn. Enjoy the sun."),
+        TourStep(TourAct.SitDown("tomato"), 3.5, "Sit where the tomatoes stand."),
+        TourStep(TourAct.WatchTheDay, 12.0, "At seven, the roof takes their sun."),
+        TourStep(TourAct.StandUp, 2.2, "Stand up, and all is small again."),
+        TourStep(TourAct.Look, 1.4, "Stand up, and all is small again."),
+        TourStep(TourAct.HisMorning, 9.0, "At dawn, somebody waters them."),
+        // He is there until the table has come.
+        TourStep(TourAct.StepBack, 0.3, "At dawn, somebody waters them."),
+        TourStep(TourAct.Look, 3.5, "Now it is your turn."),
     )
 
 /** The steps that happen in the full-size garden. [TourAct.StepBack] is the last of them. */

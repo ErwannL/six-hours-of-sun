@@ -134,9 +134,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     }
     val thieves = remember { InsideThieves(game, scene) }
     val seat = remember { BedView(game, scene, thieves) }
+    val scope = rememberCoroutineScope()
+    val dawn = remember { HisMorning(context, scene, sounds, scope) }
     val haptics = rememberHaptics()
     val hand = remember { InsideHand(game, scene, sounds, haptics, thieves) }
-    val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
@@ -169,7 +170,15 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             // From the place of a bed the way back leads through their own.
             val satInBed = seat.bed != null
             seat.standUp()
-            while (!seat.still) withFrameNanos {}
+            while (!seat.still || !dawn.still) withFrameNanos {}
+            if (dawn.on) {
+                // He stays until there is a table, and then the sky hides him.
+                launch { onLeave() }
+                return@launch onBack { showTable ->
+                    scene.showPages(false)
+                    scene.goBehindTheSky(showTable)
+                }
+            }
             scene.depart(game.tableTurn, back = true)
             launch {
                 // The system puts the table where the head points when it opens. In a bed one looks up at the sun, so
@@ -203,7 +212,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         hand.release()
         seat.standUp()
     }
-    TourInside(tour, playing, { scene.atRest }, onPlay = { playing = true }, onLeave = ::leave)
+    TourInside(tour, game, scene, seat, dawn, playing, onLeave = ::leave)
 
     DisposableEffect(Unit) {
         onDispose {
@@ -213,6 +222,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             sounds.close()
             scene.close()
             thieves.close()
+            dawn.close()
         }
     }
     LaunchedEffect(Unit) {
@@ -270,10 +280,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Visit.steps.done("inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
+        snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { game.sun.direction(game.hour) }
+        snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }
             .conflate()
             .collect { scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }) }
     }

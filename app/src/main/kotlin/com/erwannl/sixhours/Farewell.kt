@@ -69,6 +69,20 @@ suspend fun InsideScene.sayFarewell(showTable: () -> Unit) {
     }
 }
 
+/** How long the sky takes to hide a garden that is not small again, and then to go from the room, in seconds. */
+private const val CLOSES = 0.4
+private const val GOES = 0.7
+
+/** The garden goes behind the sky, and [showTable] is called when the table may come. For whoever is not at their own place in it. */
+suspend fun InsideScene.goBehindTheSky(showTable: () -> Unit) {
+    animate(CLOSES) { sky.cover(it.toFloat()) }
+    land.enabled = false
+    showTable()
+    sky.cover(0f)
+    sky.appear(1f, 0f)
+    animate(GOES) { sky.appear(1 - it.toFloat(), 0f) }
+}
+
 /** Golden light and petals over the table that has just come, until the player goes on: [busy]. */
 suspend fun Scene.welcomeBack(busy: () -> Boolean) {
     try {
