@@ -76,7 +76,7 @@ class SkyDome {
     private val glow = unlit(BlendingMode.ADD)
     private val meshes =
         listOf(
-            kept("clouds") { domeMesh(CLOUDS, "clouds") },
+            kept("clouds") { domeMesh(CLOUDS, "clouds", whole = true) },
             kept("sky") { domeMesh(SKY, "sky", lowest = -90) },
             kept("sun") { MeshResource.createSphere(SUN_SIZE) },
             kept("light around the sun") { squareMesh(GLOW_SIZE) },
@@ -343,10 +343,18 @@ private fun unlit(mode: BlendingMode) =
     }
 
 /**
- * A ball seen from inside. Its picture goes around from north by east, and from the horizon at the bottom
- * to straight up at the top. Below the horizon the lowest line goes on, down to [lowest] degrees.
+ * Where the direction [around] is in a picture of the sky, from 0 to 1. In the small one that [SkyDome.paintAir] makes the
+ * first and the last column are the same direction, so it goes from the middle of the one to the middle of the other.
  */
-fun domeMesh(radius: Float, name: String, lowest: Int = -12): MeshResource {
+internal fun aroundPicture(around: Double, whole: Boolean): Float =
+    if (whole) (around / (2 * PI)).toFloat() else ((0.5 + around / (2 * PI) * (ACROSS - 1)) / ACROSS).toFloat()
+
+/**
+ * A ball seen from inside. Its picture goes around from north by east, and from the horizon at the bottom
+ * to straight up at the top. Below the horizon the lowest line goes on, down to [lowest] degrees. A picture that goes
+ * [whole] around, like that of the clouds, ends where it begins: with a piece left out, its clouds would be cut in the north.
+ */
+fun domeMesh(radius: Float, name: String, lowest: Int = -12, whole: Boolean = false): MeshResource {
     val sides = 48
     val rows = 24
     val points =
@@ -369,9 +377,8 @@ fun domeMesh(radius: Float, name: String, lowest: Int = -12): MeshResource {
             tangents = emptyList(),
             uv0 =
                 points.map { (height, around) ->
-                    // To the middle of the outer pixels, never past them.
                     Vector2(
-                        ((0.5 + around / (2 * PI) * (ACROSS - 1)) / ACROSS).toFloat(),
+                        aroundPicture(around, whole),
                         ((0.5 + (height / (PI / 2)).coerceAtLeast(0.0) * (UP - 1)) / UP).toFloat(),
                     )
                 },

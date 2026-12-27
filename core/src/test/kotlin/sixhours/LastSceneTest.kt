@@ -1,6 +1,7 @@
 package sixhours
 
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -137,7 +138,7 @@ class LastSceneTest {
             val a = fatherAt(day, from, sun)
             val b = fatherAt(day, to, sun)
             assertTrue(abs(a.at.x - b.at.x) < 0.12, "$from: ${a.at.x} to ${b.at.x}")
-            assertTrue(a.shape in 0 until SHAPES)
+            assertTrue(a.shape in 0 until FACES)
         }
         assertEquals(listOf(false, false, true, true), (0 until FOUR).map { day -> hours.any { fatherAt(day, it, sun).greets() } })
         assertTrue(hours.filter { it > HE_IS_GONE }.all { fatherAt(3, it, sun).there == 0.0 })
@@ -163,7 +164,7 @@ class LastSceneTest {
             if (scene.sunAt(hour, sun)) {
                 scene.nextDay()
                 hour = sun.sunrise
-                seconds += 1.3
+                seconds += 1.8
             }
         }
         assertEquals(Part.CALLS, scene.part)
@@ -203,15 +204,148 @@ class LastSceneTest {
         assertFalse(garden.seenFromKitchen(HER_EYES.x + way.x * 1.15, HER_EYES.z + way.z * 1.15))
     }
 
+    private val spot = BEHIND_THE_HOUSE
+
+    /** How far to the right and how far up the player sees this, in degrees, from the middle of what they look at. */
+    private fun seen(at: Vec) = Math.toDegrees(atan2(at.x, -at.z)) to Math.toDegrees(atan2(at.y - EYE_HEIGHT, hypot(at.x, at.z)))
+
     @Test
-    fun `a pot never stands in a wall or on the player`() {
-        val spot = BEHIND_THE_HOUSE
-        for (i in -30..30) for (j in -30..30) {
-            val at = garden.placeForPot(i * 0.2, j * 0.2, spot)
-            assertTrue(abs(at.x) < PLOT / 2 && abs(at.z) < PLOT / 2)
-            for (thing in garden.things) if (thing.kind != Kind.BED) assertTrue(thing.distance(at.x, at.z) > 0.1, "$i $j: $at in ${thing.id}")
-            assertTrue(hypot(at.x - spot.x, at.z - spot.z) > 0.3)
+    fun `wherever a hand wants the pot, it stays before the player, out of every wall, and mostly in her sight`() {
+        var all = 0
+        var good = 0
+        val places = mutableSetOf<Vec>()
+        for (i in -60..60) for (j in -60..60) {
+            val at = garden.placeForPot(i * 0.2, j * 0.2)
+            for (thing in garden.things) if (thing.kind != Kind.BED) assertTrue(thing.distance(at.x, at.z) > 0.19, "$i $j: $at in ${thing.id}")
+            val (right, up) = seen(spot.around(at + Vec(0.0, 0.3, 0.0)))
+            assertTrue(right in -46.0..46.0 && up in -50.0..0.0, "$at is seen at $right, $up")
+            assertTrue(hypot(at.x - spot.x, at.z - spot.z) in 1.1..3.3, "$at")
+            // In the bed or out of it, never on its boards.
+            assertTrue(abs(maxOf(abs(at.x - bed.x) - bed.halfX, abs(at.z - bed.z) - bed.halfZ)) > 0.199, "$at")
+            assertEquals(at, garden.placeForPot(at.x, at.z).copy(y = at.y), "it stays where it is put")
+            if (i in -13..3 && j in -6..3) {
+                all++
+                if (garden.seenFromKitchen(at.x, at.z)) good++
+            }
+            places += at
         }
-        assertEquals(POT_WAITS, garden.placeForPot(POT_WAITS.x, POT_WAITS.z, spot))
+        assertTrue(good > 0.6 * all, "$good of $all")
+        assertTrue(places.size > 100)
+        assertEquals(POT_WAITS, garden.placeForPot(POT_WAITS.x, POT_WAITS.z))
+        assertTrue(garden.placeForPot(POT_BELONGS.x, POT_BELONGS.z).let { garden.seenFromKitchen(it.x, it.z) })
+    }
+
+    @Test
+    fun `the pot stays under the hand, however far away the pinch itself is`() {
+        val foot = spot.around(POT_WAITS)
+        for (far in listOf(2.4, 5.0, 14.0)) {
+            // The hand points at a wall behind the pot, and sweeps by twenty degrees to the right.
+            val held = foot + Vec(0.0, 0.3, 0.0)
+            val pot = PotInHand(foot, held, far)
+            val from = atan2(foot.x, -foot.z)
+            var at = foot
+            var last = Vec(sin(from) * far, 0.0, -cos(from) * far)
+            for (step in 1..40) {
+                val now = from + Math.toRadians(20.0) * step / 40
+                val next = Vec(sin(now) * far, 0.0, -cos(now) * far)
+                at = pot.move(next - last, swings = false)
+                last = next
+            }
+            assertEquals(20.0, seen(at).first - seen(foot).first, 3.5, "$far m")
+            assertEquals(hypot(foot.x, foot.z), hypot(at.x, at.z), 0.45, "$far m")
+        }
+        // The way of the hand alone turns the pot as it turns the sun: ninety centimetres for 45 degrees.
+        val swung = PotInHand(foot, foot + Vec(0.0, 0.3, 0.0), 14.0).move(Vec(0.3, 0.0, 0.0), swings = true)
+        assertTrue(seen(swung).first - seen(foot).first in 10.0..25.0, "$swung")
+    }
+
+    @Test
+    fun `whoever finds no place for the pot sees the end all the same`() {
+        val scene = LastScene()
+        assertFalse(scene.waits(1000.0, holds = false))
+        repeat(3) { scene.nextDay() }
+        scene.sunAt(HER_EVENING, sun)
+        scene.sitDown()
+        scene.standUp()
+        assertFalse(scene.waits(ALONE_FOR - 1, holds = false))
+        assertFalse(scene.waits(1.0, holds = true))
+        assertFalse(scene.waits(ALONE_FOR - 1, holds = false))
+        assertTrue(scene.waits(1.1, holds = false))
+        // Never out of a hand that has it.
+        assertFalse(scene.waits(TRIED_FOR, holds = true))
+        assertTrue(scene.waits(2.1, holds = false))
+        val at = garden.placeForPot(POT_BELONGS.x, POT_BELONGS.z)
+        assertTrue(scene.putDown(garden, at.x, at.z))
+    }
+
+    @Test
+    fun `the cards lie over no bed, no pot, no window and no cup`() {
+        // Each half as wide and as high as it is drawn: 430 by 84 and some 250 by 60 dots, 1250 to the metre.
+        val hint = Triple(HINT_AT, 0.172, 0.034)
+        val back = Triple(WAY_BACK_AT, 0.075, 0.018)
+        fun corners(x: ClosedFloatingPointRange<Double>, y: ClosedFloatingPointRange<Double>, z: ClosedFloatingPointRange<Double>) =
+            listOf(x.start, x.endInclusive).flatMap { i -> listOf(y.start, y.endInclusive).flatMap { j -> listOf(z.start, z.endInclusive).map { k -> Vec(i, j, k) } } }
+        val outside =
+            mapOf(
+                "bed" to corners(-2.25..-0.75, 0.0..1.2, 0.0..1.0),
+                "window" to corners(KITCHEN.x - KITCHEN.halfWide..KITCHEN.x + KITCHEN.halfWide, KITCHEN.low..KITCHEN.high, 0.99..1.0),
+                "pot" to corners(POT_WAITS.x - 0.2..POT_WAITS.x + 0.2, 0.0..0.9, POT_WAITS.z - 0.2..POT_WAITS.z + 0.2),
+            ).mapValues { (_, all) -> all.map { seen(spot.around(it)) } }
+        // The cup and its saucer, as models/window.py puts them on the table.
+        val cup = (0 until 24).flatMap { i -> (i * Math.PI / 12).let { a -> listOf(Vec(-1.1 + 0.075 * cos(a), 0.74, 1.57 + 0.075 * sin(a)), Vec(-1.1 + 0.065 * cos(a), 0.82, 1.57 + 0.065 * sin(a))) } }.map { seen(HER_VIEW.around(it) + Vec(0.0, EYE_HEIGHT - HER_EYES.y, 0.0)) }
+        fun clear(card: Triple<Vec, Double, Double>, thing: List<Pair<Double, Double>>, name: String) {
+            val (right, up) = seen(card.first)
+            val far = card.first.let { kotlin.math.sqrt((it - Vec(0.0, EYE_HEIGHT, 0.0)) dot (it - Vec(0.0, EYE_HEIGHT, 0.0))) }
+            val wide = Math.toDegrees(card.second / far / cos(Math.toRadians(up)))
+            val high = Math.toDegrees(card.third / far)
+            val beside = right - wide > thing.maxOf { it.first } || right + wide < thing.minOf { it.first }
+            val over = up - high > thing.maxOf { it.second } || up + high < thing.minOf { it.second }
+            assertTrue(beside || over, "$name: $right +- $wide, $up +- $high, and $thing")
+        }
+        for ((name, thing) in outside) for (card in listOf(hint, back)) clear(card, thing, name)
+        clear(back, cup, "cup")
+    }
+
+    @Test
+    fun `he passes the kitchen window, and takes his hat off where she can see him`() {
+        val all = (0..(SITS_FOR * 50).toInt()).map { it / 50.0 to passesBy(it / 50.0) }
+        assertTrue(all.first().second.there == 0.0 && all.last().second.there == 0.0)
+        val greets = all.filter { it.second.shape == SHAPES - 1 && it.second.there == 1.0 }
+        assertTrue(greets.last().first - greets.first().first in 1.8..3.5)
+        // His head and his hat are in the window, between the second tomato and the third.
+        for ((_, he) in greets) for (at in listOf(Vec(0.0, 1.6, 0.0), Vec(0.4, 1.9, 0.0))) assertTrue(KITCHEN.shows(HER_EYES, he.at + at))
+        val between = FOUR_TOMATOES.map { HER_EYES.x + (it.x - HER_EYES.x) * (HER_EYES.z - greets[0].second.at.z) / (HER_EYES.z - it.z) }
+        assertTrue(greets[0].second.at.x in between[1]..between[2], "$between")
+        // He comes from behind the shed, not out of nothing, and is in no wall.
+        val first = all.first { it.second.there > 0 }.second.at
+        assertTrue(garden["shed"].crossed(HER_EYES, (first + Vec(0.0, 1.2, 0.0) - HER_EYES).unit()) != null || !KITCHEN.shows(HER_EYES, first + Vec(0.0, 1.2, 0.0)))
+        for ((_, he) in all) assertTrue(garden.things.all { it.distance(he.at.x, he.at.z) > 0.2 }, "${he.at}")
+        for ((a, b) in all.dropWhile { it.second.there == 0.0 }.zipWithNext()) assertTrue(abs(a.second.at.x - b.second.at.x) < 0.05 && abs(a.second.there - b.second.there) < 0.1)
+    }
+
+    @Test
+    fun `a bee looks in, and keeps away from her eyes`() {
+        val way = (0..(SITS_FOR * 50).toInt()).map { beeAt(it / 50.0) }
+        assertTrue(way.first() == null && way.last() == null)
+        for (at in way.filterNotNull()) {
+            val to = at - HER_EYES
+            assertTrue(to dot to > 0.4 * 0.4, "$at")
+            if (at.z in KITCHEN.outside..KITCHEN.inside) assertTrue(abs(at.x - KITCHEN.x) < KITCHEN.halfWide && at.y in KITCHEN.low..KITCHEN.high, "$at")
+        }
+        assertTrue(way.filterNotNull().zipWithNext().all { (a, b) -> (b - a) dot (b - a) < 0.1 * 0.1 })
+    }
+
+    @Test
+    fun `nobody behind the curtain jumps`() {
+        assertEquals(0, herShape(0.0))
+        assertEquals(HERS - 1, herShape(1.0))
+        val all = (0..300).map { odileAt(it / 50.0) }
+        assertEquals(HERS + ODILES - 1, all.last().shape)
+        assertTrue(all.all { it.shape in HERS until HERS + ODILES })
+        // Out of sight at first, beside the window.
+        assertTrue(all.first().aside > KITCHEN.halfWide + 0.3)
+        assertEquals(0.0, all.last().aside)
+        for ((a, b) in all.zipWithNext()) assertTrue(abs(a.aside - b.aside) < 0.03)
+        for ((a, b) in all.dropWhile { it.aside > 0 }.zipWithNext()) assertTrue(b.shape - a.shape in 0..1, "$a, $b")
     }
 }

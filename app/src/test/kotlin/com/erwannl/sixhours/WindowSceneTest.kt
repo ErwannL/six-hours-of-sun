@@ -48,14 +48,25 @@ class WindowSceneTest {
 
     @Test
     fun `the pictures are there, and small`() {
-        for (name in listOf("window_her.jpg", "window_looks.jpg", "window_nobody.jpg", "window_now.jpg")) assertEquals(640 * 640, pixels(picture(name)), name)
+        assertEquals(640 * 640, pixels(picture("window_nobody.jpg")))
+        assertEquals(256 * 256, pixels(picture("kitchen_air.jpg")))
         assertEquals(2048 * 2048, pixels(picture("kitchen.jpg")))
         assertTrue(pixels(picture("window_light.jpg")) < 1024 * 1024)
         // How large a PNG is stands at its very beginning, and then that it can be seen through.
-        val father = ByteBuffer.wrap(picture("father.png"))
-        assertEquals(2 * father.getInt(20), father.getInt(16))
-        assertTrue(father.getInt(16) <= 2048)
-        assertEquals(6, father[25].toInt())
+        for ((name, wide) in listOf("father.png" to 1408, "window_who.png" to 1280)) {
+            val shapes = ByteBuffer.wrap(picture(name))
+            assertEquals(wide, shapes.getInt(16), name)
+            assertEquals(wide, shapes.getInt(20), name)
+            assertEquals(6, shapes[25].toInt(), name)
+        }
+    }
+
+    @Test
+    fun `the clouds go all the way round, and the small sky from pixel to pixel`() {
+        assertEquals(0f, aroundPicture(0.0, whole = true))
+        assertEquals(1f, aroundPicture(2 * Math.PI, whole = true))
+        assertEquals(0.5f / 144, aroundPicture(0.0, whole = false), 1e-6f)
+        assertEquals(143.5f / 144, aroundPicture(2 * Math.PI, whole = false), 1e-6f)
     }
 
     /** Whether a straight line from [from] to [to] goes through a triangle of the [room]. */

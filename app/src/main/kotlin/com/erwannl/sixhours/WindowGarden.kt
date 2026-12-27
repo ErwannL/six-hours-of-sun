@@ -47,14 +47,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EYE_HEIGHT
 import sixhours.FOUR
 import sixhours.FOUR_TOMATOES
-import sixhours.GroundAim
+import sixhours.HINT_AT
 import sixhours.HER_EVENING
 import sixhours.HER_EYES
 import sixhours.LEVELS
 import sixhours.LastScene
 import sixhours.Part
+import sixhours.PotInHand
+import sixhours.SITS_FOR
+import sixhours.Stretched
 import sixhours.Vec
 import sixhours.WATERS
+import sixhours.WAY_BACK_AT
 import sixhours.fatherAt
 import sixhours.greets
 import sixhours.pace
@@ -76,16 +80,26 @@ private const val TABLE_GOES = 450L
 /** After so many seconds without a hand the day goes on by itself. */
 private const val HANDS_OFF = 1.2f
 
-/** Nobody has to know what to do: after so many seconds the window opens, or she has seen enough, all the same. */
+/** Nobody has to know what to do: after so many seconds the window opens all the same. */
 private const val CALLS_FOR = 20f
-private const val SITS_FOR = 26f
 
 /** At the table: when the line comes, and from when on a pinch leads out again, in seconds. */
-private const val LINE_COMES = 3.5f
+private const val LINE_COMES = 2.2f
 private const val MAY_GO = 7f
 
 /** How long the pot waits before there are words about it, in seconds. */
-private const val POT_WAITS_FOR = 9f
+private const val POT_WAITS_FOR = 6f
+
+/** When she who came to the window has her hand on the curtain: then there is a last line. */
+private const val SAID_AT = 6f
+
+/** The sun goes on so many times a second when it goes by itself, and its sky is painted so often, in milliseconds. */
+private const val SUN_STEPS = 30
+private const val SKY_WAITS = 90L
+
+/** How long a night lasts behind the closed sky, in milliseconds, and how long it waits for what is made in it. */
+private const val NIGHT = 500L
+private const val NIGHT_WAITS = 1200L
 
 /** Years later it is evening too, so many hours before the sun goes down. */
 private const val BEFORE_SUNSET = 0.8
@@ -120,6 +134,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     var busy by remember { mutableStateOf(true) }
     var leaving by remember { mutableStateOf(false) }
     val since = remember { floatArrayOf(0f) }
+    val nights = remember { Nights { story.part != Part.SUMMER } }
 
     /** Closes the sky, lets [change] happen behind it, and opens it again. */
     fun behindTheSky(change: suspend () -> Unit) {
@@ -144,6 +159,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     fun night() = behindTheSky {
         story.nextDay()
         game.showHour(game.sun.sunrise)
+        nights.fall()
     }
     fun standUp() {
         if (busy || story.part != Part.SEATED) return
@@ -227,8 +243,16 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Visit.steps.done("at the window")
         try {
             scene.decorate()
-            window.furnishKitchen()
-            scene.sharpen { !busy && !leaving && !hand.holds }
+            launch {
+                try {
+                    scene.sharpen { !leaving && (nights.dark || story.part >= Part.NOW && !busy && !hand.holds) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "the garden keeps its small pictures", e)
+                }
+            }
+            window.furnishKitchen(nights::work)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -244,13 +268,19 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) {
         snapshotFlow { game.sun.direction(game.hour) }
             .conflate()
-            .collect { scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }) }
+            .collect {
+                scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) })
+                // The sun moves all the time here. A new sky for every frame is a new picture for every frame.
+                delay(SKY_WAITS)
+            }
     }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
         var time = 0f
         var red = 0
         var pouring = false
+        var unspent = 0f
+        var greeted = false
         while (true) {
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
@@ -276,7 +306,11 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             if (hand.holds) since[0] = 0f
             when (story.part) {
                 Part.SUMMER -> {
-                    if (since[0] > HANDS_OFF) game.showHour(game.hour + pace(story.day, game.hour) * seconds)
+                    unspent = if (since[0] > HANDS_OFF) unspent + seconds else 0f
+                    if (unspent >= 1f / SUN_STEPS) {
+                        game.showHour(game.hour + pace(story.day, game.hour) * unspent)
+                        unspent = 0f
+                    }
                     if (story.sunAt(game.hour, game.sun)) night()
                     if (story.part == Part.CALLS) {
                         since[0] = 0f
@@ -291,19 +325,32 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 }
                 Part.SEATED -> {
                     if (since[0] > LINE_COMES) pages.showLine(true, atTable = true)
+                    // His hat is off.
+                    if (window.isGreeted != greeted) {
+                        greeted = window.isGreeted
+                        if (greeted) sounds.play(Sound.HAPPY, FOUR_TOMATOES[1].metres())
+                    }
                     if (since[0] > SITS_FOR) standUp()
                 }
                 Part.NOW -> {
-                    if (since[0] > POT_WAITS_FOR) pages.showLine(true) else if (hand.holds) pages.showLine(false)
+                    if (hand.holds || window.goesHome) pages.showLine(false) else if (since[0] > POT_WAITS_FOR) pages.showLine(true)
+                    if (story.waits(seconds.toDouble(), hand.holds)) window.goHome()
+                    if (window.isHome && story.putDown(game.garden, window.potAt.x, window.potAt.z)) {
+                        sounds.play(Sound.SOLVED)
+                        since[0] = 0f
+                    }
                     // The window says when somebody there would see it.
-                    val seen = hand.holds && game.garden.seenFromKitchen(window.potAt.x, window.potAt.z)
+                    val seen = (hand.holds || window.goesHome) && game.garden.seenFromKitchen(window.potAt.x, window.potAt.z)
                     if (seen != window.calling) window.calling = seen
                 }
                 Part.SEEN -> {
                     window.calling = false
-                    pages.showLine(false)
+                    if (since[0] < SAID_AT) pages.showLine(false)
+                    else {
+                        words.value = "Now somebody sees it."
+                        pages.showLine(true)
+                    }
                     if (game.hour < game.sun.sunset - 0.12) game.showHour(game.hour + 0.11 * seconds)
-                    if (since[0] > 5f) pages.offerWayBack()
                 }
             }
         }
@@ -353,7 +400,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         },
                         onDragEnd = { if (hand.putDown(story)) sounds.play(Sound.SOLVED) else hand.release() },
                         onDragCancel = { hand.release() },
-                        onDrag = { if (!busy) hand.drag(it.dragAmount) },
+                        onDrag = { if (!busy) hand.drag(it.dragAmount, it.inputDevicePose?.rawPosition) },
                     )
                 }
                 .pointerInput(Unit) {
@@ -381,6 +428,34 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     )
 }
 
+/** What takes a frame or more is done [work] by work while the sky is closed for a night, or at once when no more nights come. */
+private class Nights(private val over: () -> Boolean) {
+    var dark by mutableStateOf(false)
+        private set
+    private var working = 0
+
+    /** Behind the closed sky: gives time for what waits, and does not end in the middle of it. */
+    suspend fun fall() {
+        dark = true
+        try {
+            delay(NIGHT)
+            withTimeoutOrNull(NIGHT_WAITS) { while (working > 0) withFrameNanos {} }
+        } finally {
+            dark = false
+        }
+    }
+
+    suspend fun work(task: suspend () -> Unit) {
+        while (!dark && !over()) delay(50)
+        working++
+        try {
+            task()
+        } finally {
+            working--
+        }
+    }
+}
+
 /** Without the headset's own text size, like all pages of the garden. */
 @Composable
 private fun Plainly(content: @Composable () -> Unit) =
@@ -402,8 +477,7 @@ private class WindowPages(private val scene: InsideScene) {
     private var gone = false
 
     fun carryWayBack(panel: Entity) {
-        // Low and to the side, within reach, where it stands before nothing.
-        panel.face(Vec(-0.56, EYE_HEIGHT - 0.52, -0.62).metres(), 0.7f)
+        panel.face(WAY_BACK_AT.metres(), 0.7f)
         back.addChild(panel)
         back.shown(true)
     }
@@ -421,18 +495,8 @@ private class WindowPages(private val scene: InsideScene) {
     fun showLine(on: Boolean, atTable: Boolean = false) {
         if (on == this.on || on && gone) return
         this.on = on
-        if (on) panel?.face((if (atTable) Vec(0.02, EYE_HEIGHT - 0.40, -0.64) else Vec(0.0, EYE_HEIGHT - 0.42, -1.1)).metres(), if (atTable) 0.9f else 1.1f)
+        if (on) panel?.face((if (atTable) Vec(0.02, EYE_HEIGHT - 0.40, -0.64) else HINT_AT).metres(), if (atTable) 0.9f else 1f)
         line.shown(on)
-    }
-
-    private var offered = false
-
-    /** The story is over: now it may be seen. */
-    fun offerWayBack() {
-        if (offered || gone) return
-        offered = true
-        back.position = Vec(0.42, 0.10, -0.12).metres()
-        back.shown(true, 1.1f)
     }
 
     fun hideAll() {
@@ -452,8 +516,9 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
     private val eyes = Vec(0.0, EYE_HEIGHT, 0.0)
     private var kind = InteractionKind.Unknown
     private var reach = ARM
-    private var aim: GroundAim? = null
-    private var at = eyes
+    private var pot: PotInHand? = null
+    private var stretched = Stretched()
+    private var lastHand: Vec? = null
     var holds by mutableStateOf(false)
         private set
 
@@ -467,31 +532,44 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
         val fingers = kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke
         reach = if (fingers || kind == InteractionKind.GazePinch || !clear) ARM else far.coerceAtLeast(0.6)
         Log.i(TAG, "at the window: grab in ${part()}, $kind, $far m away")
-        if (part() != Part.NOW) return
+        if (part() != Part.NOW || window.goesHome) return
+        stretched = Stretched()
+        lastHand = null
         val foot = scene.spot.around(window.potAt)
-        at = if (clear && place != null && window.isPot(entity)) place else foot + Vec(0.0, 0.3, 0.0)
-        aim = GroundAim(foot, at)
+        val held = if (clear && place != null && window.isPot(entity)) place else foot + Vec(0.0, 0.3, 0.0)
+        pot = PotInHand(foot, held, if (clear) far else (held - eyes).length())
         window.lift()
     }
 
-    fun drag(step: Offset3D) {
+    /** [by] is where the hand itself is, if the system tells. */
+    fun drag(step: Offset3D, by: Offset3D?) {
         if (!holds) return
         val given = (convert(step) ?: return) - (convert(Offset3D(0f, 0f, 0f)) ?: return)
         val moved = if (kind == InteractionKind.GazePinch) scene.head.pinched(given) else given
-        val aim = aim
-        if (aim == null) {
+        val pot = pot
+        if (pot == null) {
+            if (part() == Part.NOW) return
             val view = scene.view
             game.pushSun(view.toGarden(moved * (FASTER / reach)), view.toGarden(scene.head.ahead), view.toGarden(Vec(0.0, 0.0, -1.0)))
             return
         }
-        at += moved * if (kind == InteractionKind.GazePinch) (at - eyes).length() / ARM else 1.0
-        val foot = scene.spot.toGarden(aim.at(at))
+        val gaze = kind == InteractionKind.GazePinch
+        if (gaze) stretched.add(moved.length(), wayOfHand(by))
+        val foot = scene.spot.toGarden(if (kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke) pot.carry(moved) else pot.move(moved, swings = gaze && !stretched.isSo))
         window.carry(foot.x + scene.spot.x, foot.z + scene.spot.z)
+    }
+
+    /** How far the hand itself has gone since the last step, in metres. */
+    private fun wayOfHand(by: Offset3D?): Double? {
+        val now = by?.let(::convert)
+        val last = lastHand
+        lastHand = now
+        return if (now == null || last == null) null else (now - last).length()
     }
 
     /** True if somebody sees the pot where it stands now, and the story is over. */
     fun putDown(story: LastScene): Boolean {
-        val had = aim != null
+        val had = pot != null
         release()
         if (!had) return false
         val at = window.putDown()
@@ -501,8 +579,8 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
     fun release() {
         if (!holds) return
         holds = false
-        if (aim != null) window.putDown()
-        aim = null
+        if (pot != null) window.putDown()
+        pot = null
     }
 
     private fun convert(v: Offset3D): Vec? {

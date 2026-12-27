@@ -1,5 +1,5 @@
 """The last scene: the lit window of the kitchen seen from the garden, the kitchen seen from her chair, and what grows
-between the two. python3 window.py [pictures] [light] [kitchen] [plants] [pot], or nothing for all. DRAFT=1 for small pictures.
+between the two. python3 window.py [curtain] [people] [air] [light] [kitchen] [plants] [pot], or nothing for all. DRAFT=1 for small pictures.
 
 The kitchen lies behind the window that buildings.py cuts into the house of Toulon. Its middle is the foot of the wall
 under that window, y goes out into the garden. What the light does in it is painted once and for all, in kitchen.jpg."""
@@ -98,32 +98,12 @@ def drape(left, right, low, high, y, mat, folds, deep=0.02, hem=0.0, seed=1, thi
 # ---------------------------------------------------------------- the window from the garden
 
 
-def behind_the_curtain(name, shape, warm=1.0):
-    """What the garden sees of the kitchen: a lamp, a curtain before it, and who is between the two."""
+def curtain():
+    """What the garden sees of the kitchen: a lamp, and a curtain before it. Who is between the two, the game lays over it."""
+    name = "window_nobody"
     clear()
     scene = bpy.context.scene
     wide, high = 2 * HALF, TOP - SILL
-    # Where she sits comes out larger and higher on the cloth than she is, since the lamp stands lower behind her.
-    dots = 256 if DRAFT else 440
-    p = figures.grid(wide + 0.4, high + 0.4, -HALF - 0.2, SILL - 0.2, dots)
-    alpha = figures.soft(shape(p), 0.004)
-    card = bpy.data.images.new("card", alpha.shape[1], alpha.shape[0])
-    full = np.zeros((*alpha.shape, 4), np.float32)
-    full[..., 3] = alpha[::-1]
-    full[..., :3] = alpha[::-1, :, None] * 0.05
-    card.pixels.foreach_set(full.ravel())
-    card.pack()
-    who = Paint("who")
-    tex = who.node("ShaderNodeTexImage", image=card)
-    uv = who.node("ShaderNodeTexCoord").outputs["UV"]
-    who.put(tex.inputs[0], uv)
-    who.done("#1C1410", 1.0)
-    who.put(who.out.inputs["Alpha"], tex.outputs[1])
-    x, z = HALF + 0.2, high + 0.2
-    ob = solid([(-x, -0.40, SILL - 0.2), (x, -0.40, SILL - 0.2), (x, -0.40, SILL + z), (-x, -0.40, SILL + z)], [(0, 1, 2, 3)], who.mat)
-    layer = ob.data.uv_layers.new(name="UVMap")
-    for loop, at in zip(layer.data, ((0, 0), (1, 0), (1, 1), (0, 1))):
-        loop.uv = at
     # Two halves that nearly meet, held a little aside at the bottom of one of them.
     cloth = linen("#F7EEDC", 0.8)
     drape(-HALF - 0.08, 0.015, SILL - 0.05, TOP + 0.05, -0.17, cloth, 7, 0.017, seed=4)
@@ -134,8 +114,8 @@ def behind_the_curtain(name, shape, warm=1.0):
     box((0.05, 2.2, 2.6), (-1.7, -1.2, 1.3), wall)
     box((0.05, 2.2, 2.6), (1.7, -1.2, 1.3), wall)
     box((3.4, 2.2, 0.05), (0, -1.2, 2.55), wall)
-    lamp("POINT", (0.10, -1.75, 1.32), 38 * warm, "#FFB866", 0.07)
-    lamp("POINT", (0.45, -1.3, 2.15), 3 * warm, "#FFD3A0", 0.14)
+    lamp("POINT", (0.10, -1.75, 1.32), 38, "#FFB866", 0.07)
+    lamp("POINT", (0.45, -1.3, 2.15), 3, "#FFD3A0", 0.14)
     # Evening outside.
     lamp("AREA", (0, 4, 3.5), 26, "#A9B6E0", 4, (0, 0, 1.5))
     # The dark of the frame around it, and dust on the panes.
@@ -168,24 +148,47 @@ def behind_the_curtain(name, shape, warm=1.0):
     print(name, flush=True)
 
 
-def pictures():
-    # Mirrored: the garden looks at the window from the north, so that her left is its right. She looks to the east, where he stands.
-    larger = 1.42
+def shape_only(alpha, name):
+    """White, with the shape in what cannot be seen through: the game gives it the colour of the shade."""
+    px = np.dstack([np.full((*alpha.shape, 3), 255, np.uint8), (alpha * 255 + 0.5).astype("uint8")])
+    Image.fromarray(px, "RGBA").save(os.path.join(OUT, name), optimize=True)
 
-    def at(p, x, z, size):
-        q = p.copy()
-        q[..., 0] = (p[..., 0] - x) / size
-        q[..., 1] = (p[..., 1] - z) / size
-        return q
 
-    behind_the_curtain("window_her", lambda p: figures.woman(at(p, -0.14, -0.10, larger), 0.0))
-    behind_the_curtain("window_looks", lambda p: figures.woman(at(p, -0.14, -0.10, larger), 1.0))
-    behind_the_curtain("window_now", lambda p: figures.woman(at(p, -0.12, 0.02, 1.06), 0.15, stands=True))
-    behind_the_curtain("window_nobody", lambda p: np.full(p.shape[:-1], 1.0))
-    alpha = figures.father(128 if DRAFT else 256)
-    # White, with the shape in what cannot be seen through: the game gives it the colour of the shade.
-    h, w = alpha.shape
-    Image.fromarray(np.dstack([np.full((h, w, 3), 255, np.uint8), (alpha * 255 + 0.5).astype("uint8")]), "RGBA").save(os.path.join(OUT, "father.png"), optimize=True)
+def people():
+    shape_only(figures.father(), "father.png")
+    shape_only(figures.curtain(2 * HALF, TOP - SILL), "window_who.png")
+
+
+def air():
+    """What moves over her table: on the left the evening sun as it comes through the bars and the leaves, on the right the
+    steam of her cup. Both are light on black, to be added to what is there."""
+    side = 256
+    y, x = np.mgrid[0:side, 0 : side // 2] / side
+    x = x * 2
+    r = random.Random(8)
+    sun = np.ones_like(x)
+    # Bars, drawn out and soft, for the sun comes in low and from the side.
+    lean = x + 0.13 * (y - 0.5)
+    for at in (0.36, 0.67):
+        sun *= 1 - 0.75 * np.exp(-(((lean - at) / 0.022) ** 2))
+    sun *= 1 - 0.75 * np.exp(-(((y - 0.5) / 0.018) ** 2))
+    for _ in range(60):
+        cx, cy, turn, long = r.uniform(0, 1), r.uniform(0, 1), r.uniform(0, 3.1), r.uniform(0.06, 0.13)
+        u = (x - cx) * math.cos(turn) + (y - cy) * math.sin(turn)
+        v = (y - cy) * math.cos(turn) - (x - cx) * math.sin(turn)
+        sun *= 1 - 0.42 * np.clip(1.5 - np.hypot(u / long, v / (long * 0.42)) * 1.5, 0, 1)
+    edge = np.clip(np.minimum.reduce([lean - 0.08, 0.92 - lean, y - 0.04, 0.96 - y]) / 0.11, 0, 1)
+    sun *= edge * edge * (3 - 2 * edge)
+    # Two threads that wind about each other, and get wider and thinner as they rise.
+    high = 1 - y
+    steam = np.zeros_like(x)
+    for turn, off, much in ((0.0, 0.03, 1.0), (2.3, -0.05, 0.8), (4.1, 0.0, 0.5)):
+        middle = 0.5 + off + (0.04 + 0.15 * high) * np.sin(5.2 * high + turn) * high**0.5
+        wide = 0.030 + 0.10 * high
+        steam += much * np.exp(-(((x - middle) / wide) ** 2)) * (0.05 / wide) ** 0.7
+    steam *= np.clip(high / 0.10, 0, 1) * np.clip((0.97 - high) / 0.65, 0, 1) ** 1.3 * np.clip(np.minimum(x, 1 - x) / 0.12, 0, 1)
+    px = np.concatenate([sun[..., None] * np.array((0.50, 0.27, 0.09)), np.clip(steam, 0, 1)[..., None] * np.array((0.27, 0.25, 0.22))], 1)
+    write(px, "kitchen_air.jpg", 92)
 
 
 def light():
@@ -628,7 +631,7 @@ def pot():
     export([body, p.done("plants", plants.foliage_picture(), 0.8), fruit("red_1", (x, y, z), size, green)], os.path.join(OUT, "tomato_pot.glb"))
 
 
-ALL = {"pictures": pictures, "light": light, "kitchen": kitchen, "plants": four, "pot": pot}
+ALL = {"curtain": curtain, "people": people, "air": air, "light": light, "kitchen": kitchen, "plants": four, "pot": pot}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or ALL:
