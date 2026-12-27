@@ -19,27 +19,30 @@ class SunThieves(private val game: Game, private val scene: Scene) {
     /** Follows the game until the table closes. */
     suspend fun follow() = coroutineScope {
         launch {
-            snapshotFlow { Triple(watch.thieves, game.garden, game.tableTurn) }
-                .collect { (thieves, garden, turn) ->
+            snapshotFlow { Triple(watch.thieves, game.garden, game.tableTurn) to watch.chosen }
+                .collect { (now, chosen) ->
+                    val (thieves, garden, turn) = now
                     rays.show(thieves, garden, game.hour, game.sun.neverSets)
-                    names.show(thieves, garden, Stand(TIPPED, turn.toDouble()), game.sun.direction(game.hour))
+                    names.show(thieves, garden, Stand(TIPPED, turn.toDouble()), game.sun.direction(game.hour), chosen)
                 }
         }
         launch { snapshotFlow { game.hour }.collect { rays.showHour(it) } }
+        launch { snapshotFlow { watch.chosen.takeIf { !game.placing } }.collect { scene.showChosen(it) } }
+        launch {
+            // The first half of a hint points at its thing as a tap does.
+            snapshotFlow { game.hint?.takeIf { !game.placeShown && !game.touring }?.thingId }
+                .collect { id -> if (id != null) if (isBed(id)) watch.show(id) else watch.choose(id) }
+        }
         // Another garden, the tour, or a golden day that wants the table for itself.
         launch { snapshotFlow { game.page }.drop(1).collect { watch.dismiss() } }
         launch { snapshotFlow { game.solved }.collect { if (it) watch.dismiss() } }
     }
 
     /** The player took hold of something. */
-    fun grabbed(id: String?) = if (id != null && isBed(id)) watch.show(id) else watch.touch()
+    fun grabbed(id: String?) = if (id != null && isBed(id)) watch.show(id) else watch.taken(id)
 
-    /** A short pinch on a thing. True if it turns: a bed first shows its light. */
-    fun tapTurns(id: String): Boolean {
-        if (isBed(id)) return watch.tapTurns(id)
-        watch.touch()
-        return true
-    }
+    /** A short pinch on a thing. True if it turns: a bed first shows its light, and anything else what it takes. */
+    fun tapTurns(id: String) = if (isBed(id)) watch.tapTurns(id) else watch.tapTurnsThing(id)
 
     /** A short pinch on the lawn, at [spot] in the volume. A bed that is dug in cannot be taken, but it can be asked. */
     fun tappedLawn(spot: Vector3?) {

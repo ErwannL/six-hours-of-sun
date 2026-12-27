@@ -82,6 +82,10 @@ class Game {
     var hint: Hint? by mutableStateOf(null)
         private set
 
+    /** Whether the player asked again, for the place too. Until then the hint only says what is wrong. */
+    var placeShown by mutableStateOf(false)
+        private set
+
     private var solver: Pair<Level, Solver>? = null
     private val thinking = Mutex()
 
@@ -203,7 +207,7 @@ class Game {
     private fun show(index: Int, garden: Garden) {
         levelIndex = index
         dropped()
-        hint = null
+        clearHint()
         solver = null
         season = level.seasons[0]
         history = History(garden, if (own) 0 else level.leastMoves(garden))
@@ -222,6 +226,7 @@ class Game {
         val season: Season,
         val history: History,
         val hint: Hint?,
+        val placeShown: Boolean,
         val reading: Boolean,
         val answering: Boolean,
         val hour: Double,
@@ -245,7 +250,7 @@ class Game {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, hint, reading, answering, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress())
         // It waits with the rest of the player's game.
         putLetterAway()
     }
@@ -261,6 +266,7 @@ class Game {
         season = before.season
         history = before.history
         hint = before.hint
+        placeShown = before.placeShown
         reading = before.reading
         answering = before.answering
         hour = before.hour
@@ -334,11 +340,18 @@ class Game {
                 withContext(Dispatchers.Default) { known.second.hint(garden) }.also { if (this.level == level) solver = known }
             }
         // The player may have gone on in the meantime.
-        if (this.level == level && this.garden == garden) hint = found
+        if (this.level == level && this.garden == garden) hintIs(found)
     }
 
-    fun clearHint() {
-        hint = null
+    fun clearHint() = hintIs(null)
+
+    fun showPlace() {
+        placeShown = hint != null
+    }
+
+    private fun hintIs(found: Hint?) {
+        placeShown = false
+        hint = found
     }
 
     fun restart() {
@@ -370,7 +383,7 @@ class Game {
     }
 
     private fun forgetHint(before: Garden) {
-        if (garden != before && hint?.stillHelps(before, garden) == false) hint = null
+        if (garden != before && hint?.stillHelps(before, garden) == false) clearHint()
     }
 
     /** Writes down a garden that is solved, which it can only be with empty hands. */

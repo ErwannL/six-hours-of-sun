@@ -367,4 +367,28 @@ class GameTest {
         assertFalse(start.turn("tomato").isMovedFrom(start))
         assertTrue(start.move("tomato", 3.0, -1.5).isMovedFrom(start))
     }
+
+    @Test
+    fun `a hint first says what is wrong, and shows the place when asked again`() {
+        val game = Game()
+        game.showPlace()
+        assertFalse(game.placeShown)
+        runBlocking { game.hint() }
+        assertNotNull(game.hint)
+        assertFalse(game.placeShown)
+        game.showPlace()
+        assertTrue(game.placeShown)
+        game.clearHint()
+        assertFalse(game.placeShown)
+        // The next one begins at the beginning again, whatever became of the last.
+        runBlocking { game.hint() }
+        game.showPlace()
+        game.startTour()
+        game.open(1)
+        assertFalse(game.placeShown)
+        game.endTour()
+        assertTrue(game.placeShown)
+        runBlocking { game.hint() }
+        assertFalse(game.placeShown)
+    }
 }

@@ -100,4 +100,62 @@ class RayWatchTest {
         game.add(Kind.BED, Crop.FERN)
         assertNull(watch.thieves)
     }
+
+    @Test
+    fun `the first tap on a shed only chooses it, and the next one turns it`() {
+        game.open(2)
+        assertFalse(watch.tapTurnsThing("shed"))
+        assertEquals("shed", watch.chosen?.id)
+        // The rays are those of the bed that loses the most to it.
+        val lost = game.days.getValue(game.season).associate { (bed, day) -> bed.id to (day.thieves.lost["shed"] ?: 0.0) }
+        assertEquals(lost.maxBy { it.value }.key, watch.bed)
+        assertNotNull(watch.thieves)
+        watch.tick(0.2f)
+        assertFalse(watch.tapTurnsThing("shed"))
+        watch.tick(0.4f)
+        assertTrue(watch.tapTurnsThing("shed"))
+        assertEquals(0, game.moves)
+        repeat(30) { watch.tick(1f) }
+        assertNull(watch.chosen)
+        assertNull(watch.bed)
+        assertFalse(watch.tapTurnsThing("shed"))
+    }
+
+    @Test
+    fun `a shed that the hint wants turned turns at once, but only once the place was shown`() {
+        game.open(2)
+        val shed = game.garden["shed"]
+        assertTrue(watch.tapTurnsThing("shed", Hint("shed", shed.x, shed.z, !shed.turned)))
+        watch.dismiss()
+        assertFalse(watch.tapTurnsThing("shed", Hint("shed", shed.x + 1, shed.z, shed.turned)))
+    }
+
+    @Test
+    fun `asking for a bed ends the choice of a thing, and so does taking another one`() {
+        game.open(2)
+        watch.choose("shed")
+        watch.show("tomato")
+        assertNull(watch.chosen)
+        assertEquals("tomato", watch.bed)
+        // Whoever moves the shed wants to watch the light of the bed.
+        watch.taken("shed")
+        assertEquals("tomato", watch.bed)
+        watch.choose("shed")
+        watch.taken("shed")
+        assertEquals("shed", watch.chosen?.id)
+        watch.taken("house")
+        assertNull(watch.chosen)
+    }
+
+    @Test
+    fun `what a name says fits on its plate`() {
+        for (level in sixhours.LEVELS.indices) {
+            game.open(level)
+            for ((_, day) in game.days.values.flatten()) for (thing in game.garden.things.filter { it.crop == null }) {
+                val lines = chosenTakes(thing, day.thieves).lines()
+                assertTrue(lines.size == if (thing.turns) 2 else 1)
+                assertTrue(lines.all { it.length <= 17 }, "$lines")
+            }
+        }
+    }
 }

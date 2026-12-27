@@ -263,6 +263,10 @@ class LessonPlayTest {
         assertTrue(play.seconds < 40, "${play.seconds} s")
         // And it never comes again.
         assertFalse(needsLesson(play.game, play.steps))
+        // Once the golden day has gone by the page has nothing left to teach, and shows the stars.
+        assertTrue(play.steps.showing)
+        play.steps.solved()
+        assertFalse(play.steps.showing)
     }
 
     @Test

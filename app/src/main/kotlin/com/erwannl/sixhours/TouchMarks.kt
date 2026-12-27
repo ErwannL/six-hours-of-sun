@@ -71,6 +71,7 @@ class Marks(brass: Material, red: Material, light: Material) {
     private val landing = Outline(brass)
     private val blocked = Outline(red, cross = true)
     private val hint = Outline(light)
+    private val chosen = Outline(brass)
 
     /** The thing itself may hide the cross on the ground, so another one floats above it. */
     private val badge = Entity()
@@ -87,7 +88,7 @@ class Marks(brass: Material, red: Material, light: Material) {
         }
         badge.shadows(casts = false, receives = false)
         badge.enabled = false
-        listOf(landing.entity, blocked.entity, hint.entity, badge).forEach { entity.addChild(it) }
+        listOf(landing.entity, blocked.entity, hint.entity, chosen.entity, badge).forEach { entity.addChild(it) }
     }
 
     /** [standing] is where the game has the thing, [wanted] where the hand has it if that is not allowed. */
@@ -110,6 +111,9 @@ class Marks(brass: Material, red: Material, light: Material) {
     }
 
     fun hint(thing: Thing?) = if (thing == null) hint.hide() else hint.show(thing)
+
+    /** The thing that was tapped, and what the next tap is about. */
+    fun choose(thing: Thing?) = if (thing == null) chosen.hide() else chosen.show(thing)
 
     fun tick(seconds: Float, time: Float) {
         if (hint.entity.selfEnabled) hint.pulse(time)

@@ -237,6 +237,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                     game.answerComes()
                     moment.play()
                 }
+                // The first garden is solved, and its golden day was seen or sent away: the lesson is over.
+                if (solved && level == 0) firstSteps.solved()
             }
     }
     LaunchedEffect(Unit) {
@@ -378,7 +380,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             AttachmentPanel(PANEL) {
                 Box(Modifier.fades { pageAside.seen }.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
                     if (game.touring) TourPage(tour, game, opening)
-                    else Panel(game, firstSteps, opening, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
+                    else Panel(game, firstSteps, opening, thieves.watch.chosen, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
                 }
             }
             if (lesson != null) AttachmentPanel(NOTE) {
@@ -446,10 +448,11 @@ private const val BED_SIGN = "sign"
 private const val THIEF = "thief"
 private const val KNOWS_SUN = "knows the sun"
 
-/** The thing of the hint, where the hint wants it. */
+/** The thing of the hint: where it stands, and once the player asks for more, where the hint wants it. */
 private fun hinted(game: Game): Thing? {
     val hint = game.hint ?: return null
-    return game.garden.things.firstOrNull { it.id == hint.thingId }?.copy(x = hint.x, z = hint.z, turned = hint.turned)
+    val thing = game.garden.things.firstOrNull { it.id == hint.thingId }
+    return if (game.placeShown) thing?.copy(x = hint.x, z = hint.z, turned = hint.turned) else thing
 }
 
 /** Tells of every press, and leaves it to whatever was pressed, unless that is [blocked]. */
@@ -565,6 +568,7 @@ private class Hand(
     private var at = Vector3.ZERO
     private var travel = 0f
     private var releasedAt = 0L
+    private var tappedAt = 0L
 
     fun grab(entity: Entity?, start: Offset3D) {
         // A second hand does not take the first one's thing away unfinished.
@@ -599,6 +603,10 @@ private class Hand(
     fun tap(entity: Entity, spot: Offset3D) {
         // The end of a drag can look like a tap, and must not turn what was just put down.
         if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
+        // One pinch that trembles is not two, and must not cost two moves.
+        val now = SystemClock.uptimeMillis()
+        if (now - tappedAt < TWICE) return
+        tappedAt = now
         moment.skip()
         haptics.tap()
         lesson?.touched()

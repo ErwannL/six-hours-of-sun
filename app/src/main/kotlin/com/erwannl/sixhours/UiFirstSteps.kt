@@ -104,6 +104,11 @@ class FirstSteps(private val game: Game, context: Context) {
         if (reading) go(DONE)
     }
 
+    /** The bed is happy, and its golden day went by: there is nothing left to teach, and the stars can come. */
+    fun solved() {
+        if (showing) go(DONE)
+    }
+
     fun skip() {
         // Its letter was read above the lesson, and must not open again below it.
         game.putLetterAway()
@@ -201,7 +206,7 @@ fun FirstStepsCard(steps: FirstSteps, solved: Boolean) =
         Sketch(PLAY, Modifier.size(48.dp), Leaf)
         Column(Modifier.weight(1f)) {
             StepMarks(steps.step)
-            val why = if (solved) "The bed is happy! Press Play to see why." else "Press Play, and see when the sun reaches the bed."
+            val why = if (solved) "The bed is happy! Watch its day go by." else "Press Play, and see when the sun reaches the bed."
             Words(why, 22, weight = FontWeight.SemiBold, lines = 2)
         }
         Skip(steps)

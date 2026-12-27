@@ -66,6 +66,9 @@ class SixHoursApp : Application() {
 class TableShown {
     /** Whether a garden stands on it, and can be seen. */
     var stands by mutableStateOf(false)
+
+    /** The way in from here that failed, until the player tries again or goes on. */
+    var again: WayAgain? by mutableStateOf(null)
 }
 
 /** What the table and the full-size garden share. Each has an activity of its own, so it lives with the app. */
@@ -246,6 +249,13 @@ object Visit {
         ready = null
     }
 
+    /** There was no memory for the garden: it goes, and so does the country around it. Both come again when somebody asks. */
+    fun giveBack() {
+        drop()
+        models.leaveNoLand()
+        Runtime.getRuntime().gc()
+    }
+
     /**
      * Whether the first garden may be shown by a hand of light before there is a page: only to whoever opened the app by
      * its icon, and only until that is over. The table knows whether the player still needs it.
@@ -376,6 +386,9 @@ private fun Table() {
     fun stepInside() {
         if (opening) return
         opening = true
+        me.again = null
+        // By the time it has failed, nobody may know any more where it led.
+        val toWindow = Visit.atWindow != null
         Visit.tour.steppingInside()
         scope.launch {
             try {
@@ -396,11 +409,17 @@ private fun Table() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "the garden did not open", e)
+            } catch (e: OutOfMemoryError) {
+                Log.e(TAG, "no memory for the garden", e)
+                Visit.giveBack()
             }
             Visit.drop()
             Visit.turnToWindow(false)
+            // This table is still the way on, so nobody ever arrived. A tour sees to itself.
+            val missed = Visit.table === me && !Visit.arrived && !Visit.game.touring && !Visit.tour.calledOff
             Visit.tour.steppedBack()
             opening = false
+            if (missed) me.again = WayAgain(toWindow) { if (toWindow) Visit.lookOut() else stepInside() }
         }
     }
     fun goes() {
@@ -446,7 +465,19 @@ private fun Table() {
                 // They come one by one: all at once would hold up the table. What never comes is left out.
                 Visit.models.fetchQuietly(game.fullSize + MEADOW) { notNow() || game.touring }
                 while (Memory.short) delay(1000)
-                if (!game.placing && !game.touring && !opening && !Visit.inside && !Visit.teaching) Visit.prepareAhead(app)
+                if (!game.placing && !game.touring && !opening && !Visit.inside && !Visit.teaching) {
+                    try {
+                        Visit.prepareAhead(app)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "the garden is not made ahead", e)
+                    } catch (e: OutOfMemoryError) {
+                        // Nobody has asked for it yet. The table must stay.
+                        Log.e(TAG, "no memory to make the garden ahead", e)
+                        Visit.giveBack()
+                    }
+                }
             }
     }
     LaunchedEffect(Unit) {
@@ -519,7 +550,18 @@ private fun Inside() {
     }
     LaunchedEffect(Unit) {
         // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
-        if (scene == null) scene = prepareInside(app, atWindow ?: Visit.game, Visit.models) { !Visit.tour.calledOff }?.also { it.awaited = true }
+        if (scene == null) {
+            try {
+                scene = prepareInside(app, atWindow ?: Visit.game, Visit.models) { !Visit.tour.calledOff }?.also { it.awaited = true }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "the garden could not be made", e)
+            } catch (e: OutOfMemoryError) {
+                Log.e(TAG, "no memory for the garden", e)
+                Visit.giveBack()
+            }
+        }
         if (scene == null) return@LaunchedEffect navigator.closeStage()
         // A garden that is never seen, perhaps because the app was put away just now, must not keep the table waiting.
         if (withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.arrived }.first { it } } == null) {
