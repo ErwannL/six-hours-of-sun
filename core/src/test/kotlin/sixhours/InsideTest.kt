@@ -286,7 +286,7 @@ class InsideTest {
 
     @Test
     fun `whoever keeps pulling the sun to one side gets to that end of the day`() {
-        for (level in LEVELS) for (season in level.seasons) for (turn in listOf(0.0, -45.0, -90.0, 90.0, 180.0)) {
+        for (level in LEVELS) for (season in level.seasons) for (turn in listOf(0.0, -1.0, 1.0, -20.0, 20.0, -45.0, -90.0, 90.0, 180.0)) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
             if (sun.neverSets) continue
             val ends = listOf(1.0, -1.0).map { pulled(level, season.dayOfYear, 12.0, turn, it).last() }.sorted()

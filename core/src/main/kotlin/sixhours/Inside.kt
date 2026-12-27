@@ -453,21 +453,33 @@ fun Garden.spoiledBy(props: List<PropAt>, sun: Sun): List<PropAt> {
 private const val FLATTEST = 7.0
 private const val STEEPEST = 85.0
 
+/** So far below the eyes something has to be taken to be pulled along like a cloth on a table, in metres. */
+private const val WELL_BELOW = 0.5
+
 /**
- * Carries a thing over the ground for a hand that points at it from afar. The hand may have taken it by the
- * roof: what counts is by how much it turns, seen from the player's eyes, and the [foot] of the thing turns with
- * it. All places are around the player's feet.
+ * Carries a thing over the ground for a hand that points at it from afar. What was taken well below the eyes stays under
+ * the hand. A roof does not lie before the player like that: there it counts by how much the hand turns, seen from the
+ * player's eyes, and the [foot] of the thing turns with it. All places are around the player's feet.
  */
-class GroundAim(foot: Vec, private val grabbed: Vec) {
+class GroundAim(private val foot: Vec, private val grabbed: Vec) {
     private val side = sideOf(foot)
     private val up = upOf(foot)
+    private val below = EYE_HEIGHT - grabbed.y
 
     /** Where the foot of the thing goes when the hand points at [now]. */
     fun at(now: Vec): Vec {
+        if (below > WELL_BELOW) return foot + level(now) - level(grabbed)
         val down = Math.toRadians(Math.toDegrees(-(up + upOf(now) - upOf(grabbed))).coerceIn(FLATTEST, STEEPEST))
         val to = side + sideOf(now) - sideOf(grabbed)
         val far = EYE_HEIGHT / tan(down)
         return Vec(sin(to) * far, 0.0, -cos(to) * far)
+    }
+
+    /** Where the look to [v] meets the height at which the thing was taken. */
+    private fun level(v: Vec): Vec {
+        val down = (-upOf(v)).coerceIn(Math.toRadians(FLATTEST), Math.toRadians(STEEPEST))
+        val far = below / tan(down)
+        return Vec(sin(sideOf(v)) * far, 0.0, -cos(sideOf(v)) * far)
     }
 
     private fun sideOf(v: Vec) = atan2(v.x, -v.z)

@@ -103,7 +103,8 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
         val ahead = Vec(sight.x, 0.0, sight.z).unit()
         val right = step dot ahead.cross(UP)
         val noon = direction(12.0).z
-        val south = if (abs(noon) > 0.2) noon else if (abs(ahead.z) > 0.35) ahead.z else first.z
+        // A little below nothing is nothing.
+        val later = (if (abs(noon) > 0.2) noon else if (abs(ahead.z) > 0.35) ahead.z else first.z) > -0.05
         val steep = abs(latitude) < TROPICS
         var at = hour
         repeat(PUSHES) {
@@ -114,7 +115,7 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
             val hourly = (direction(at + 0.01) - direction(at - 0.01)) * 50.0
             val speed = sqrt(hourly dot hourly)
             var sideways = (side dot hourly) / speed
-            if (steep && abs(sideways) < LEANING) sideways = if (south >= 0) LEANING else -LEANING
+            if (steep) sideways = abs(sideways).coerceAtLeast(LEANING) * if (later) 1 else -1
             val upwards = (side.cross(sun) dot hourly) / speed
             at += (sideways * right + upwards * step.y) / PUSHES / speed
             if (!neverSets) at = at.coerceIn(sunrise, sunset)
