@@ -15,15 +15,12 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Felt
 import sixhours.Kind
@@ -324,10 +321,7 @@ class Sounds(
  */
 private suspend fun recording(name: String): AudioResource {
     keptAlready<AudioResource>("sound $name")?.let { return it }
-    val fresh =
-        withContext(Dispatchers.IO + NonCancellable) {
-            AudioResource.load(name, "asset://audio/$name.wav", LoadType.FROM_ASSETS)
-        }
+    val fresh = notLost { AudioResource.load(name, "asset://audio/$name.wav", LoadType.FROM_ASSETS) }
     // The table and the garden may both have been at it.
     val one = kept("sound $name") { fresh }
     if (one !== fresh) fresh.close()

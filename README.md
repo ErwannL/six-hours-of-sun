@@ -35,6 +35,7 @@ back as you left it.
 - **On foot.** In the full-size garden you move like a person: walls, trunks and beds stop you, and you neither fly
   nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
   letting you through. The page with the hour comes after you when you walk away from it.
+  Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, before there is any page: it pulls the sun, then carries the

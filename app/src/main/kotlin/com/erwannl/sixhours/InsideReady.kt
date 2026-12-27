@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.Kind
 import sixhours.Prop
@@ -22,7 +24,8 @@ val GUESTS = listOf("robin", "bee", "cat", "hedgehog") + Prop.entries.map { it.m
 const val MEADOW = "meadow"
 
 /**
- * The full-size garden, complete before its stage opens, while the player still has the table before them.
+ * The full-size garden as it is seen while it is small, made before its stage opens. The player still has the table
+ * before them, and all that stands there is here at once: see [Models.onTable]. The rest comes behind it: [bringLand].
  * Starts again if the garden changes in the meantime, and gives up once it is no longer [wanted].
  */
 suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
@@ -36,7 +39,15 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
             scene.close()
             throw e
         }
-        if (scene.shows(game)) return scene
+        if (scene.shows(game)) {
+            Visit.later {
+                scene.bringLand(context, models)
+                // Every blade of it takes seconds of work, and somebody who is on the way in needs them all.
+                while (scene.awaited && !scene.closed) delay(200)
+                if (!scene.closed) scene.refine(context, game)
+            }
+            return scene
+        }
         scene.close()
     }
     return null
@@ -52,6 +63,33 @@ suspend fun InsideScene.refine(context: Context, game: Game) {
     if (garden == painted && !game.placing) showLawn(lawn)
 }
 
+/**
+ * All that nobody sees before the garden is large: the light of the sky, the country, and the lawn blade by blade. As a
+ * rule it is there before the stage is open. If not, the garden waits a moment, small: see [LAND_WAITS].
+ */
+suspend fun InsideScene.bringLand(context: Context, models: Models) {
+    val steps = Steps("the land of ${place.label}")
+    try {
+        coroutineScope {
+            val blades = async(Dispatchers.Default) { lawnModels(garden, spot) }
+            launch {
+                SkyDome.fetchPictures(context)
+                showSky()
+                steps.done("sky")
+            }
+            models.fetch(listOf(place.country, MEADOW))
+            addCountry()
+            steps.done("country")
+            addLawn(blades.await())
+            steps.done("lawn")
+        }
+        // The robin sits in the grass from the start, if it is here already.
+        if (!closed && !awaited && models.has(GUESTS)) decorate()
+    } finally {
+        landed = true
+    }
+}
+
 /** Fills the scene. Better a garden with something missing than a player left at the door. */
 suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     val steps = Steps("garden ${game.levelIndex + 1}")
@@ -60,8 +98,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     try {
         coroutineScope {
             // All that needs no render thread, side by side.
-            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + MEADOW + place.country) }
-            val lawn = async(Dispatchers.Default) { lawnModels(garden, spot) }
+            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) }.map(models::onTable)) }
             val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
             val soil =
                 async {
@@ -72,11 +109,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
                 }
             val around =
                 async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
-            SkyDome.fetchPictures(context)
-            steps.done("pictures of the sky")
-            sky.showClouds()
             sky.showAir(air.await())
-            steps.done("air")
             moveSun(direction)
             val coarse = soil.await()
             val fine = Visit.lawn.ready(garden, sun)
@@ -85,12 +118,10 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             steps.done("sky and ground")
             loaded.await()
             steps.done("models")
-            build(lawn.await(), steps)
+            build()
             showHappy(game.happyNow)
             guests = around.await()
-            // The robin sits in the grass from the start, if it is here already.
-            if (models.has(GUESTS)) decorate()
-            steps.done("guests")
+            steps.done("garden")
         }
     } catch (e: CancellationException) {
         throw e

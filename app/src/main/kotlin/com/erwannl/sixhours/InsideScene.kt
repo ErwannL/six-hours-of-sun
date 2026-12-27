@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.withFrameNanos
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.CollisionComponent
@@ -25,15 +26,16 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BED_LARGER
 import sixhours.CONTROL_LARGER
 import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
+import sixhours.Dimming
+import sixhours.EyeLevel
 import sixhours.Garden
 import sixhours.Growing
 import sixhours.HEAD_AHEAD
@@ -42,6 +44,7 @@ import sixhours.PageWalks
 import sixhours.Walked
 import sixhours.Kind
 import sixhours.Landing
+import sixhours.Led
 import sixhours.PLOT
 import sixhours.Place
 import sixhours.Pose
@@ -61,7 +64,6 @@ import sixhours.facing
 import sixhours.fromSeed
 import sixhours.inBed
 import sixhours.leavesRoom
-import sixhours.liftFor
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
@@ -137,8 +139,18 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      * do there, only that all of it is as large as life.
      */
     val table = Entity()
-    private class Standing(val entity: Entity, val plants: Plants?, val crown: Entity?, val crops: Entity?) {
+    private class Standing(val entity: Entity) {
         val mover = Mover(entity)
+        val pieces = mutableListOf<Piece>()
+        var plants: Plants? = null
+        var crown: Entity? = null
+        var crops: Entity? = null
+    }
+
+    /** One model of a thing, in [slot]. Its [file] is the twin from the table until the one with the fine pictures is here. */
+    private class Piece(val name: String, val slot: Entity, val dress: (Entity) -> Unit) {
+        var file: String? = null
+        var shown: Entity? = null
     }
 
     private val things = mutableMapOf<String, Standing>()
@@ -249,6 +261,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     val head = HeadWatch()
     private val steps = Walk()
 
+    /** What keeps a player well whose garden moves: see core Comfort.kt. */
+    private val level = EyeLevel(head.eyesBetween)
+    private val led = Led()
+    private val calm = Dimming()
+    private val blinkers = Blinkers(root)
+
+    /** Whether the garden is on its way between small and large now. */
+    private var growing = false
+    private var size = 0.0
+
     /** How far the garden has gone along with the player over the floor, and how far it had before they took a bed's place. */
     private var gone = Vec(0.0, 0.0, 0.0)
     private var goneBefore: Vec? = null
@@ -261,22 +283,34 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      * walk where a person can, it stands still.
      */
     private fun walk(seconds: Float) {
-        val now = head.now ?: return
+        val now = head.now
+        val before = root.position
+        now?.let { follow(it, seconds) }
+        // Before that it is a seed that finds the player's height.
+        val moved = if (atRest) (root.position - before).length() / seconds.coerceAtLeast(0.001f) else 0f
+        val grows = if (growing && size > 0) abs(ln(land.scale.x / size)) / seconds.coerceAtLeast(0.001f) else 0.0
+        size = land.scale.x.toDouble()
+        blinkers.show(calm.tick(moved.toDouble(), grows, seconds.toDouble()), now?.let(::inRoot))
+    }
+
+    private fun follow(now: Head, seconds: Float) {
         val eyes = now.at
+        // Decided once, while the garden is no larger than a seed: who sits then is raised to the eyes of who stands.
+        if (!level.known) level.begin(eyes.y, mayRise = !atRest && !growing)
         if (firstHead == null) firstHead = inRoot(now)
         if (atRest) {
             val larger = if (seat == null) 1.0 else BED_LARGER
             feelSolids()
             val here = Vec(view.x, 0.0, view.z)
             val wish = view.toGarden(Vec(eyes.x - gone.x, 0.0, eyes.z - gone.z) * (1 / larger)) + here
-            val real = steps.follow(wish, solids, lead = 2.0 * seconds / larger, seconds.toDouble())
+            val real = steps.follow(wish, solids, led.step(steps.standsIn(solids), seconds.toDouble()) / larger, seconds.toDouble())
             gone += view.around(wish - real + here) * larger
             // While something is in the hand, nothing else moves.
             val walks = pageWalks
             if (held == null && walks != null && walks.tick(inRoot(now), seconds.toDouble(), ::hasRoom)) showDesk()
         }
         if (atRest && seat == null) turnSigns(inRoot(now).at)
-        val next = Vec(gone.x, liftFor(eyes.y, head.eyesBetween), gone.z).metres()
+        val next = Vec(gone.x, level.lift(eyes.y), gone.z).metres()
         if ((next - root.position).length() > 5e-4f) root.position = next
     }
 
@@ -289,7 +323,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     /** As the garden's own stage has it, which has gone along with the player. */
-    private fun inRoot(now: Head) = now.copy(at = now.at - Vec(gone.x, liftFor(now.at.y, head.eyesBetween), gone.z))
+    private fun inRoot(now: Head) = now.copy(at = now.at - Vec(gone.x, level.lift(now.at.y), gone.z))
 
     /** Whether a page can be read at this place on the stage, or stands in a wall. */
     private fun hasRoom(at: Vec): Boolean {
@@ -372,6 +406,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** [part] goes from 0, small, to 1, all around the player. */
     fun grow(part: Double) {
         // Only once it is small: a whole country that slides or turns makes one dizzy.
+        growing = part > 0 && part < 1
         stand((way?.grow(part) ?: return).walked(1 - part / WALKS_BELOW))
         block.enabled = part < 0.9
         sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
@@ -382,6 +417,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun arrive() {
         if (way != null) grow(1.0)
         way = null
+        growing = false
+        awaited = false
         atRest = true
         // What was made while the garden was small is still felt as small, although it is drawn at true size.
         feelAgain()
@@ -425,11 +462,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     private var seen = 1f
+    private var countryAim = 1f
+
+    /** Land that comes when the player is there already does not pop up: it comes out of the haze. */
+    private var outOfHaze = 1f
 
     /** Lets the land around the plot fade in, from 0 to 1. */
     private fun showCountry(part: Float) {
+        countryAim = part
         // Every step goes to each part of it, and in twenty steps nobody sees one.
-        val next = ceil(part * 20) / 20
+        val next = ceil(part * outOfHaze * 20) / 20
         if (next == seen) return
         val whole = next == 1f || seen == 1f
         seen = next
@@ -445,6 +487,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** What only makes sense on a stage: the light all around. */
     fun enter(content: SpatialViewContent) {
         content.addEntity(root)
+        entered = true
         head.follow()
         sky.fillShadows()
     }
@@ -467,10 +510,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     /**
-     * The garden itself, and the land around it. Everything waits for the render thread now and then, so there is
-     * a breath between two things: the table is still on show.
+     * The garden itself, which is all that is seen as long as it is small. Everything waits for the render thread now
+     * and then, so there is a breath between two things: the table is still on show.
      */
-    suspend fun build(lawn: List<Pair<MeshModel, BoundingBox>>, steps: Steps) {
+    suspend fun build() {
         land.addChild(ModelEntity(kept("ground") { groundMesh() }, turf).shadows(casts = false))
         for (thing in garden.things) {
             val standing = make(thing)
@@ -479,8 +522,34 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             table.addChild(standing.entity)
             breathe()
         }
-        steps.done("garden")
+    }
+
+    private var entered = false
+
+    /** Whether the player is on the way in. What they cannot see yet and what takes long waits until they are there. */
+    var awaited = false
+
+    /** Whether all that is only seen at true size is there: see [bringLand]. */
+    var landed = false
+
+    /** The clouds and the soft light of the sky, once their pictures are there. */
+    fun showSky() {
+        if (closed) return
+        sky.showClouds()
+        if (entered) sky.fillShadows()
+    }
+
+    /** Nothing new comes into a world that grows: it would stumble before the player's eyes. */
+    private suspend fun whileItRests() {
+        while (growing && !closed) delay(50)
+    }
+
+    /** The field and the country, whose models are loaded by now. */
+    suspend fun addCountry() {
+        whileItRests()
+        if (closed) return
         val around = listOf(models.make(MEADOW), models.make(place.country))
+        if (closed) return around.forEach { it.destroy(true) }
         for (it in around) {
             it.shadows(casts = false)
             // The wall is in both, so they turn together.
@@ -490,12 +559,58 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             land.addChild(it)
         }
         country = COUNTRY.mapNotNull { name -> around.firstNotNullOfOrNull { it.part(name) } }
-        steps.done("meadow")
+        if (atRest && entered) outOfHaze = 0f
+        // As it comes from the file, all of it is seen. Now it is as far as the rest.
+        seen = 1f
+        showCountry(countryAim)
+    }
+
+    /** The lawn blade by blade. */
+    suspend fun addLawn(lawn: List<Pair<MeshModel, BoundingBox>>) {
         for (it in lawn) {
+            whileItRests()
+            if (closed) return
             land.addChild(ModelEntity(it.mesh().mine(), turf).shadows(casts = false))
             breathe()
         }
-        steps.done("lawn")
+    }
+
+    /**
+     * Fine pictures for whatever came in from the table with its small ones, one after the other and only while the
+     * player is [calm]. Nobody sees the change, but the wall they walk up to gets its stones.
+     */
+    suspend fun sharpen(calm: () -> Boolean) {
+        // The table goes just now, and gives back what it had.
+        withTimeoutOrNull(MEMORY_COMES) { while (Memory.short) delay(500) }
+        for (thing in things.values.toList()) for (piece in thing.pieces) {
+            val twin = piece.file?.takeIf { it.isTwin } ?: continue
+            models.fetch(listOf(piece.name))
+            while (!closed && !calm()) delay(200)
+            if (closed) return
+            if (!models.has(listOf(piece.name))) continue
+            val old = piece.shown
+            put(piece)
+            try {
+                // Both for a moment, rather than none.
+                withTimeoutOrNull(500) { repeat(2) { withFrameNanos {} } }
+            } finally {
+                if (old?.valid == true) old.destroy(true)
+                models.release(twin)
+                models.forget(twin)
+            }
+        }
+    }
+
+    /** The best model there is: whatever stands on the table is here at once, if only with small pictures. */
+    private suspend fun put(piece: Piece) {
+        val file = models.onTable(piece.name)
+        val model = models.make(file)
+        if (closed) return model.destroy(true).let {}
+        piece.dress(model)
+        piece.slot.addChild(model.shadows())
+        if (file.isTwin) models.keep(file)
+        piece.file = file
+        piece.shown = model
     }
 
     /** The day the garden was made ready for, once everything but the guests is there. */
@@ -529,6 +644,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         animals.load()
         for (at in props) {
             breathe()
+            if (closed) return
             val model = models.find(at.prop.model) ?: continue
             model.part("glass")?.paint(window)
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
@@ -619,31 +735,33 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private suspend fun make(thing: Thing): Standing {
         val holder = Entity()
-        var plants: Plants? = null
-        var crown: Entity? = null
-        var crops: Entity? = null
+        val standing = Standing(holder)
+        suspend fun add(name: String, slot: Entity = holder, dress: (Entity) -> Unit = {}) {
+            val piece = Piece(name, slot, dress)
+            standing.pieces += piece
+            put(piece)
+        }
         when (thing.kind) {
-            Kind.HOUSE ->
-                holder.addChild(models.make(place.house).also { it.part("glass")?.paint(window) })
+            Kind.HOUSE -> add(place.house) { it.part("glass")?.paint(window) }
             Kind.BED -> {
-                holder.addChild(models.make("bed"))
+                add("bed")
                 val name = thing.crop!!.model
                 // One more entity in between, so that growing does not undo the scale of the model.
-                val (well, sad) = listOf(name, "${name}_sad").map { Entity().apply { addChild(models.make(it)) } }
-                crops = Entity().also(holder::addChild)
-                crops.addChild(well)
-                crops.addChild(sad)
-                plants = Plants(well, sad)
+                val (well, sad) = listOf(name, "${name}_sad").map { file -> Entity().also { add(file, it) } }
+                standing.crops = Entity().also(holder::addChild).apply {
+                    addChild(well)
+                    addChild(sad)
+                }
+                standing.plants = Plants(well, sad)
             }
-            Kind.TREE -> holder.addChild(models.make("tree").also { crown = it.findEntity("leaves") })
-            else -> holder.addChild(models.make(thing.kind.name.lowercase()))
+            Kind.TREE -> add("tree") { standing.crown = it.findEntity("leaves") }
+            else -> add(thing.kind.name.lowercase())
         }
-        holder.shadows()
         // Back to garden metres.
         holder.scale = Vector3(SCALE, SCALE, SCALE)
         holder.canBePinched(thing)
         // No glow under the player's look, as on the table: so close it turns the whole bed pale.
-        return Standing(holder, plants, crown, crops)
+        return standing
     }
 
     /** What of the garden [entity] stands for, if it can be moved. */
@@ -816,8 +934,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** The coarse picture of the lawn, for a garden that is changing. */
     suspend fun showGround(bitmap: Bitmap) {
-        // Not to be cancelled, or nobody would close what was made.
-        val next = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(bitmap) }
+        val next = notLost { TextureResource.create(bitmap) }
         if (closed) return next.close()
         turf.setBaseColorTexture(next)
         leaveGround()
@@ -861,6 +978,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private fun live(seconds: Float) {
         time += seconds
         walk(seconds)
+        if (outOfHaze < 1f) {
+            outOfHaze = (outOfHaze + seconds / HAZE).coerceAtMost(1f)
+            showCountry(countryAim)
+        }
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)
@@ -883,7 +1004,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun <T : Resource> T.mine() = also { made += it }
 
-    private var closed = false
+    /** Whether nobody wants it any more. */
+    var closed = false
+        private set
 
     /** Leaves nothing of this visit behind: the next one makes its own. */
     fun close() {
@@ -892,13 +1015,22 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         head.leave()
         if (root.valid) root.destroy(true)
         sky.close()
+        blinkers.close()
         path?.close()
         (made + turf + earth + window + body + wings + petalColours + brass + red).forEach { if (it.valid) it.close() }
         leaveGround()
+        things.values.flatMap { it.pieces }.mapNotNull { it.file }.filter { it.isTwin }.forEach(models::release)
+        models.names.filter { it.isTwin && models.has(listOf(it.model)) }.forEach(models::forget)
         models.release(place.house)
         models.release(place.country)
     }
 }
+
+/** How long the land takes to come out of the haze for a player who is there before it, in seconds. */
+private const val HAZE = 1.2f
+
+/** How long fine pictures wait for memory, in milliseconds. Then they come one by one all the same. */
+private const val MEMORY_COMES = 15_000L
 
 /** From the middle of the plot to the outside of the bricks around it. */
 private const val EDGING = 5.12f

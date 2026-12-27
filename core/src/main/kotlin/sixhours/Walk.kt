@@ -86,6 +86,9 @@ class Walk(private val limit: Double = WALK_AWAY) {
         speedZ = 0.0
     }
 
+    /** Whether one of [solids] was put where the player stands. */
+    fun standsIn(solids: List<Solid>) = at?.let { here -> solids.any { it.out(here.x, here.z) != null } } ?: false
+
     /**
      * How far somebody really gets who wants [to]. If something was put where they stand, it is not their step that
      * takes them out of it: they are led out by at most [lead] metres. [seconds] have passed since the last look.
@@ -94,7 +97,7 @@ class Walk(private val limit: Double = WALK_AWAY) {
         val from = at?.takeIf { hypot(to.x - it.x, to.z - it.z) < JUMP } ?: to
         var x = from.x
         var z = from.z
-        val stuck = at != null && solids.any { it.out(x, z) != null }
+        val stuck = standsIn(solids)
         val steps = ceil(hypot(to.x - x, to.z - z) / STEP).toInt().coerceAtLeast(1)
         val byX = (to.x - x) / steps
         val byZ = (to.z - z) / steps

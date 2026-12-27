@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BedDay
 import sixhours.Celebrations
 import sixhours.EYES_IN_BED
@@ -91,10 +92,16 @@ private const val ARM = 0.9f
 /** The table stays until the garden that rises from it hides it. Before that, the player would see an empty room. */
 private const val TABLE_GOES = 1300L
 
-/** How long the garden takes to stand upright, and to grow, in seconds. The way back is shorter. */
+/** The longest that the small garden waits for its country before it grows, in milliseconds. */
+internal const val LAND_WAITS = 5000L
+
+/**
+ * How long the garden takes to stand upright, and to grow, in seconds. The way back is shorter, but no faster than a
+ * stomach likes, and the table takes that long to come anyway: core Comfort.kt.
+ */
 private const val RISE = 1.0
 private const val GROW = 3.6
-private const val SHRINK = 2.2
+private const val SHRINK = 2.8
 private const val LIE_BACK = 0.5
 
 /** How long somebody who sat in a bed has to look down again before the table opens, in milliseconds. */
@@ -214,12 +221,19 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             onShow()
         }
         animate(RISE, scene::rise)
+        if (!scene.landed) {
+            // It stands before the player, small and upright, and has its petals until there is a country to grow into.
+            scene.celebrate()
+            withTimeoutOrNull(LAND_WAITS) { while (!scene.landed) withFrameNanos {} }
+            Visit.steps.done(if (scene.landed) "the land is there" else "the land comes later")
+        }
         animate(GROW, scene::grow)
         if (!shown.await()) return@LaunchedEffect
         scene.arrive()
         // Never while something moves: the garden does not wait for its bench, nor stumble over it.
         launch {
             try {
+                while (!scene.landed) delay(100)
                 scene.decorate()
             } catch (e: CancellationException) {
                 throw e
@@ -228,6 +242,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
             // Whoever is on the way back by now has no use for them.
             if (!leaving) thieves.prepare()
+            try {
+                // Here, where there are frames to wait for.
+                scene.sharpen { !game.placing && !leaving && seat.still }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "the garden keeps its small pictures", e)
+            }
         }
         Visit.steps.done("inside the garden, at $spot")
     }
@@ -250,8 +272,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         }
     }
     LaunchedEffect(Unit) {
-        // The first one stands here already.
-        snapshotFlow { game.garden }.drop(1).collect { scene.place(it) }
+        // The first one stands here already, unless it was changed just now.
+        snapshotFlow { game.garden }.collect { scene.place(it) }
     }
     LaunchedEffect(Unit) { thieves.follow() }
     LaunchedEffect(Unit) {

@@ -80,7 +80,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     // Before there is a page, a hand of light shows the first garden: once, and to nobody who knows it.
     val lesson = remember {
         if (!needsLesson(game, firstSteps)) null
-        else GhostLesson(game, scene, sounds, firstSteps, { needsLesson(game, firstSteps, going = true) && !tour.on && !Visit.inside }) { thieves.watch.dismiss() }
+        else GhostLesson(game, LessonOnScene(scene, sounds), firstSteps, { needsLesson(game, firstSteps, going = true) && !tour.on && !Visit.inside }) { thieves.watch.dismiss() }
     }
     val page = remember { Entity().apply { shown(lesson == null) } }
     val note = remember { Entity().apply { shown(lesson != null) } }
@@ -112,6 +112,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     var dawn by remember { mutableStateOf(Visit.sunrise()) }
     val openingNow by rememberUpdatedState(opening)
     TourOnTable(tour, game, scene, sounds, { standing }, opening, onStepInside, { thieves.watch.show(it) }) { moment.skip(takesSun = true) }
+    GardenLooksForward(scene, sounds, opening)
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 
     LaunchedEffect(Unit) {
@@ -392,7 +393,7 @@ private const val LONGEST_SPROUT = 1500L
 private const val UNFOLDS = 0.35f
 
 /** Whether the player has still to find out how the garden is played. A lesson that is [going] may have moved the bed. */
-private fun needsLesson(game: Game, steps: FirstSteps, going: Boolean = false) =
+internal fun needsLesson(game: Game, steps: FirstSteps, going: Boolean = false) =
     Visit.teaching && !game.touring && game.levelIndex == 0 && steps.step < (if (going) DONE else READ) &&
         game.stars(0) == 0 && (going || game.garden == game.level.garden)
 

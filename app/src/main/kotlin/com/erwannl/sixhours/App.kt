@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.Form
@@ -125,10 +126,8 @@ object Visit {
         models.startTable(game.garden.things, game.level.place, game.happyNow)
         val garden = game.garden
         val sun = game.sun
-        finish.launch {
-            launch { lawn.onTable(context) }
-            withContext(Dispatchers.Default) { light.of(garden, sun) }
-        }
+        later { lawn.onTable(context) }
+        later { withContext(Dispatchers.Default) { light.of(garden, sun) } }
     }
 
     private var risen = false
@@ -146,8 +145,11 @@ object Visit {
 
     suspend fun prepare(context: Context) {
         steps = Steps("stepping in")
-        oneAtATime.withLock { if (ready?.shows(game) != true) make(context) }
-        steps.done("everything is ready")
+        oneAtATime.withLock {
+            if (ready?.shows(game) != true) make(context)
+            ready?.awaited = true
+        }
+        steps.done("the garden is ready to rise")
     }
 
     /**
@@ -157,22 +159,46 @@ object Visit {
     suspend fun prepareAhead(context: Context) =
         oneAtATime.withLock {
             val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
+            // Whoever was on the way into this one never got there, if they are still at a table.
+            ready?.awaited = false
             if (ready?.let { it.shows(game) && it.spot == spot } != true) make(context)
         }
 
     private suspend fun make(context: Context) {
         drop()
-        val scene = prepareInside(context, game, models) { !tour.calledOff }
-        ready = scene
-        // It can be entered from now on, and the blades of its lawn may come while the player is on the way.
-        if (scene != null) finish.launch { scene.refine(context, game) }
+        ready = prepareInside(context, game, models) { !tour.calledOff }
+    }
+
+    /** The bench and the animals for a garden that was made before they were there. */
+    fun decorateAhead() {
+        val scene = ready ?: return
+        later { if (scene.landed && !scene.awaited) scene.decorate() }
     }
 
     private val finish = MainScope()
+    private var working = 0
+
+    /** Work that goes on by itself. If it fails, something is missing in the garden, but the app stays open. */
+    fun later(work: suspend () -> Unit) {
+        working++
+        finish.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "something is left out", e)
+            } catch (e: OutOfMemoryError) {
+                Log.e(TAG, "no memory for something that nobody has to have", e)
+            } finally {
+                working--
+            }
+        }
+    }
 
     /** Whether the full-size garden is being made. What can wait, waits for it. */
     val busy
-        get() = oneAtATime.isLocked
+        get() = oneAtATime.isLocked || working > 0
 
     /** The garden that is ready, for whoever closes it again. None if it is no longer the one of the game. */
     fun take(): InsideScene? {
@@ -270,6 +296,9 @@ private const val TABLE_COMES = 20_000L
 /** So many times it waits that long for a table that is open, but whose garden does not come. */
 private const val WAITS_FOR_IT = 2
 
+/** The longest that the way in waits for the table to answer the press, in milliseconds. */
+private const val FIRST_ANSWER = 100L
+
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
 
@@ -315,6 +344,8 @@ private fun Table() {
         Visit.tour.steppingInside()
         scope.launch {
             try {
+                // The table answers the press first: see [GardenLooksForward]. Hidden, it has no frames.
+                withTimeoutOrNull(FIRST_ANSWER) { repeat(2) { withFrameNanos {} } }
                 Visit.prepare(app)
                 if (!Visit.tour.calledOff) {
                     val answer = navigator.openStage(GARDEN, Visit.style)
@@ -370,6 +401,7 @@ private fun Table() {
             delay(GUESTS_LATER)
             Visit.models.fetchQuietly(GUESTS) { notNow() || Visit.busy }
             Log.i(TAG, "everything for the full-size garden is loaded")
+            Visit.decorateAhead()
         }
         snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing, Visit.teaching) }
             .collectLatest {
@@ -434,7 +466,7 @@ private fun Inside() {
     }
     LaunchedEffect(Unit) {
         // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
-        if (scene == null) scene = prepareInside(app, Visit.game, Visit.models) { !Visit.tour.calledOff }
+        if (scene == null) scene = prepareInside(app, Visit.game, Visit.models) { !Visit.tour.calledOff }?.also { it.awaited = true }
         if (scene == null) return@LaunchedEffect navigator.closeStage()
         // A garden that is never seen, perhaps because the app was put away just now, must not keep the table waiting.
         if (withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.arrived }.first { it } } == null) {

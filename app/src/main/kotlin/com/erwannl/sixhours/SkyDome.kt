@@ -27,10 +27,8 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import sixhours.Vec
 import sixhours.daylight
 import sixhours.skyColour
@@ -100,6 +98,7 @@ class SkyDome {
         entity.addChild(hazeDome)
         hazeDome.enabled = false
         entity.addChild(cloudDome)
+        cloudDome.enabled = false
         sun.addChild(ball)
         sun.addChild(ModelEntity(meshes[3], glow))
         glow.setBaseColorTexture(
@@ -140,7 +139,7 @@ class SkyDome {
         }
         if (lights != this.lights) {
             this.lights = lights
-            cloudDome.enabled = lights > 0f
+            cloudDome.enabled = lights > 0f && clouded
             sun.enabled = lights > 0f
             ball.scale = Vector3(lights, lights, lights)
             showLights()
@@ -198,14 +197,20 @@ class SkyDome {
 
     /** Once the pictures are there. */
     fun showClouds() {
-        cloudPicture?.let(clouds::setBaseColorTexture)
+        clouds.setBaseColorTexture(cloudPicture ?: return)
+        clouded = true
+        cloudDome.enabled = lights > 0f
     }
+
+    /** Without its picture the dome of the clouds would be nothing but white. */
+    private var clouded = false
 
     /**
      * The soft light of the sky itself, which fills the shadows. Without it the system's own stays on. Belongs
      * to the stage, so it comes once that is open.
      */
     fun fillShadows() {
+        if (everywhere != null) return
         val texture = skylight ?: return
         everywhere = StageEnvironmentLightingComponent(ImageBasedLightSource.Single(texture), softness).also { entity.components.set(it) }
     }
@@ -277,7 +282,7 @@ class SkyDome {
         private suspend fun fetch(context: Context) {
             if (cloudPicture == null) {
                 val picture =
-                    withContext(Dispatchers.IO) {
+                    notLost {
                         context.assets.open("models/clouds.png").use { TextureResource.create(BitmapFactory.decodeStream(it)) }
                     }
                 picture.toGlobal()
@@ -287,7 +292,7 @@ class SkyDome {
             for (path in listOf("models/skylight.png", "asset://models/skylight.png")) {
                 try {
                     val picture =
-                        withContext(Dispatchers.IO) {
+                        notLost {
                             TextureResource.load(path, LoadType.FROM_ASSETS, ImageBasedLightingGenerationOption())
                         }
                     picture.toGlobal()

@@ -21,10 +21,13 @@ import sixhours.GHOST_MORNING
 import sixhours.GHOST_SUN
 import sixhours.Ghost
 import sixhours.INTO_THE_LIGHT
+import sixhours.Landing
 import sixhours.Lesson
 import sixhours.LessonLook
 import sixhours.LessonPart
+import sixhours.Stand
 import sixhours.TO_MORNING
+import sixhours.Thing
 import sixhours.Vec
 import sixhours.fingersOnBed
 import sixhours.fingersOnSun
@@ -132,6 +135,68 @@ class GhostHand(private val room: Entity) {
     }
 }
 
+/** What the lesson needs of the table: to move the real things there, and the hand of light over them. */
+interface LessonTable {
+    val stand: Stand
+
+    fun grabSun(held: Boolean)
+
+    fun moveSun(direction: Vec)
+
+    fun lift(thing: Thing)
+
+    fun carry(x: Double, z: Double, landing: Landing)
+
+    fun letGo()
+
+    fun showHappy(ids: Set<String>)
+
+    /** The sound of something that happens to the bed [id], or to the sun. */
+    fun play(sound: Sound, id: String? = null)
+
+    /** False if there is no such model. */
+    suspend fun loadHand(): Boolean
+
+    fun showHand(ghost: Ghost?, tips: Vec)
+
+    fun closeHand()
+
+    /** Nothing may hold up the table now. */
+    fun hush(on: Boolean)
+}
+
+/** The table that the player sees. */
+class LessonOnScene(private val scene: Scene, private val sounds: Sounds) : LessonTable {
+    private val hand = GhostHand(scene.root)
+
+    override val stand
+        get() = scene.stand
+
+    override fun grabSun(held: Boolean) = scene.grabSun(held)
+
+    override fun moveSun(direction: Vec) = scene.moveSun(direction)
+
+    override fun lift(thing: Thing) = scene.lift(thing)
+
+    override fun carry(x: Double, z: Double, landing: Landing) = scene.carry(x, z, landing, landing.thing)
+
+    override fun letGo() = scene.letGo()
+
+    override fun showHappy(ids: Set<String>) = scene.showHappy(ids)
+
+    override fun play(sound: Sound, id: String?) = sounds.play(sound, if (id == null) scene.sunPosition else scene.placeOf(id))
+
+    override suspend fun loadHand() = hand.load()
+
+    override fun showHand(ghost: Ghost?, tips: Vec) = hand.show(ghost, tips)
+
+    override fun closeHand() = hand.close()
+
+    override fun hush(on: Boolean) {
+        Visit.models.hush = on
+    }
+}
+
 /**
  * The first lesson on the table, while there is no page yet. All that the hand of light moves is only moved on the table:
  * [Game] knows nothing of it, so that nothing is solved, counted or saved by it. [mayGoOn] ends it for good, and [clear]
@@ -139,14 +204,12 @@ class GhostHand(private val room: Entity) {
  */
 class GhostLesson(
     private val game: Game,
-    private val scene: Scene,
-    private val sounds: Sounds,
+    private val scene: LessonTable,
     private val steps: FirstSteps,
     private val mayGoOn: () -> Boolean,
     private val clear: () -> Unit,
 ) {
     private val lesson = Lesson()
-    private val hand = GhostHand(scene.root)
 
     var part by mutableStateOf(LessonPart.WAITS)
         private set
@@ -178,7 +241,7 @@ class GhostLesson(
             while (on && !ready()) withFrameNanos {}
             if (!on) return@launch
             // Without it there is nothing to see here.
-            if (hand.load()) loaded = true else stop()
+            if (scene.loadHand()) loaded = true else stop()
         }
         var last = withFrameNanos { it }
         while (on) {
@@ -200,7 +263,7 @@ class GhostLesson(
             fade(((now - last) / 1e9).coerceAtMost(0.1))
             last = now
         }
-        hand.close()
+        scene.closeHand()
     }
 
     /** What was shown came to its end, or something new begins. */
@@ -210,7 +273,7 @@ class GhostLesson(
         Log.i("SixHours", "first lesson: $part")
         before = game.hour
         if (shows) clear()
-        Visit.models.hush = shows
+        scene.hush(shows)
     }
 
     private fun show(seconds: Double) {
@@ -221,7 +284,7 @@ class GhostLesson(
                 val from = hour ?: before.also { scene.grabSun(true) }
                 scene.moveSun(game.sun.direction(at))
                 hour = at
-                if (floor(from) != floor(at)) sounds.play(Sound.HOUR, scene.sunPosition)
+                if (floor(from) != floor(at)) scene.play(Sound.HOUR)
             } else if (hour != null) putBack()
             tips = fingersOnSun(game.sun.direction(hour ?: before), scene.stand)
         } else {
@@ -233,28 +296,28 @@ class GhostLesson(
             if (ghost.holds) {
                 if (carried == null) {
                     scene.lift(bed)
-                    sounds.play(Sound.PICK, scene.placeOf(bed.id))
+                    scene.play(Sound.PICK, bed.id)
                 }
                 carried = x to z
                 val landing = game.garden.landing(bed.id, x, z)
-                scene.carry(x, z, landing, landing.thing)
+                scene.carry(x, z, landing)
                 val inLight = ghost.way == 1.0
                 if (inLight != pleased) scene.showHappy(if (inLight) setOf(bed.id) else game.happyNow)
                 pleased = inLight
             } else if (carried != null) {
                 putBack()
-                sounds.play(Sound.PUT, scene.placeOf(bed.id))
+                scene.play(Sound.PUT, bed.id)
             }
             tips = fingersOnBed(x, z, scene.stand)
         }
-        hand.show(ghost, tips)
+        scene.showHand(ghost, tips)
     }
 
     /** It leaves where it was. */
     private fun fade(seconds: Double) {
         if (ghost.there <= 0.0) return
         ghost = ghost.copy(there = (ghost.there - seconds * 5).coerceAtLeast(0.0), holds = false)
-        hand.show(ghost.takeIf { it.there > 0.01 }, tips)
+        scene.showHand(ghost.takeIf { it.there > 0.01 }, tips)
     }
 
     /** The table shows the game again, as it is. */
@@ -296,7 +359,7 @@ class GhostLesson(
 
     /** The table goes away, perhaps in the middle of it. */
     fun close() {
-        Visit.models.hush = false
-        hand.close()
+        scene.hush(false)
+        scene.closeHand()
     }
 }

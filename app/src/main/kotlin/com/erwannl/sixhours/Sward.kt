@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.pico.spatial.core.ecs.resource.TextureResource
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -190,8 +189,8 @@ class LawnAhead {
         oneAtATime.withLock {
             ready(garden, sun)?.let { return it }
             val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), plainly = false) }
-            // To copy it takes seconds too. Not to be cancelled, or nobody would close what was made.
-            val texture = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(picture) }
+            // To copy it takes seconds too.
+            val texture = notLost { TextureResource.create(picture) }
             texture.toGlobal()
             last?.newer()
             FineLawn(garden, sun, texture).also { last = it }

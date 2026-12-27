@@ -11,13 +11,17 @@ import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.Resource
 import com.pico.spatial.core.ecs.resource.ResourceLoadingException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Crop
 import sixhours.Kind
@@ -35,6 +39,12 @@ class Steps(private val what: String) {
         last = now
     }
 }
+
+/**
+ * Makes something away from the main thread that somebody has to close. Whoever leaves meanwhile still gets it, and it is
+ * theirs to close. A single withContext would throw it away at its end: it looks once more whether its caller has gone.
+ */
+internal suspend fun <T> notLost(make: suspend () -> T): T = withContext(NonCancellable) { withContext(Dispatchers.IO) { make() } }
 
 private val kept = mutableMapOf<String, Resource>()
 
@@ -158,6 +168,12 @@ class Models {
             // Asked for before the engine is there. The table asks again.
             Log.w("SixHours", "too early for model $file", e)
             null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Whatever it was: a garden without its bench is still a garden, and an app that is closed is none.
+            Log.e("SixHours", "model $file is left out", e)
+            null
         }
     }
 
@@ -233,8 +249,11 @@ fun modelsOf(thing: Thing, place: Place, happy: Boolean? = null) =
         else -> listOf(thing.kind.name.lowercase())
     }
 
-/** The models of a whole garden, as it looks to somebody who stands in it. */
-fun List<Thing>.atFullSize(place: Place) = flatMap { modelsOf(it, place) }.distinct() + place.country
+/**
+ * The models of a whole garden, as it looks to somebody who stands in it. The country first: the way in only waits for
+ * that, because the things stand on the table already.
+ */
+fun List<Thing>.atFullSize(place: Place) = listOf(place.country) + flatMap { modelsOf(it, place) }.distinct()
 
 /** This entity and everything under it. */
 fun Entity.family(): List<Entity> = listOf(this) + getChildren().flatMap { it.family() }
