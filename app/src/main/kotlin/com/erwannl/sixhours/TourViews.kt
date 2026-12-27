@@ -91,7 +91,7 @@ private class TourHand(
             Visit.models.fetchQuietly(large) { false }
         } else {
             // Its house would be given back as soon as the next garden is there.
-            Visit.models.fetchQuietly(large - place.house - place.country) { false }
+            Visit.models.fetchQuietly(large - place.house - place.country - place.border) { false }
         }
     }
 

@@ -220,7 +220,7 @@ val Place.country
 private const val LAND = "land_"
 
 /** Of all the countries only the one of [place] stays, and what a garden still shows. */
-fun Models.leaveOthers(place: Place) = names.filter { it.startsWith(LAND) && it != place.country }.forEach(::forget)
+fun Models.leaveOthers(place: Place) = names.filter { it.startsWith(LAND) && it != place.country }.forEach(::forget).also { leaveOtherLife(place) }
 
 val Crop.model
     get() = name.lowercase()
@@ -234,7 +234,7 @@ fun modelsOf(thing: Thing, place: Place, happy: Boolean? = null) =
     }
 
 /** The models of a whole garden, as it looks to somebody who stands in it. */
-fun List<Thing>.atFullSize(place: Place) = flatMap { modelsOf(it, place) }.distinct() + place.country
+fun List<Thing>.atFullSize(place: Place) = flatMap { modelsOf(it, place) }.distinct() + place.country + place.border
 
 /** This entity and everything under it. */
 fun Entity.family(): List<Entity> = listOf(this) + getChildren().flatMap { it.family() }

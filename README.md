@@ -88,6 +88,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `GhostHand.kt`, `UiFirstSteps.kt` | The first lesson |
 | `Rays*.kt` | The sun thieves |
 | `Inside*.kt`, `Sward.kt`, `Sky*.kt` | The full-size garden, its lawn, its sky and the sun's path |
+| `Sway.kt`, `Greenery.kt`, `Visitors.kt`, `Nooks.kt` | What makes it live: wind, borders, birds that come by, and the dark foot of walls |
 | `BedView.kt` | The same garden from the place of a bed |
 | `Tour*.kt` | The tour |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden |
@@ -101,7 +102,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 265 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 283 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

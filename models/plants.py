@@ -528,7 +528,7 @@ def lettuces(image, sad):
         for ring, (count, rise, curl, long, light) in enumerate(rings):
             for i in range(count):
                 a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.14, 0.14)
-                kind = wilted(head, 0.1 + 0.1 * ring, 0.4 - 0.15 * ring) if sad and ring < 3 else head
+                kind = wilted(head, 0.25 + 0.15 * ring, 0.22 - 0.1 * ring) if sad and ring < 3 else head
                 size_ = long * size * random.uniform(0.88, 1.1)
                 if sad:
                     rise_, curl_ = rise * 0.55 + random.uniform(-0.1, 0.2), -0.9 if ring < 3 else 0.6
@@ -542,15 +542,15 @@ def lettuces(image, sad):
 def ferns(image, sad):
     p = bedding()
     for x, y in SPOTS:
-        fronds = 9 if sad else 13
+        fronds = 13
         for i in range(fronds):
             a = i * 2.4 + random.uniform(-0.2, 0.2)
-            long = random.uniform(0.27, 0.34) if sad else random.uniform(0.4, 0.54)
-            rise = random.uniform(0.8, 1.6) * (0.7 if sad else 1.0) * (1.5 if i > fronds - 5 else 1)
-            frond = wilted("fern", 0.12, 0.35)
+            long = random.uniform(0.34, 0.45) if sad else random.uniform(0.4, 0.54)
+            rise = random.uniform(0.8, 1.6) * (1.15 if sad else 1.0) * (1.5 if i > fronds - 5 else 1)
+            frond = wilted("fern", 0.38, 0.10)
             way = flat(a, rise).normalized()
             cross = way.cross(Vector((0, 0, 1))).normalized()
-            hang = random.uniform(0.85, 1.35) if sad else 0.45
+            hang = random.uniform(0.8, 1.25) if sad else 0.45
             # Old fronds are dark and lie low, the young ones in the middle are nearly yellow.
             age = random.uniform(-0.12, 0.14) + (0.26 if i > fronds - 5 else -0.05)
             n = 17
@@ -568,9 +568,9 @@ def ferns(image, sad):
                 for s in (-1, 1):
                     if sad:
                         # Its leaflets close along the stalk and curl, the ones at the end first.
-                        kind = "dead" if random.random() < 0.7 * t * t else frond
+                        kind = "dead" if random.random() < 0.5 * t * t * t else frond
                         way = cross * s + ahead * random.uniform(0.5, 1.3) + Vector((0, 0, random.uniform(-0.5, 0.35)))
-                        p.leaf(pts[k], way, (up if up.z > 0 else -up) + cross * random.uniform(-0.7, 0.7), wing * random.uniform(0.5, 0.95), long * 0.06, kind, light * random.uniform(0.6, 1.05), random.uniform(0.0, 0.5), 0.3, 1, belly=0.3)
+                        p.leaf(pts[k], way, (up if up.z > 0 else -up) + cross * random.uniform(-0.7, 0.7), wing * random.uniform(0.65, 1.0), long * 0.062, kind, light * random.uniform(0.6, 1.05), random.uniform(0.0, 0.5), 0.3, 1, belly=0.3)
                         continue
                     p.leaf(pts[k], cross * s + ahead * 0.4, up if up.z > 0 else -up, wing * random.uniform(0.94, 1.06), long * 0.068, "fern", light, 0.3, 0.06, 1, belly=0.2)
     return [p.done("plants", image, 0.8)]
@@ -585,14 +585,14 @@ def strawberries(image, sad):
         p.leaf(at, flat(a, random.uniform(-0.05, 0.12)), (0, 0, 1), random.uniform(0.09, 0.2), 0.012, "straw", random.uniform(0.4, 1), 0, 0, 1)
     for x, y in SPOTS:
         a0 = random.uniform(0, 6)
-        for i in range(9 if sad else 15):
+        for i in range(13 if sad else 15):
             a = a0 + i * 2.4
-            tall = random.uniform(0.05, 0.09) if sad else 0.1 + 0.012 * i
+            tall = random.uniform(0.07, 0.15) if sad else 0.1 + 0.012 * i
             out = random.uniform(0.1, 0.19) * (1.25 - i / 22)
             tip = Vector((x, y, GROUND + tall)) + flat(a) * out
             p.stem([(x, y, GROUND), (x + math.cos(a) * out * 0.4, y + math.sin(a) * out * 0.4, GROUND + tall * 0.8), tip], [0.006, 0.005, 0.004], "stem", 0.5, 3)
             light = 0.45 + 0.035 * i + random.uniform(-0.1, 0.1)
-            kind = wilted("tomato", 0.22, 0.3) if sad else "tomato"
+            kind = wilted("tomato", 0.45, 0.12) if sad else "tomato"
             for s in (-1.15, 0, 1.15):
                 if sad:
                     # Folded along the rib and hanging from a stalk that has given in.
@@ -680,12 +680,12 @@ def mints(image, sad):
     p = bedding()
     green = "fern"
     for x, y in SPOTS:
-        for i in range(9 if sad else 15):
+        for i in range(13 if sad else 15):
             if sad:
-                green = wilted("fern", 0.2, 0.25)
+                green = wilted("fern", 0.42, 0.10)
             a = i * 2.4 + random.uniform(-0.2, 0.2)
             out = 0.035 + 0.16 * math.sqrt(i / 15)
-            tall = random.uniform(0.14, 0.2) if sad else random.uniform(0.34, 0.44) * (1.1 - 0.35 * i / 15)
+            tall = random.uniform(0.17, 0.27) if sad else random.uniform(0.34, 0.44) * (1.1 - 0.35 * i / 15)
             foot = Vector((x, y, GROUND)) + flat(a) * out * 0.6
             tip = Vector((x, y, GROUND + tall)) + flat(a) * out * (1.9 if sad else 1.25)
             p.stem([foot, foot.lerp(tip, 0.5) + Vector((0, 0, 0.04)), tip], [0.006, 0.005, 0.003], "red", 0.8, 3)

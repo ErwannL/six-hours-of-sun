@@ -4,7 +4,9 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import sixhours.Kind
 import sixhours.LEVELS
+import sixhours.Flight
 import sixhours.Sun
+import sixhours.Wind
 import sixhours.propsAround
 import sixhours.standingSpot
 
@@ -15,10 +17,10 @@ class InsideCostTest {
     private fun triangles(name: String) = known.getOrPut(name) { ModelFile(name).triangles }
 
     @Test
-    fun `the full-size garden stays under 220,000 triangles`() {
+    fun `the full-size garden stays under 242,000 triangles`() {
         for (level in LEVELS) {
             val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
-            val grass = lawnModels(level.garden, spot).sumOf { it.first.triangleIndices.size / 3 }
+            val grass = lawnModels(level.garden, spot, Wind.of(level.place.land)).sumOf { it.model.triangleIndices.size / 3 }
             val things =
                 level.garden.things.sumOf {
                     when (it.kind) {
@@ -31,11 +33,15 @@ class InsideCostTest {
             val props = level.garden.propsAround(spot, Sun(level.place.latitude, level.seasons[0].dayOfYear)).sumOf { triangles(it.prop.name.lowercase()) }
             val animals = triangles("robin") + 3 * triangles("bee") + triangles("cat") + triangles("hedgehog")
             val around = triangles(MEADOW) + triangles(level.place.country)
+            // Of what grows at the feet of things only that is shown which has one.
+            val feet = ModelFile(level.place.border).parts.filter { it.name.startsWith("foot_") && level.garden.things.none { t -> it.name == "foot_" + t.kind.name.lowercase() } }.sumOf { it.triangles }
+            val visitors = triangles(level.place.visitor) * Flight.count(level.place.land)
+            val border = triangles(level.place.border) - feet
             // Two domes of 48 by 24 squares, the sun, and its path.
             val sky = 2 * 48 * 24 * 2 + 1500 + 1100
-            val all = grass + things + props + animals + around + sky
-            println("${level.title}: $all = grass $grass, things $things, props $props, animals $animals, field and land $around, sky $sky")
-            assertTrue(all < 220_000, "${level.title}: $all")
+            val all = grass + things + props + animals + around + border + visitors + sky
+            println("${level.title}: $all = grass $grass, things $things, props $props, animals $animals, field and land $around, plants $border, visitors $visitors, sky $sky")
+            assertTrue(all < 242_000, "${level.title}: $all")
         }
     }
 }

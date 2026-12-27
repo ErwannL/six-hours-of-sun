@@ -24,6 +24,8 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, the field around the garden (`meadow`), and the machinery for the country beyond it (`python3 sky.py`) |
 | `lands.py` | what is in that country in each of the six places: `land_toulon` and five more (`python3 sky.py toulon`) |
+| `borders.py` | what is planted around the plot in each place, in the lawn and at the foot of things: `border_toulon` and five more (`python3 borders.py`) |
+| `visitors.py` | who comes by in each place: `visitor_toulon` and five more (`python3 visitors.py`) |
 | `animals.py` | robin, cat, hedgehog, bee |
 | `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
 | `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
@@ -48,7 +50,7 @@ fewer than 350 dots to the metre.
   picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow and one land together 49,900, a house 9,200, the pergola 12,000, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow and one land together 49,900, a house 9,200, the pergola 12,000, a border 50,000, a visitor 1,700, all else 8,000. Textures 1024, houses 2048.
 
 ## The six lands
 
@@ -70,3 +72,7 @@ quarter of an hour. Trees are not measured. On the other half of the earth the g
 
 Sizes in metres: robin 0.19 from beak to tail, cat 0.45, hedgehog 0.3, bee 0.06. On the table a robin is 1 cm long: scale it by two.
 `strawberry`, `sunflower` and `mint` stand in `bed` like the first three crops, from 0.215 m up.
+
+In a border: `sway_0` to `sway_11` and `sway_lawn`, each with its `plants_...`, which lean in the wind, `still`, and `foot_house`,
+`foot_shed`, `foot_fence` and `foot_tree`, which go along with those things. In a visitor: `body`, `wing_left`, `wing_right`, and
+for large birds `tip_left` and `tip_right` at the ends of the wings.

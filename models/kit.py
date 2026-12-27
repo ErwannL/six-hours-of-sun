@@ -751,12 +751,12 @@ def export(obs, path, coarse=False):
         export_format="GLB",
         export_image_format="JPEG",
         export_image_quality=88,
-        export_tangents=any("Normal Map" in m.node_tree.nodes for ob in obs for m in ob.data.materials if m.node_tree),
+        export_tangents=any("Normal Map" in m.node_tree.nodes for ob in obs if ob.data for m in ob.data.materials if m.node_tree),
         export_animations=False,
         export_yup=True,
     )
     squeeze(path, coarse)
-    tris = sum(len(p.vertices) - 2 for ob in obs for p in ob.data.polygons)
+    tris = sum(len(p.vertices) - 2 for ob in obs if ob.data for p in ob.data.polygons)
     print(f"{os.path.basename(path)}: {tris} triangles, {os.path.getsize(path) // 1024} KB", flush=True)
 
 

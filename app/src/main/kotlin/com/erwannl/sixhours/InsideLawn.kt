@@ -6,8 +6,10 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
@@ -15,10 +17,21 @@ import sixhours.Garden
 import sixhours.Kind
 import sixhours.PLOT
 import sixhours.Spot
+import sixhours.Vec
+import sixhours.Wind
 import sixhours.distance
 
 private const val CELL = 0.25
 private const val HALF = PLOT / 2
+
+/** The wind moves the lawn in lanes across its way, so many metres wide. Neighbouring tufts belong to different ones now and then. */
+private const val LANE = 1.3
+private const val RAGGED = 0.55
+
+/** Beyond the bricks grass is only built where the player stands, and not in the flowers behind the path. */
+private const val BRICKS = 0.16
+private const val PATH_WIDE = 1.1
+private const val MEADOW_LOW = -0.02
 
 /** A mesh may have more, but smaller ones are left out when they are behind the player. */
 private const val MOST_POINTS = 30_000
@@ -28,7 +41,7 @@ private const val MOST_POINTS = 30_000
  * whole: bent, and there from behind too. Further away the player only ever sees the side that faces them.
  */
 private enum class Grass(val until: Double, val blades: Int, val half: Double, val whole: Boolean) {
-    AT_ONES_FEET(1.25, 48, 0.0034, true),
+    AT_ONES_FEET(1.2, 44, 0.0034, true),
     NEAR(3.3, 32, 0.0046, false),
     FAR(Double.MAX_VALUE, 8, 0.0085, false),
 }
@@ -36,52 +49,65 @@ private enum class Grass(val until: Double, val blades: Int, val half: Double, v
 /** Grass comes up in tufts of so many blades, which lean away from each other. */
 private const val TUFT = 4
 
+/** Some of the lawn, in a mesh of its own, around the place [at] where its lane crosses the middle of the garden. */
+class Blades(val model: MeshModel, val box: BoundingBox, val at: Vec, val beyond: Boolean)
+
 /**
  * The lawn for someone who stands in it. The one on the table has a blade every 5 cm: fine from above,
  * coarse at one's feet. This one is dense around [spot] and thins out where the eye cannot tell.
  *
  * Every blade takes its colour from the ground it stands on, through the same picture.
  */
-fun lawnModels(garden: Garden, spot: Spot): List<Pair<MeshModel, BoundingBox>> {
+fun lawnModels(garden: Garden, spot: Spot, wind: Wind): List<Blades> {
     val random = Random(6)
     val solid = garden.things.filter { it.kind != Kind.TREE && it.kind != Kind.FENCE }
-    val cells = (PLOT / CELL).toInt()
-    val done = mutableListOf<Pair<MeshModel, BoundingBox>>()
-    var turf = Turf()
-    for (row in 0 until cells) {
-        for (column in 0 until cells) {
+    val done = mutableListOf<Blades>()
+    val lanes = mutableMapOf<Pair<Int, Boolean>, Turf>()
+    val out = ((PATH_WIDE + BRICKS) / CELL).toInt()
+    val cells = -out until (PLOT / CELL).toInt() + out
+    for (row in cells) {
+        for (column in cells) {
             val west = column * CELL - HALF
             val north = row * CELL - HALF
+            val beyond = maxOf(abs(west + CELL / 2), abs(north + CELL / 2)) > HALF
             val far = hypot(west + CELL / 2 - spot.x, north + CELL / 2 - spot.z)
             // Not to the centimetre, or the eye sees a ring where the grass changes.
             val about = far + random.nextDouble(-0.45, 0.45)
             val grass = Grass.entries.first { about < it.until }
+            if (beyond && grass == Grass.FAR) continue
             repeat(grass.blades / TUFT) {
                 val x = west + random.nextDouble() * CELL
                 val z = north + random.nextDouble() * CELL
                 // Where everybody treads, not much of it is left.
-                val grows = solid.none { it.distance(x, z) < 0.02 } && random.nextDouble() > garden.wear(x, z) * 1.3
+                val grows =
+                    if (beyond) maxOf(abs(x), abs(z)) in HALF + BRICKS..HALF + PATH_WIDE
+                    else solid.none { it.distance(x, z) < 0.02 } && random.nextDouble() > garden.wear(x, z) * 1.3
                 val tall = random.nextDouble(0.035, 0.08)
                 val way = random.nextDouble(2 * PI)
-                if (grows) repeat(TUFT) { turf.blade(x, z, tall, way + it * 2 * PI / TUFT, grass, spot, random) }
-            }
-            if (turf.positions.size > MOST_POINTS) {
-                done += turf.model()
-                turf = Turf()
+                val lane = floor((wind.along(x, z) + random.nextDouble(-RAGGED, RAGGED)) / LANE).toInt()
+                if (!grows) return@repeat
+                val turf = lanes.getOrPut(lane to beyond) { Turf(wind, (lane + 0.5) * LANE, if (beyond) MEADOW_LOW else 0.0) }
+                repeat(TUFT) { turf.blade(x, z, tall, way + it * 2 * PI / TUFT, grass, spot, random) }
+                if (turf.positions.size > MOST_POINTS) {
+                    done += turf.model(beyond)
+                    lanes -= lane to beyond
+                }
             }
         }
     }
-    if (turf.positions.isNotEmpty()) done += turf.model()
+    lanes.forEach { (lane, turf) -> done += turf.model(lane.second) }
     return done
 }
 
-fun Pair<MeshModel, BoundingBox>.mesh() = MeshResource.createWithMeshModel(first, second, "lawn")
+fun Blades.mesh() = MeshResource.createWithMeshModel(model, box, "lawn")
 
-private class Turf {
-    val positions = ArrayList<Vector3>(MOST_POINTS + 600)
-    private val normals = ArrayList<Vector3>(MOST_POINTS + 600)
-    private val uv = ArrayList<Vector2>(MOST_POINTS + 600)
-    private val triangles = ArrayList<Int>(MOST_POINTS * 4)
+/** Collects blades around the place [along] metres down the wind, on ground that is [low]. */
+private class Turf(wind: Wind, along: Double, private val low: Double) {
+    private val at = Vec(wind.x * along, 0.0, wind.z * along)
+    val positions = ArrayList<Vector3>()
+    private val normals = ArrayList<Vector3>()
+    private val uv = ArrayList<Vector2>()
+    private val triangles = ArrayList<Int>()
 
     /** One blade of the tuft at ([tuftX], [tuftZ]), which leans towards [way]. */
     fun blade(tuftX: Double, tuftZ: Double, about: Double, way: Double, grass: Grass, spot: Spot, random: Random) {
@@ -115,9 +141,9 @@ private class Turf {
             triangles.addAll(listOf(first, first + 1, first + 2))
         }
         // Blades share the light of the ground, or the lawn sparkles like broken glass. Only their feet, deep in the
-        // grass, look aside and stay darker: that is what makes a single blade stand out.
+        // grass, look aside a little and stay darker: that is what makes a single blade stand out.
         val tip = Vector3((tipX * 5).toFloat(), 1f, (tipZ * 5).toFloat()).normalize()
-        val foot = Vector3(cos(b).toFloat(), 0.45f, sin(b).toFloat()).normalize()
+        val foot = Vector3(cos(b).toFloat(), 1.1f, sin(b).toFloat()).normalize()
         val u = ((x + (random.nextDouble() - 0.5) * 0.1) / PLOT + 0.5).coerceIn(0.002, 0.998)
         val v = (0.5 - (z + (random.nextDouble() - 0.5) * 0.1) / PLOT).coerceIn(0.002, 0.998)
         val colour = Vector2(u.toFloat(), v.toFloat())
@@ -128,14 +154,12 @@ private class Turf {
     }
 
     private fun point(x: Double, y: Double, z: Double) {
-        positions += Vector3(x.toFloat(), y.toFloat(), z.toFloat())
+        positions += Vector3((x - at.x).toFloat(), (y + low).toFloat(), (z - at.z).toFloat())
     }
 
-    fun model(): Pair<MeshModel, BoundingBox> {
-        val north = positions.minOf { it.z }
-        val south = positions.maxOf { it.z }
-        val wide = HALF.toFloat() + 0.1f
-        return MeshModel(positions, triangles, normals, emptyList(), uv) to
-            boxBetween(Vector3(-wide, 0f, north), Vector3(wide, 0.1f, south))
+    fun model(beyond: Boolean): Blades {
+        val low = Vector3(positions.minOf { it.x }, positions.minOf { it.y }, positions.minOf { it.z })
+        val high = Vector3(positions.maxOf { it.x }, positions.maxOf { it.y }, positions.maxOf { it.z })
+        return Blades(MeshModel(positions, triangles, normals, emptyList(), uv), boxBetween(low, high), at, beyond)
     }
 }

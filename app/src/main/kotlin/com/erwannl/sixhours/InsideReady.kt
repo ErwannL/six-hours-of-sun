@@ -9,6 +9,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import sixhours.Kind
 import sixhours.Prop
+import sixhours.Wind
 import sixhours.eveningWalk
 import sixhours.propsAround
 import sixhours.standingSpot
@@ -60,8 +61,8 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     try {
         coroutineScope {
             // All that needs no render thread, side by side.
-            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + MEADOW + place.country) }
-            val lawn = async(Dispatchers.Default) { lawnModels(garden, spot) }
+            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) } + MEADOW + place.country + place.border) }
+            val lawn = async(Dispatchers.Default) { lawnModels(garden, spot, Wind.of(place.land)) }
             val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
             val soil =
                 async {
