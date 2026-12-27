@@ -52,8 +52,10 @@ fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPl
         Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
             Words(words, 20, color = if (game.solved) Leaf else BrassInk, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
         }
-        PlayHour(game, playing, onPlay)
-        Tool(UNDO, "Undo", Modifier.fillMaxWidth(), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            PlayHour(game, playing, onPlay, Modifier.weight(1f))
+            Tool(UNDO, "Undo", Modifier.width(68.dp), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
+        }
         val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
         bed?.let { it.crop?.let { crop -> SeeItAs(crop, enabled = game.sun.dayLength > 0) { onSit(it) } } }
         Tool(BACK, "To the table", Modifier.fillMaxWidth(), primary = true, onClick = onBack)
@@ -64,16 +66,18 @@ fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPl
 fun BedControl(game: Game, bed: Thing, playing: Boolean, onPlay: () -> Unit, onStandUp: () -> Unit, onBack: () -> Unit) =
     Strip {
         Column(Modifier.fillMaxWidth().height(136.dp), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { BedsOwnWords(game, bed) }
-        PlayHour(game, playing, onPlay)
-        Tool(MORE, "Stand up again", Modifier.fillMaxWidth(), primary = true, onClick = onStandUp)
-        Tool(BACK, "To the table", Modifier.fillMaxWidth(), onClick = onBack)
+        PlayHour(game, playing, onPlay, Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Tool(MORE, "Stand up", Modifier.weight(1.35f), primary = true, onClick = onStandUp)
+            Tool(BACK, "Table", Modifier.weight(1f), onClick = onBack)
+        }
     }
 
-/** The paper of both. Its size never changes, and is the one of [sixhours.CONTROL_HALF_HIGH]. All that can be pressed is as wide as it. */
+/** The paper of both. Its size never changes, and is the one of [sixhours.CONTROL_HALF_HIGH]. */
 @Composable
 private fun Strip(lines: @Composable ColumnScope.() -> Unit) =
     Column(
-        Modifier.width(216.dp).height(416.dp).page().padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.width(216.dp).height(332.dp).page().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = lines,
@@ -81,11 +85,11 @@ private fun Strip(lines: @Composable ColumnScope.() -> Unit) =
 
 /** The hour, which is also what lets the day go by. On its own, so that nothing else is drawn again for every step of the sun. */
 @Composable
-private fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit) {
+private fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier: Modifier) {
     val can = game.sun.dayLength > 0
-    val name = if (playing) "Stop" else "Play the day"
+    val name = if (playing) "Stop" else "Play"
     Column(
-        Modifier.fillMaxWidth().height(76.dp).alpha(if (can) 1f else 0.45f).press(name, enabled = can, onClick = onPlay),
+        modifier.height(76.dp).alpha(if (can) 1f else 0.45f).press(if (playing) name else "Play the day", enabled = can, onClick = onPlay),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

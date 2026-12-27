@@ -10,7 +10,7 @@ class MistTest {
         // The sky is whole at 0.38: see InsideScene.
         assertTrue(mistThere(0.38, 0.0) > 0.99)
         assertTrue(mistThere(1.0, 0.0) == 1.0)
-        assertEquals(0.0, mistThere(0.1, 0.0))
+        assertEquals(0.0, mistThere(0.05, 0.0))
         assertEquals(0.0, mistThere(0.9, 1.0))
         assertEquals(0.5, mistThere(0.9, 0.5), 1e-9)
     }

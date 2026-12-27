@@ -31,7 +31,7 @@ back as you left it.
   Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun. The sun's whole path is drawn
   across the sky there, golden where the bed has sun and blue where something takes it.
 - **The place of a bed.** In the full-size garden, "See it as the tomatoes do" makes the garden three times larger and
-  puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the house or the tree. "Stand up again"
+  puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the house or the tree. "Stand up"
   brings you back.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "To the table" shrinks it again, with your changes.

@@ -224,6 +224,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             delay(TABLE_GOES)
             onShow()
         }
+        Visit.rising = true
         animate(RISE, scene::rise)
         if (!scene.landed) {
             // It stands before the player, small and upright, and has its petals until there is a country to grow into.

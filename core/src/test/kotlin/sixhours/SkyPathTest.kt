@@ -29,7 +29,7 @@ class SkyPathTest {
             val points = SkyPath(sun).points
             fun wide(from: Double, to: Double) = points.filter { it.second in from..to }.maxOf { (at, part) -> kotlin.math.acos((at dot sun.direction(sun.sunrise + sun.dayLength * part)).coerceIn(-1.0, 1.0)) }
             // The sun is 1.3 degrees from its middle to its edge.
-            assertTrue(Math.toDegrees(wide(0.0, 1.0)) < 0.7)
+            assertTrue(Math.toDegrees(wide(0.0, 1.0)) < 0.9)
             if (!sun.neverSets) assertTrue(wide(0.0, 0.01) < wide(0.45, 0.55) * 0.2)
         }
     }

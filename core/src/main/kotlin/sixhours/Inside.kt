@@ -324,14 +324,14 @@ const val CONTROL_LARGER = 0.8
 
 /** Half its width and half its height, in metres: a strip as narrow as its buttons. */
 const val CONTROL_HALF_WIDE = 216 / DOTS_PER_METRE * CONTROL_LARGER / 2
-const val CONTROL_HALF_HIGH = 416 / DOTS_PER_METRE * CONTROL_LARGER / 2
+const val CONTROL_HALF_HIGH = 332 / DOTS_PER_METRE * CONTROL_LARGER / 2
 
 /** Where it is best seen, in degrees: so low that it is out of the way ahead, and so high that all of it is in view. */
-private const val LOW = -25
+private const val LOW = -23
 private val LOW_ENOUGH = -28..-22
 
-/** Where it can, the page with the hour stays further from the edge of that square: in the emulator its last button was cut at 35.9 degrees. */
-private val PAGE_IN_SQUARE = tan(Math.toRadians(35.0))
+/** Where it can, the page with the hour stays further from the edge of that square: in the emulator its last button was cut at 36 degrees, for the eyes are a little higher and further on than reckoned. */
+private val PAGE_IN_SQUARE = tan(Math.toRadians(32.5))
 private const val ASIDE = 20
 
 private fun controlCorners(control: Pair<Double, Double>): List<Vec> {
@@ -380,7 +380,7 @@ fun Garden.controlLook(spot: Spot): Pair<Double, Double> {
             val corners = controlCorners(look)
             val cut = !inSquare(corners)
             val atEdge = !inSquare(corners, part = PAGE_IN_SQUARE)
-            (if (cut) 10_000.0 else 0.0) + (if (atEdge) 40.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - LOW) * 1.5
+            (if (cut) 10_000.0 else 0.0) + (if (atEdge) 400.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - LOW) * 1.5
         }
         .let { (side, up) -> Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble()) }
 }

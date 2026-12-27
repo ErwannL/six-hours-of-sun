@@ -97,6 +97,9 @@ object Visit {
     /** While the garden around the player gets small again, a table that is there already keeps out of sight. */
     var shrinking by mutableStateOf(false)
 
+    /** While the garden rises that is about to grow around the player, the one on the table melts away: never two of them. */
+    var rising by mutableStateOf(false)
+
     /** Whether a garden stands on it. On the way back, the small garden stays until then. */
     val tableStands
         get() = table?.stands == true
@@ -495,6 +498,7 @@ private fun Inside() {
             if (Visit.atWindow === atWindow) Visit.turnToWindow(false)
             Visit.arrived = false
             Visit.shrinking = false
+            Visit.rising = false
             // Closed by the system, not by the button: the table is needed again, unless it has not gone yet.
             val wanted = Visit.inside && !returning && Visit.table == null
             Visit.inside = false
@@ -530,6 +534,7 @@ private fun Inside() {
         onShow = { Visit.arrive().also { if (!it) navigator.closeStage() } },
         onLeave = {
             returning = true
+            Visit.rising = false
             Visit.shrinking = true
             // The table that comes gets the garden of the game ready again.
             if (Visit.atWindow === atWindow) Visit.turnToWindow(false)

@@ -3,9 +3,9 @@ package sixhours
 import kotlin.math.ceil
 
 /** Half the width of the sun's path in the sky, and half the length of the bead at a full hour and at noon, in radians. */
-private const val HALF_WIDE = 0.0034
-private const val BEAD = 0.0075
-private const val NOON_BEAD = 0.0110
+private const val HALF_WIDE = 0.0056
+private const val BEAD = 0.0105
+private const val NOON_BEAD = 0.0150
 
 /** So high up, as the sine of the angle, the path is as wide as it gets. Below that it thins out towards the horizon. */
 private const val CLEAR_OF_HAZE = 0.2

@@ -175,6 +175,21 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 away = shrinking
             }
     }
+    LaunchedEffect(Unit) {
+        var melted = false
+        snapshotFlow { Visit.rising }
+            .collectLatest { rising ->
+                if (rising) {
+                    melted = true
+                    animate(MELTS) { scene.sprout(1 - it) }
+                } else if (melted && !Visit.shrinking) {
+                    // The garden did not come after all.
+                    melted = false
+                    scene.sprout(1.0)
+                    scene.feelAgain()
+                }
+            }
+    }
     LaunchedEffect(Unit) { scene.loadAnimals() }
     LaunchedEffect(Unit) { letter.follow(game, sounds) { standing == game.levelIndex && painted } }
     LaunchedEffect(Unit) { fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) } }
