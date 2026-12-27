@@ -10,8 +10,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BEHIND_THE_HOUSE
+import sixhours.CHAIR_GARDEN
 import sixhours.Kind
 import sixhours.Prop
+import sixhours.Sun
 import sixhours.Wind
 import sixhours.eveningWalk
 import sixhours.propsAround
@@ -109,11 +111,16 @@ suspend fun InsideScene.bringLand(context: Context, models: Models) {
     if (!awaited) invite()
 }
 
+/** In the garden with his chair no bench stands about: he would have two seats, and two hats. */
+private fun InsideScene.propsFor(game: Game) =
+    garden.propsAround(spot, *dates.toTypedArray()).filter { game.letter?.garden != CHAIR_GARDEN || it.prop != Prop.BENCH }
+
 /** Fills the scene. Better a garden with something missing than a player left at the door. Only without memory it gives up. */
 suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     val steps = Steps("garden ${game.levelIndex + 1}")
     val sun = game.sun
     val direction = sun.direction(game.hour)
+    dates = game.level.seasons.map { Sun(place.latitude, it.dayOfYear) } + sun
     try {
         coroutineScope {
             // All that needs no render thread, side by side.
@@ -127,7 +134,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
                     else withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) }
                 }
             val around =
-                async(Dispatchers.Default) { garden.propsAround(spot, sun).let { it to garden.eveningWalk(spot, it) } }
+                async(Dispatchers.Default) { propsFor(game).let { it to garden.eveningWalk(spot, it) } }
             sky.showAir(air.await())
             moveSun(direction)
             val coarse = soil.await()

@@ -289,7 +289,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Visit.steps.done("inside the garden, at $spot")
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
+        followSun({ (dawn.on || seat.bed != null) to game.sun }, { dawn.sun ?: game.sun.direction(game.hour) }, scene::moveSun)
     }
     LaunchedEffect(Unit) {
         snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }

@@ -50,8 +50,8 @@ private const val SPREAD_BY = 0.42
 fun meadowSpread(before: Double, part: Double) = before + (1 - before) * (part / SPREAD_BY).coerceIn(0.0, 1.0)
 
 /** The garden is not quite upright yet when the first grass comes up at its feet: from this part of the way on, and so much of it. */
-private const val FIRST_GRASS = 0.55
-private const val AT_ONCE = 0.14
+private const val FIRST_GRASS = 0.3
+private const val AT_ONCE = 0.2
 
 /** The same while the garden rises from the table by this [part]. */
 fun firstGrass(part: Double) = AT_ONCE * ((part - FIRST_GRASS) / (1 - FIRST_GRASS)).coerceIn(0.0, 1.0)

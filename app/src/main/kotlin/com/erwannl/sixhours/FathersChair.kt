@@ -187,7 +187,7 @@ class ChairInside(private val game: Game, private val scene: InsideScene) {
     }
 
     private fun feelProps() {
-        props = scene.around.let { it - game.garden.spoiledBy(it, game.sun).toSet() }
+        props = scene.around.let { it - game.garden.spoiledBy(it, *scene.dates.toTypedArray()).toSet() }
     }
 
     /** The garden has changed around it: it makes room. */

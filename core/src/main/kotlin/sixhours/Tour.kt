@@ -90,8 +90,8 @@ val TOUR: List<TourStep> =
         TourStep(TourAct.Look, 3.5, "The same garden, at its true size."),
         TourStep(TourAct.SitDown("tomato"), 3.5, "Sit where the tomatoes stand."),
         TourStep(TourAct.WatchTheDay, 12.0, "At seven, the roof takes their sun."),
-        TourStep(TourAct.StandUp, 2.2, "Stand up, and all is small again."),
-        TourStep(TourAct.Look, 1.4, "Stand up, and all is small again."),
+        TourStep(TourAct.StandUp, 2.2, "Stand up, and be yourself again."),
+        TourStep(TourAct.Look, 1.4, "Stand up, and be yourself again."),
         TourStep(TourAct.HisMorning, 9.0, "At dawn, somebody waters them."),
         // He is there until the table has come.
         TourStep(TourAct.StepBack, 0.3, "At dawn, somebody waters them."),

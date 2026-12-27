@@ -521,9 +521,9 @@ fun Garden.landingBeside(spot: Spot, id: String, x: Double, z: Double) = landing
 /** The same for a quarter turn. */
 fun Garden.turningBeside(spot: Spot, id: String) = turning(id).let { it.copy(free = it.free && it.thing.leavesRoom(spot)) }
 
-/** Those of [props] that would shade a bed of this garden, which the rules do not know about. */
-fun Garden.spoiledBy(props: List<PropAt>, sun: Sun): List<PropAt> {
-    val rays = sun.moments().map { it.second }
+/** Those of [props] that would shade a bed of this garden on any date of [suns], which the rules do not know about. */
+fun Garden.spoiledBy(props: List<PropAt>, vararg suns: Sun): List<PropAt> {
+    val rays = suns.flatMap { sun -> sun.moments().map { it.second } }
     val ground = beds.flatMap { it.bedPoints() }
     return props.filter { prop -> rays.any { ray -> ground.any { prop.hides(it, ray) } } }
 }

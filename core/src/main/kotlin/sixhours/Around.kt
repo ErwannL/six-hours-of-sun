@@ -49,11 +49,11 @@ private const val PROP_ROOM = 1.3
 
 /**
  * Where the props go: outside the plot, and near where the player looks first. None of them ever shades a
- * bed, because the rules do not know them, or hides a bed or the sun's path from the player at [spot].
+ * bed on any date of [suns], because the rules do not know them, or hides a bed or the sun's path from the player at [spot].
  */
-fun Garden.propsAround(spot: Spot, sun: Sun): List<PropAt> {
+fun Garden.propsAround(spot: Spot, vararg suns: Sun): List<PropAt> {
     val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
-    val rays = sun.moments().map { it.second }
+    val rays = suns.flatMap { sun -> sun.moments().map { it.second } }
     val ground = beds.flatMap { it.bedPoints() }
     val sights = ground.map { (it + Vec(0.0, 0.3, 0.0) - eye).unit() }
     val done = mutableListOf<PropAt>()

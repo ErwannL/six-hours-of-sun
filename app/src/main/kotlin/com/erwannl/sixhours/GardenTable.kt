@@ -265,7 +265,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             }
             dawn = null
         }
-        snapshotFlow { game.sun.direction(game.hour) }.collect { scene.moveSun(it) }
+        followSun({ game.levelIndex to game.sun }, { game.sun.direction(game.hour) }) { scene.moveSun(it) }
     }
     LaunchedEffect(Unit) {
         // A drag goes through many gardens: only one where the hand rests is worth writing down.

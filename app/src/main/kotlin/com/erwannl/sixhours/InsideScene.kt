@@ -871,6 +871,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Who comes by, the last of all to be loaded. */
     suspend fun invite() = visitors.load()
 
+    /** Every date of this garden. A bench that gives way on one of them would come and go when the date is turned. */
+    var dates = listOf<Sun>()
+
     private val props = mutableListOf<Pair<PropAt, Entity>>()
     private var cushion = Vec(0.0, 0.0, 0.0)
     private var catTurn = 0f
@@ -878,7 +881,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Things were moved: a pergola that would now shade a bed gives way, since the rules do not know about it. */
     private fun clearProps() {
         val sun = ready ?: return
-        val away = garden.spoiledBy(props.map { it.first }, sun)
+        val away = garden.spoiledBy(props.map { it.first }, sun, *dates.toTypedArray())
         for ((at, model) in props) {
             val here = at !in away
             if (model.selfEnabled == here) continue

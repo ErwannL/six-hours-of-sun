@@ -137,3 +137,11 @@ private const val TROPICS = 30.0
 
 /** How much of a pull to the side counts there. */
 private const val LEANING = 0.6
+
+/** The direction on the way from this one to [other], softly, when [part] of the way is over. Both have a length of 1. */
+fun Vec.between(other: Vec, part: Double): Vec {
+    val k = softly(part)
+    val way = this * (1 - k) + other * k
+    // Right across the sky from each other there is no shortest way.
+    return if ((way dot way) < 1e-6) other else way.unit()
+}
