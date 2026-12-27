@@ -40,7 +40,7 @@ back as you left it.
   letting you through. The page with the hour comes after you when you walk away from it.
   Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
 - **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
-  sign of the bed you hold. In the full-size garden a narrow strip at your side, as high as your waist, is all there is.
+  sign of the bed you hold. In the full-size garden a narrow strip low at your side is all there is.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the

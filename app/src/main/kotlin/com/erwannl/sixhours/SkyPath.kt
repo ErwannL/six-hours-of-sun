@@ -23,13 +23,14 @@ private const val PATH_AWAY = 91.0
 private const val PARTS = 512
 private const val HIGH = 4
 
-/** Nobody asks yet: a pale line. For a bed that is asked, gold where it has sun, and a quiet blue where something takes it. */
-private const val PLAIN = 0xFFF8E6
+/** Nobody asks yet: a thread of gold. For a bed that is asked, gold where it has sun, and a quiet blue where something takes it. */
+private const val PLAIN = 0xF9CF7A
 private const val SUNNY = 0xFFCB66
 private const val SHADY = 0x4A6596
 
-/** How strong each of the four layers is. */
-private const val FAINT = 0.07f
+/** How strong each of the four layers is: while nobody asks, while the sun is pulled along it, and for a bed. */
+private const val FAINT = 0.045f
+private const val PULLED = 0.14f
 private const val STRONG = 0.26f
 
 /** How strong it gets in how many steps: each one waits for the render thread. */
@@ -51,6 +52,9 @@ class PathInSky(private val sky: Entity, private val sun: Sun) {
 
     /** False while the sky comes or goes. */
     var on = true
+
+    /** Whether the sun is on its way, in a hand or by itself. */
+    var pulled = false
 
     init {
         body?.let {
@@ -75,7 +79,7 @@ class PathInSky(private val sky: Entity, private val sun: Sun) {
 
     fun tick(seconds: Float) {
         if (body == null) return
-        val aim = if (!on) 0f else if (asked == null) FAINT else STRONG
+        val aim = if (!on) 0f else if (asked != null) STRONG else if (pulled) PULLED else FAINT
         if (strength == aim) return fadeOut()
         strength += (aim - strength) * (1 - exp(-seconds * 6f))
         if (abs(strength - aim) < 0.004f) strength = aim

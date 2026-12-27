@@ -60,10 +60,12 @@ import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.GroundAim
 import sixhours.Season
+import sixhours.Spot
 import sixhours.Stretched
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.bedToTry
+import sixhours.behind
 import sixhours.landingBeside
 import sixhours.leavesRoom
 import sixhours.turningBeside
@@ -353,6 +355,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 saveGame(context, game)
             }
     }
+    LaunchedEffect(holding || playing) { scene.sunMoves = holding || playing }
     LaunchedEffect(holding || playing, seat.bed) {
         // The page says it to somebody in a bed: over there the sign would hang before roofs that hide the sun.
         if (seat.bed != null) return@LaunchedEffect scene.showHour(false)
@@ -454,7 +457,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
             AttachmentPanel(CAPTION) { Caption(tour, WORDS_WIDTH, LARGE_LETTERS) }
             AttachmentPanel(HOUR) { HourSign { game.hour } }
-            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id) } } }
+            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot) } } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
         },
     )
@@ -474,13 +477,15 @@ internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
 
 /** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */
 @Composable
-private fun BedSign(game: Game, id: String) {
+private fun BedSign(game: Game, id: String, spot: Spot) {
     val bed = game.garden.things.firstOrNull { it.id == id } ?: return
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
     // In tenths of an hour: the sign is only drawn again when a number on it changes.
     val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, game.sun)) } }
     val lit by remember(bed) { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour)) } }
+    // Where nobody sees the bed, the sign hangs before what hides it, and has to say so.
+    val behind = remember(game.garden) { game.garden.behind(spot, bed)?.let { "behind the ${it.label.lowercase()}" } }
     val mood = Mood.of(crop, day.hours)
     val happy = mood == Mood.HAPPY
     Row(
@@ -493,7 +498,7 @@ private fun BedSign(game: Game, id: String) {
             Words("${crop.label}: ${crop.wish}", 24, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words("$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
-                Words(if (lit) "in the sun now" else "in the shade now", 20, color = if (lit) BrassInk else Night)
+                Words(behind ?: if (lit) "in the sun now" else "in the shade now", 20, color = if (lit) BrassInk else Night)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words("${oneDigit(day.hours)} h in the whole day", 22, color = mood.color, weight = FontWeight.Bold)

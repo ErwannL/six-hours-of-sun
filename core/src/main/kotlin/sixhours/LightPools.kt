@@ -18,6 +18,13 @@ private val RIM = Tint(0.56, 0.50, 0.30)
 /** What is left of the colours of the lawn while the light lies on it: cool and clear, like the shade of a tree. */
 val DUSK = Tint(0.74, 0.84, 0.95)
 
+/**
+ * The same at true size. There the house stands over the grass and takes most of its light, so that a dusk like the one on
+ * the table would be night: the lawn keeps nearly all its colours, and a little light lies on every tuft of it.
+ */
+val DUSK_LARGE = Tint(0.90, 0.96, 1.0)
+val GLIMMER = Tint(0.16, 0.21, 0.14)
+
 /** How much more than the grass itself the light on it differs from blade to blade. */
 private const val LIVELY = 1.7f
 
@@ -34,9 +41,9 @@ fun litGrass(grass: Tint, hours: Double): Tint {
 /**
  * The hours of [map] as a picture to be added to the lawn, [dots] each way from the north-west: pools of gold without a
  * step or a line. The light falls on [grass], a picture of [LAWN_DOTS] each way, and every tuft of it takes its share. With
- * [happy], from [happyPlaces], a soft rim of light lies around those places.
+ * [happy], from [happyPlaces], a soft rim of light lies around those places. The [glimmer] lies everywhere.
  */
-fun poolPicture(map: SunMap, grass: IntArray, happy: FloatArray? = null, dots: Int = LAWN_DOTS): IntArray {
+fun poolPicture(map: SunMap, grass: IntArray, happy: FloatArray? = null, dots: Int = LAWN_DOTS, glimmer: Tint? = null): IntArray {
     val light = map.smooth(dots)
     val places = happy?.let { smoothly(it, PLACES, dots) }
     val step = LAWN_DOTS / dots
@@ -44,6 +51,7 @@ fun poolPicture(map: SunMap, grass: IntArray, happy: FloatArray? = null, dots: I
     val usual = grass.indices.sumOf { bright(it).toDouble() }.toFloat() / grass.size
     // The headset adds light, and not the numbers that stand for it: these are looked up, not worked out for each dot.
     val gold = Array(3) { c -> FloatArray(SHADES + 1) { (GOLD[c] * poolLight(FULL_SUN * it / SHADES)).pow(2.2).toFloat() } }
+    val least = FloatArray(3) { c -> glimmer?.get(c)?.pow(2.2)?.toFloat() ?: 0f }
     val shine = FloatArray(3) { RIM[it].pow(2.2).toFloat() }
     return IntArray(dots * dots) { i ->
         val x = i % dots
@@ -54,7 +62,7 @@ fun poolPicture(map: SunMap, grass: IntArray, happy: FloatArray? = null, dots: I
         val edge = (minOf(x, dots - 1 - x, minOf(y, dots - 1 - y)) * step / 2f).coerceAtMost(1f)
         val shade = (light[i] / FULL_SUN.toFloat() * SHADES).toInt().coerceIn(0, SHADES)
         var colour = 0xFF
-        for (c in 0..2) colour = (colour shl 8) or painted((gold[c][shade] + shine[c] * rim) * tuft * edge)
+        for (c in 0..2) colour = (colour shl 8) or painted((least[c] + gold[c][shade] + shine[c] * rim) * tuft * edge)
         colour
     }
 }

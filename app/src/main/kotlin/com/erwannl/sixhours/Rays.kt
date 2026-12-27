@@ -53,6 +53,11 @@ abstract class RayLook(
     /** How much lower than on the table the line around a thief lies, and how strong it is. */
     val lineDrop: Float,
     val lineOpacity: Float,
+    /**
+     * Whether the light is only a haze, and the line around a thief a soft shade at its foot. Seen from near, the bright
+     * thread in the one looks like a wire, and the other like a pipe in the grass.
+     */
+    val haze: Boolean = false,
 ) {
     /** Where the light ends that comes to [from] along [way]. */
     abstract fun light(garden: Garden, from: Vec, way: Vec): Vec
@@ -64,7 +69,7 @@ abstract class RayLook(
 /** On the table the light leans over to the little sun. */
 private object OnTheTable :
     RayLook(
-        1f, 0x7C8AA6, 0.07f, light = 0xFFD890, lightOpacity = 0.06f, nowOpacity = 0.075f, lightThick = 1f,
+        1f, 0x34465A, 0.042f, light = 0xFFD890, lightOpacity = 0.06f, nowOpacity = 0.075f, lightThick = 1f,
         sparks = 3, spark = 0.0019f, sparkRun = Float.MAX_VALUE, lineDrop = 0f, lineOpacity = 0.11f,
     ) {
     override fun light(garden: Garden, from: Vec, way: Vec) = garden.skyEnd(from, way)
@@ -83,12 +88,12 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
     private val gold = veil(look.light, look.lightOpacity)
     private val bright = veil(0xFFDC98, look.nowOpacity)
     private val cool = veil(look.shade, look.shadeOpacity)
-    private val moon = veil(MOON, look.lineOpacity)
+    private val moon = veil(if (look.haze) DIM else MOON, look.lineOpacity)
     private val spark = shining(0xFFF0B4)
     private val entity = Entity()
 
-    private val open = kept("open ray") { rayShape(towardsTheSky = true).mesh() }
-    private val stopped = kept("stopped ray") { rayShape(towardsTheSky = false).mesh() }
+    private val open = if (look.haze) kept("haze ray") { rayShape(WITHOUT_THREAD).mesh() } else kept("open ray") { rayShape(THREAD).mesh() }
+    private val stopped = kept("shade ray") { shadeShape().mesh() }
     private val sunny = List(STRANDS) { Strand(ModelEntity(open, gold)) }
     private val shady = List(STRANDS) { Strand(ModelEntity(stopped, cool)) }
 
@@ -343,7 +348,7 @@ class Rays(table: Entity, private val look: RayLook = OnTheTable) {
         }
 
         private fun body(kind: Kind) =
-            ModelEntity(kept("line around $kind") { lineShape(kind).mesh() }, moon).also {
+            ModelEntity(if (look.haze) kept("shade around $kind") { shadeAround(kind).mesh() } else kept("line around $kind") { lineShape(kind).mesh() }, moon).also {
                 it.shadows(casts = false, receives = false)
                 it.enabled = false
                 entity.addChild(it)
@@ -388,6 +393,9 @@ private const val LINE_STEPS = 10
 /** The light of the moon, for the line around a thief: pale, so that it shows on grass in the sun and in the shade. */
 private const val MOON = 0xCCD8EA
 
+/** The shade at the foot of a thief, for somebody who stands beside it. */
+private const val DIM = 0x1C2E3A
+
 private const val LAYERS = 9
 
 /** Points and triangles, and the box around them. */
@@ -407,21 +415,24 @@ internal class ThinShape(val points: List<Vector3>, val triangles: List<Int>, va
         )
 }
 
+/** Half the width of the narrowest layer of a ray of light: a bright thread, or none. */
+internal const val THREAD = 0.045f
+internal const val WITHOUT_THREAD = 0.16f
+
 /**
  * A ribbon one wide and one long, along +y, that is seen from both sides, like light in dusty air. It is made of thin
- * layers: together they are a fine bright thread in a faint wide haze, which has no edge anywhere and no end. A ray
- * [towardsTheSky] is strong at the bed and thins out to a point. One that is stopped is gone just before the wall that
- * stops it, or it would seem to cut into it.
+ * layers: together they are a fine bright thread, with half the width [core], in a faint wide haze, which has no edge
+ * anywhere and no end. It is strong at the bed and thins out to a point.
  */
-internal fun rayShape(towardsTheSky: Boolean): ThinShape {
+internal fun rayShape(core: Float): ThinShape {
     val points = mutableListOf<Vector3>()
     val triangles = mutableListOf<Int>()
     for (layer in 0 until LAYERS) {
         val part = layer / (LAYERS - 1f)
-        val half = 0.5f * (1 - part).pow(1.7f) + 0.045f
+        val half = 0.5f * (1 - part).pow(1.7f) + core
         // The narrow layers reach further than the wide ones, at either end.
         val start = 0.10f * (1 - part)
-        val end = if (towardsTheSky) 0.5f + 0.5f * part else 0.74f + 0.24f * part
+        val end = 0.5f + 0.5f * part
         fun at(share: Float) = start + (end - start) * share
         val outline = listOf(0f to at(0f), 0.7f to at(0.10f), 1f to at(0.28f), 0.72f to at(0.62f), 0f to at(1f))
         val first = points.size
@@ -436,7 +447,37 @@ internal fun rayShape(towardsTheSky: Boolean): ThinShape {
             triangles += listOf(a, a + 3, a + 1, a, a + 2, a + 3)
         }
     }
-    return ThinShape(points, triangles, Vector3(-0.55f, 0f, -0.001f), Vector3(0.55f, 1f, 0.001f), "ray")
+    return ThinShape(points, triangles, Vector3(-0.5f - core, 0f, -0.001f), Vector3(0.5f + core, 1f, 0.001f), "ray")
+}
+
+private const val SHADE_LAYERS = 7
+
+/**
+ * The same for the shade between a bed and its thief. It is equally dark from side to side, for what is darker in its middle
+ * looks round, like a pipe. Its layers end one after the other: it comes out of the bed and is gone before the wall that
+ * stops it, or it would seem to cut into it.
+ */
+internal fun shadeShape(): ThinShape {
+    val points = mutableListOf<Vector3>()
+    val triangles = mutableListOf<Int>()
+    for (layer in 0 until SHADE_LAYERS) {
+        val part = layer / (SHADE_LAYERS - 1f)
+        val half = 0.5f - 0.16f * part
+        val start = 0.02f + 0.26f * part
+        val end = 0.96f - 0.30f * part
+        val outline = listOf(0f to start, 1f to start + 0.12f, 1f to end - 0.12f, 0f to end)
+        val first = points.size
+        for ((wide, along) in outline) {
+            points += Vector3(-half * wide, along, layer * 2e-5f)
+            points += Vector3(half * wide, along, layer * 2e-5f)
+        }
+        for (row in 0 until outline.lastIndex) {
+            val a = first + row * 2
+            triangles += listOf(a, a + 1, a + 3, a, a + 3, a + 2)
+            triangles += listOf(a, a + 3, a + 1, a, a + 2, a + 3)
+        }
+    }
+    return ThinShape(points, triangles, Vector3(-0.5f, 0f, -0.001f), Vector3(0.5f, 1f, 0.001f), "shade")
 }
 
 private const val CORNER = 6
@@ -495,5 +536,18 @@ private val LINE_WIDE = listOf(0.016, 0.024, 0.036, 0.055, 0.085, 0.13)
 internal fun lineShape(kind: Kind) = Around(kind).run {
     val out = if (kind == Kind.HOUSE) 0.42 else 0.20
     LINE_WIDE.forEachIndexed { layer, wide -> flat(out - wide / 2, out + wide / 2, OVER_GRASS + layer * 4e-5f) }
+    shape()
+}
+
+/** How far the shade around a thief reaches, in metres of the garden. */
+private val SHADE_WIDE = listOf(0.10, 0.16, 0.23, 0.31, 0.40, 0.50)
+
+/**
+ * What a player at true size sees there instead: a flat shade on the grass that is darkest at the foot of the wall and fades
+ * away from it, with no line in it. Under a tree it fills the place under the leaves.
+ */
+internal fun shadeAround(kind: Kind) = Around(kind).run {
+    val from = if (kind == Kind.TREE) -1.3 else 0.02
+    SHADE_WIDE.forEachIndexed { layer, wide -> flat(from, wide, OVER_GRASS + layer * 4e-5f) }
     shape()
 }

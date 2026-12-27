@@ -29,18 +29,21 @@ class LightLookTest {
             val bed = level.garden.beds.firstOrNull { it.movable }
             val plain = poolPicture(map, turf)
             val pool = poolPicture(map, turf, bed?.let { level.garden.happyPlaces(it, map) })
-            fun lit(pool: IntArray) = IntArray(dots * dots) { i ->
+            fun lit(pool: IntArray, dim: Tint = DUSK) = IntArray(dots * dots) { i ->
                 val added = pool[i]
                 (0..2).fold(0xFF) { all, c ->
-                    val dusk = listOf(DUSK.r, DUSK.g, DUSK.b)[c].pow(2.2)
+                    val dusk = dim[c].pow(2.2)
                     (all shl 8) or ((light(lawn[i], c) * dusk + light(added, c)).coerceAtMost(1.0).pow(1 / 2.2) * 255).toInt()
                 }
             }
             save("lawn-$n-$s", lawn, dots)
             save("pool-$n-$s", pool, dots)
             save("lit-$n-$s", lit(pool), dots)
+            // At true size, where the shade of the house takes two thirds of the light of the grass itself.
+            val large = lit(poolPicture(map, turf, glimmer = GLIMMER), DUSK_LARGE)
+            save("large-$n-$s", large, dots)
             // Every two hours of the day apart, the lawn on the whole is clearly lighter. The rim is left out.
-            val sum = lit(plain)
+            for ((sum, least) in listOf(lit(plain) to 1.12, large to 1.08)) {
             fun level(hours: Double): Double? {
                 val there = sum.indices.filter { i ->
                     val (x, y) = i % dots to i / dots
@@ -51,7 +54,8 @@ class LightLookTest {
             }
             val steps = (0..FULL_SUN.toInt() step 2).mapNotNull { level(it.toDouble()) }
             println("${level.title}: " + steps.joinToString { "%.3f".format(it) })
-            assertTrue(steps.zipWithNext().all { (a, b) -> b > a * 1.12 }, "${level.title}: $steps")
+            assertTrue(steps.zipWithNext().all { (a, b) -> b > a * least }, "${level.title}: $steps")
+            }
         }
     }
 }
