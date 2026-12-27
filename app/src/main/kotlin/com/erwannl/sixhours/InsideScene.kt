@@ -264,7 +264,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val now = head.now ?: return
         val eyes = now.at
         if (firstHead == null) firstHead = inRoot(now)
-        if (atRest) {
+        if (atRest && !indoors) {
             val larger = if (seat == null) 1.0 else BED_LARGER
             feelSolids()
             val here = Vec(view.x, 0.0, view.z)
@@ -400,6 +400,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val day = ready ?: return
         if (closed || !atRest && bed != null) return
         things[seat]?.crops?.enabled = true
+        indoors = false
         takePlace(bed != null)
         seat = bed?.id
         // The player would stand in their own leaves.
@@ -414,6 +415,27 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         feelAgain()
         showHappy(happyIds)
         placeSunNearby()
+    }
+
+    /** Whether the player sits in the house, where nothing of the garden is in their way. For the last scene only. */
+    private var indoors = false
+
+    /** Puts the garden around somebody who sits in the house and looks out as in [from]. [sitIn] with null brings them back. */
+    fun sitIndoors(from: Spot, pose: Pose) {
+        if (closed) return
+        takePlace(true)
+        indoors = true
+        view = from
+        stand(pose)
+        sky.entity.quaternion = aboutY(from.turn.toFloat())
+        placeSunNearby()
+    }
+
+    fun showHouse(on: Boolean) = things.forEach { (id, it) -> if (garden[id].kind == Kind.HOUSE) it.entity.enabled = on }
+
+    /** Takes away what grows in the bed [id]. */
+    fun clear(id: String) {
+        things[id]?.crops?.enabled = false
     }
 
     /** Nothing to read, and no path of the sun, for as long as the sky is closed. In a bed only the page with the hour comes back. */

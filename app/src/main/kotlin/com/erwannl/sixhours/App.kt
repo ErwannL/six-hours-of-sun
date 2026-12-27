@@ -42,6 +42,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.BEHIND_THE_HOUSE
 import sixhours.LEVELS
 import sixhours.VOLUME
 import sixhours.standingSpot
@@ -136,6 +137,28 @@ object Visit {
     /** The hour of the first sunrise, once for as long as the app runs. None for whoever is in a hurry. */
     fun sunrise(): Double? = game.sun.sunrise.takeIf { !risen && !shrinking && !tour.wanted && !stepInAtOnce && !game.sun.neverSets }.also { risen = true }
 
+    /** The first garden as it was in her last summer, for as long as the player is on the way to it or there. See WindowScene.kt. */
+    var atWindow: Game? = null
+        private set
+    var toWindow by mutableStateOf(false)
+
+    /** The player wants to see the last scene. The table takes them there. */
+    fun lookOut() {
+        toWindow = true
+    }
+
+    /** From now on the way in leads to that scene, or with false to the garden of the game again. */
+    fun turnToWindow(on: Boolean) {
+        toWindow = false
+        atWindow = if (on) herSummer() else null
+    }
+
+    private val staged
+        get() = atWindow ?: game
+
+    /** Whether this garden is made for where the player wants to go: the first one is also the one before the kitchen window. */
+    private fun suits(scene: InsideScene) = scene.shows(staged) && (scene.spot == BEHIND_THE_HOUSE) == (atWindow != null)
+
     /** The full-size garden, made ready while the table is still on show. */
     private var ready: InsideScene? = null
 
@@ -146,7 +169,7 @@ object Visit {
 
     suspend fun prepare(context: Context) {
         steps = Steps("stepping in")
-        oneAtATime.withLock { if (ready?.shows(game) != true) make(context) }
+        oneAtATime.withLock { if (ready?.let(::suits) != true) make(context) }
         steps.done("everything is ready")
     }
 
@@ -156,12 +179,15 @@ object Visit {
      */
     suspend fun prepareAhead(context: Context) =
         oneAtATime.withLock {
+            // On the way to the last scene there is nothing to guess.
+            if (atWindow != null) return@withLock
             val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
             if (ready?.let { it.shows(game) && it.spot == spot } != true) make(context)
         }
 
     private suspend fun make(context: Context) {
         drop()
+        val game = staged
         val scene = prepareInside(context, game, models) { !tour.calledOff }
         ready = scene
         // It can be entered from now on, and the blades of its lawn may come while the player is on the way.
@@ -178,7 +204,7 @@ object Visit {
     fun take(): InsideScene? {
         val scene = ready ?: return null
         ready = null
-        if (scene.shows(game)) return scene
+        if (suits(scene)) return scene
         scene.close()
         return null
     }
@@ -225,6 +251,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
         // and to watch the tour: --ez tour true
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
+        // and to see the last scene at once: --ez window true
         // The garden asks for its table through this activity too: then the visit and a tour go on.
         if (!Visit.shrinking) {
             startAfresh()
@@ -239,7 +266,9 @@ class LaunchActivity : SpatialLaunchActivity() {
         val level = intent.getIntExtra("level", 0)
         if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
         Visit.tour.wanted = intent.getBooleanExtra("tour", false)
-        Visit.stepInAtOnce = intent.getBooleanExtra("inside", false)
+        val window = intent.getBooleanExtra("window", false)
+        Visit.turnToWindow(window)
+        Visit.stepInAtOnce = window || intent.getBooleanExtra("inside", false)
         if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
         Visit.teaching = level == 0 && !Visit.tour.wanted && !Visit.stepInAtOnce
         // Whoever opens the app gets the table, whatever was left open.
@@ -332,6 +361,7 @@ private fun Table() {
                 Log.e(TAG, "the garden did not open", e)
             }
             Visit.drop()
+            Visit.turnToWindow(false)
             Visit.tour.steppedBack()
             opening = false
         }
@@ -400,8 +430,22 @@ private fun Table() {
         delay(3000)
         stepInside()
     }
+    LaunchedEffect(Unit) {
+        snapshotFlow { Visit.toWindow }.collect {
+            if (!it) return@collect
+            Visit.toWindow = false
+            if (opening || Visit.inside) return@collect
+            Visit.turnToWindow(true)
+            stepInside()
+        }
+    }
     GardenTable(Visit.game, opening, onStands = { me.stands = true }, onStepInside = ::stepInside)
 }
+
+/** The garden of the game around the player, or the last scene, which comes and goes in the same way. */
+@Composable
+private fun AtFullSize(atWindow: Game?, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend (suspend (() -> Unit) -> Unit) -> Unit) =
+    if (atWindow != null) WindowGarden(atWindow, made, onShow, onLeave, onBack) else InsideGarden(Visit.game, made, onShow, onLeave, onBack)
 
 @Composable
 private fun Inside() {
@@ -409,9 +453,11 @@ private fun Inside() {
     val app = LocalContext.current.applicationContext
     var returning by remember { mutableStateOf(false) }
     var scene by remember { mutableStateOf(Visit.take()) }
+    val atWindow = remember { Visit.atWindow }
     DisposableEffect(Unit) {
         Visit.inside = true
         onDispose {
+            if (Visit.atWindow === atWindow) Visit.turnToWindow(false)
             Visit.arrived = false
             Visit.shrinking = false
             // Closed by the system, not by the button: the table is needed again, unless it has not gone yet.
@@ -434,7 +480,7 @@ private fun Inside() {
     }
     LaunchedEffect(Unit) {
         // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
-        if (scene == null) scene = prepareInside(app, Visit.game, Visit.models) { !Visit.tour.calledOff }
+        if (scene == null) scene = prepareInside(app, atWindow ?: Visit.game, Visit.models) { !Visit.tour.calledOff }
         if (scene == null) return@LaunchedEffect navigator.closeStage()
         // A garden that is never seen, perhaps because the app was put away just now, must not keep the table waiting.
         if (withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.arrived }.first { it } } == null) {
@@ -443,13 +489,15 @@ private fun Inside() {
         }
     }
     val made = scene ?: return
-    InsideGarden(
-        Visit.game,
+    AtFullSize(
+        atWindow,
         made,
         onShow = { Visit.arrive().also { if (!it) navigator.closeStage() } },
         onLeave = {
             returning = true
             Visit.shrinking = true
+            // The table that comes gets the garden of the game ready again.
+            if (Visit.atWindow === atWindow) Visit.turnToWindow(false)
             Visit.steps = Steps("going back")
             // The table that opens now must not close at once, as the last one did. It takes a while to be built.
             Visit.arrived = false

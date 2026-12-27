@@ -26,6 +26,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `lands.py` | what is in that country in each of the six places: `land_toulon` and five more (`python3 sky.py toulon`) |
 | `animals.py` | robin, cat, hedgehog, bee |
 | `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
+| `window.py`, `figures.py` | the last scene: who is seen behind the curtain, his shadow, the kitchen with its light, four tomatoes and one in a pot (`python3 window.py`, about fifteen minutes) |
 | `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
 
 ## The rule that comes first: a true shadow

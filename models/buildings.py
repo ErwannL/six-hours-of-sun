@@ -282,6 +282,10 @@ def sundial(house, z):
     house.add(tube([(0, y - 0.03, z + 0.2), (0, y - 0.2, z + 0.02)], [0.012, 0.008], house.metal, 5))
 
 
+# How far the middle of the kitchen window is from the middle of the house.
+KITCHEN = -0.5
+
+
 def toulon():
     """Provence: rough plaster, blue shutters, a low roof of clay tiles and a sundial on the south wall."""
     wall, stone_ = plaster("#F2DFB6", "#D6B27C"), dressed("#EAD9B2")
@@ -290,18 +294,24 @@ def toulon():
     blue = painted("#6F9BA6")
     shut = (blue, ribs("#6F9BA6", 15, "#35525A", 0.02, "louvres"))
     for side in (-1, 1):
+        # The street has the door, and behind the house is the kitchen. Its window is made for sixhours.KITCHEN in LastScene.kt.
+        south = side < 0
         for x in (-1.95, 1.95):
-            h.window(side, x, 1.55, 0.95, 1.25, (1, 2), shut=shut)
-            h.window(side, x, 3.3, 0.85, 1.05, (1, 1), shut=shut, blossom=clay())
-        if side > 0:
-            h.window(side, 0, 3.3, 0.85, 1.05, (1, 1), shut=shut, blossom=clay())
-        h.door(side, 0, painted("#4F7F8C"))
-        for s in (-1, 1):
-            h.block(side, s * 0.607, 0.02, 1.06, (0.2, 0.08, 2.12), stone_)
-        h.block(side, 0, 0.025, 2.2, (1.44, 0.1, 0.22), stone_)
-        h.lamp(side, 0.92, 2.05)
+            if south or x > 0:
+                h.window(side, x, 1.55, 0.95, 1.25, (1, 2), shut=shut)
+            h.window(side, x if south or x > 0 else -2.1, 3.3, 0.85, 1.05, (1, 1), shut=shut, blossom=clay())
         for x, r in ((-0.86, 0.1), (0.86, 0.08), (1.06, 0.095)):
-            h.pot(side, x, r=r)
+            h.pot(side, x if south else {-0.86: 0.42, 0.86: 0.66, 1.06: 0.87}[x], r=r)
+        if south:
+            h.door(side, 0, painted("#4F7F8C"))
+            for s in (-1, 1):
+                h.block(side, s * 0.607, 0.02, 1.06, (0.2, 0.08, 2.12), stone_)
+            h.block(side, 0, 0.025, 2.2, (1.44, 0.1, 0.22), stone_)
+            h.lamp(side, 0.92, 2.05)
+        else:
+            h.window(side, KITCHEN, 3.3, 0.7, 1.05, (1, 1), shut=shut, blossom=clay())
+            h.window(side, KITCHEN, 1.5, 1.3, 1.3, (1, 2), shut=shut)
+            h.block(side, KITCHEN, 0.02, 2.235, (1.62, 0.08, 0.17), stone_)
         # Two rows of tile ends carry the eaves, as they do all over the south.
         h.block(side, 0, 0.03, eaves - 0.15, (6.06, 0.08, 0.1), clay())
         h.block(side, 0, 0.055, eaves - 0.07, (6.1, 0.13, 0.055), stone_)
@@ -314,9 +324,9 @@ def toulon():
     h.add(box((0.5, 0.42, 0.6), (1.75, 0.35, 4.52), wall), box((0.6, 0.52, 0.05), (1.75, 0.35, 4.84), clay()))
     p = climb(Plant(), "bloom", leaves=145, inwards=1.7)
     for side in (-1, 1):
-        for x in (-1.95, 1.95) if side < 0 else (-1.95, 0, 1.95):
-            posy(p, (x, side * (WALL + 0.1), 2.9), 0.36, "fruit", 22, 0.14)
-        for x in (-0.86, 0.86, 1.06):
+        for x in (-1.95, 1.95) if side < 0 else (-2.1, KITCHEN, 1.95):
+            posy(p, (x, side * (WALL + 0.1), 2.9), 0.3 if x == KITCHEN else 0.36, "fruit", 22, 0.14)
+        for x in (-0.86, 0.86, 1.06) if side < 0 else (0.42, 0.66, 0.87):
             posy(p, (x, side * (WALL + 0.1), 0.22), 0.07, "lilac" if x < 0 else "sun", 14)
     return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "render")
 

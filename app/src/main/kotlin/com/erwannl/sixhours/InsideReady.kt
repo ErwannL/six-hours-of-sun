@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import sixhours.BEHIND_THE_HOUSE
 import sixhours.Kind
 import sixhours.Prop
 import sixhours.eveningWalk
@@ -28,7 +29,7 @@ const val MEADOW = "meadow"
 suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
     while (wanted()) {
         models.leaveOthers(game.level.place)
-        val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
+        val spot = if (game === Visit.atWindow) BEHIND_THE_HOUSE else withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
             scene.furnish(context, game, models)
