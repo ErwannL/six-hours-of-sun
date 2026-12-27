@@ -1178,6 +1178,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         path = (paths[sun.dayOfYear] ?: PathInSky(sky.entity, sun).also { paths[sun.dayOfYear] = it }).also { it.on = pathOn; it.pulled = sunMoves }
     }
 
+    /** Makes the path of the garden's other date before anybody turns to it: made at that moment, it would hold up the sun. */
+    fun drawOtherPaths() {
+        if (closed) return
+        for (sun in dates) if (sun.dayOfYear !in paths) paths[sun.dayOfYear] = PathInSky(sky.entity, sun)
+    }
+
     /** One for each date that was looked at. */
     private val paths = mutableMapOf<Int, PathInSky>()
 
@@ -1186,7 +1192,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (closed || ready == null) return
         ready = sun
         if (path != null) drawPath(sun)
-        clearProps()
+        // What stands about already suits every date of the garden. While the sun glides there is no time to ask again.
+        if (dates.none { it.dayOfYear == sun.dayOfYear }) clearProps()
     }
 
     private var party = 0f

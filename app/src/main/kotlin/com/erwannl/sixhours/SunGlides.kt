@@ -10,6 +10,9 @@ import sixhours.between
 /** How long the sun takes from one date to the other, in seconds. */
 private const val GLIDES = 0.9
 
+/** The same in milliseconds, and a moment more. */
+const val SUN_GLIDES = 1000L
+
 /**
  * Hands every direction of the sun on to [move]. When only the date is turned, and the [scene] is the same, the sun
  * goes over to its new path instead of jumping there, and all shadows with it.

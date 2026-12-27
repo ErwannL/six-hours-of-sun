@@ -280,6 +280,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 delay(PICTURES_WAIT)
                 // Here, where there are frames to wait for.
                 scene.sharpen { !game.placing && !leaving && seat.still }
+                if (!leaving) scene.drawOtherPaths()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -339,6 +340,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             .collect { (garden, sun, placing) ->
                 val lawn = scene.painter ?: return@collect
                 refining?.cancel()
+                // The sun glides to another date. The lawn is painted once it is there, or it would stumble.
+                if (sun !== day && !placing) delay(SUN_GLIDES)
                 // While a thing is in hand, the lawn shows where the light is.
                 if (placing) scene.pools.show(lawn.turf, garden, withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }, game.carried)
                 else scene.pools.hide()
