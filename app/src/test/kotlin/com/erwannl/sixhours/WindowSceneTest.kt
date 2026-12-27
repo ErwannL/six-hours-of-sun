@@ -151,7 +151,7 @@ class WindowSceneTest {
             }
         val props = garden.propsAround(BEHIND_THE_HOUSE, herSummer().sun).sumOf { of(it.prop.name.lowercase()) }
         val animals = of("robin") + 3 * of("bee") + of("cat") + of("hedgehog")
-        val rest = grass + things + props + animals + of(MEADOW) + of(level.place.country) + of(level.place.border) + of(level.place.visitor) * Flight.count(level.place.land) + 2 * 48 * 24 * 2 + 1500 + 1100
+        val rest = grass + things + props + animals + ModelFile(MEADOW).atRest + of(level.place.country) + of(level.place.border) + of(level.place.visitor) * Flight.count(level.place.land) + 2 * 48 * 24 * 2 + 1500 + 1100
         // Outside there is the house, and at her table the kitchen: never both.
         val all = rest + maxOf(of(level.place.house) + of("tomato_pot"), of("kitchen"))
         println("the last scene: $all")

@@ -8,7 +8,6 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
-import com.pico.spatial.core.ecs.OpacityControllerComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
@@ -23,7 +22,6 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.atan2
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -79,7 +77,10 @@ import sixhours.signInHand
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
-import sixhours.MIST_WAITS
+import sixhours.firstGrass
+import sixhours.landComes
+import sixhours.meadowSpread
+import sixhours.meadowWaiting
 import sixhours.mistReach
 import sixhours.pageHidesSign
 import sixhours.sizeAfterWaiting
@@ -121,12 +122,11 @@ private const val SOIL_OF_BED = 0.215
 /** How deep the soil under the plot is while the garden is still a model, in garden metres. */
 private const val SOIL_DEEP = 0.7f
 
-/** The parts of the way from the small garden to the true one in which the sky and then the land appear. */
 /** So far the mist sinks while the country comes, in metres: there may be water lower than the meadow. */
 private const val MIST_SINKS = 0.4f
 
+/** The parts of the way from the small garden to the true one in which the sky appears. The land has its own: core Mist.kt. */
 private val SKY_COMES = 0.0..0.38
-private val LAND_COMES = 0.42..0.8
 private val LIGHTS_COME = 0.45..0.75
 
 /**
@@ -203,6 +203,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** The country around the plot, part by part. Next to a bed and a cupboard it would only be in the way. */
     private var country = listOf<Entity>()
 
+    /** Those of them that are ground, and not what stands on it. */
+    private var fields = listOf<Entity>()
+
     /** A model needs something to stand on. At true size it is under the ground. */
     private val earth = matt(BlendingMode.OPAQUE, 0x4A3526)
     private val block = box(2 * EDGING, SOIL_DEEP, 2 * EDGING, earth).at(0f, -SOIL_DEEP / 2 - 0.04f, 0f)
@@ -211,19 +214,30 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     var atRest = true
         private set
 
-    /** What lies under the garden until its country is there. */
-    private val mist = MistLand(root)
-    private var mistAt = 0.0
+    /** What spreads around the garden until its country is there, from 0 to 1, and how far that had come before the garden grew. */
+    private val meadow = MeadowLand(land)
+    private var spread = 0.0
+    private var spreadBefore = 0.0
 
-    private fun showMist() {
-        val there = if (country.isEmpty()) 0f else seen
-        mist.show(if (there < 1f) mistReach(mistAt) else 0.0, land.position.y - 0.05f * land.scale.y - MIST_SINKS * there)
+    /** Only if the garden has to grow before even the meadow is there. */
+    private val mist = MistLand(root)
+    private var needsMist = false
+
+    private fun showMeadow() {
+        val there = if (country.isEmpty()) 0.0 else seen
+        meadow.show(if (needsMist) 0.0 else spread, there)
+        mist.show(if (needsMist && there < 1) mistReach(spread) else 0.0, land.position.y - 0.05f * land.scale.y - MIST_SINKS * there.toFloat())
     }
 
-    /** The meadows in the mist spread while the small garden waits for its country: [part] goes from 0 to 1. */
-    fun spreadMist(part: Double) {
-        mistAt = part * MIST_WAITS
-        showMist()
+    /** Whether there is a meadow that can spread. */
+    val hasMeadow
+        get() = meadow.isHere
+
+    /** The meadow spreads while the small garden waits for its country, for so many [seconds] by now. */
+    fun waitInMeadow(seconds: Double) {
+        spread = meadowWaiting(seconds)
+        spreadBefore = spread
+        showMeadow()
     }
 
     private val newcomers = Newcomers()
@@ -452,6 +466,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         desk.shown(false)
         showPath(false)
         way = Growing(garden, spot, tableTurn.toDouble())
+        spreadBefore = 0.0
+        needsMist = false
     }
 
     /** Small, in the player's room: [part] goes from 0, as it is on the table, to 1, upright. */
@@ -463,6 +479,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun rise(part: Double) {
         val pose = way?.straighten(part) ?: return
         stand(pose.copy(scale = pose.scale * fromSeed(part)))
+        // The first grass comes up at its feet before it stands: there is no moment in which nothing moves.
+        spread = firstGrass(part)
+        spreadBefore = spread
+        showMeadow()
     }
 
     private var dwindled = 1.0
@@ -493,10 +513,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         stand((way?.grow(part) ?: return).walked(1 - part / WALKS_BELOW))
         block.enabled = part < 0.9
         sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
-        showCountry(part.within(LAND_COMES))
-        // What has spread while the garden waited stays.
-        mistAt = if (awaited) maxOf(mistAt, part) else part
-        showMist()
+        if (part > 0 && !meadow.isHere && country.isEmpty()) needsMist = true
+        showCountry(landComes(part))
+        spread = meadowSpread(spreadBefore, part)
+        showMeadow()
     }
 
     /** From now on the garden stands still, and can be used. */
@@ -581,35 +601,29 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         showPath(on)
     }
 
-    private var seen = 1f
-    private var countryAim = 1f
+    /** How much of the country has come out of the ground, and how much of it there would be if it was here in time. */
+    private var seen = 1.0
+    private var countryAim = 1.0
 
-    /** One more part of the country, which is as far as the rest of it. */
+    /** One more part of the country, which has come as far as the rest of it. */
     private fun join(part: Entity) {
         country += part
-        part.enabled = seen > 0f
-        if (seen < 1f) part.components.set(OpacityControllerComponent(seen))
+        if (seen < 1) part.rises()
     }
 
-    /** Land that comes when the player is there already does not pop up: it comes out of the haze. */
-    private var outOfHaze = 1f
+    /** Land that comes when the player is there already does not pop up either: it grows around them, more slowly. */
+    private var late = 1.0
 
-    /** Lets the land around the plot fade in, from 0 to 1. */
-    private fun showCountry(part: Float) {
-        countryAim = part
-        // Every step goes to each part of it, and in twenty steps nobody sees one.
-        val next = ceil(part * outOfHaze * 20) / 20
+    /** Nothing of it is ever see-through: all grows out of the ground where it stands. A few dozen parts, and only while they move. */
+    private fun showCountry(comes: Double) {
+        countryAim = comes
+        val next = comes * late
         if (next == seen) return
-        val whole = next == 1f || seen == 1f
         seen = next
-        for (it in country + outside) {
-            it.enabled = next > 0f
-            // Without the component everything is drawn as solid as before.
-            if (next == 1f) it.components.remove(OpacityControllerComponent::class.java)
-            else if (whole) it.components.set(OpacityControllerComponent(next))
-            else it.components[OpacityControllerComponent::class.java]?.opacity = next
-        }
+        for (it in country + outside) it.rises()
     }
+
+    private fun Entity.rises() = riseFromGround(seen, ground = this in fields)
 
     /** What only makes sense on a stage: the light all around. */
     fun enter(content: SpatialViewContent) {
@@ -673,7 +687,17 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         while (growing && !closed) delay(50)
     }
 
-    /** The field, the country and the border, whose models are loaded by now. They come out of the haze together. */
+    /** The meadow that spreads around the small garden, as soon as its model is loaded: it is what the garden waits in. */
+    suspend fun addMeadow() {
+        if (closed || atRest && entered || !models.has(listOf(MEADOW))) return
+        val field = models.find(MEADOW) ?: return
+        // Once the garden grows it is too late for that: it would pop up.
+        meadow.lay(field) { !closed && !growing }
+        field.destroy(true)
+        if (!closed) showMeadow()
+    }
+
+    /** The field, the country and the border, whose models are loaded by now. They grow out of the ground together. */
     suspend fun addCountry() {
         whileItRests()
         if (closed) return
@@ -688,14 +712,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             it.enabled = false
             land.addChild(it)
         }
+        hidePieces(around[0])
         country = COUNTRY.mapNotNull { name -> around.firstNotNullOfOrNull { it.part(name) } }
+        fields = country.filter { it.getName() in FIELDS }
         breathe()
         if (closed) return
         plantBorder()
         around.forEach { it.enabled = true }
-        if (atRest && entered) outOfHaze = 0f
+        if (atRest && entered) late = 0.0
         // As it comes from the file, all of it is seen. Now it is as far as the rest.
-        seen = 1f
+        seen = 1.0
         showCountry(countryAim)
     }
 
@@ -706,8 +732,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             if (closed) return
             val blades = ModelEntity(it.mesh().mine(), turf).apply { shadows(casts = false) }
             val lane = breeze.put(blades, GRASS_LEANS, it.at)
-            land.addChild(lane)
-            if (it.beyond) join(lane)
+            if (!it.beyond) land.addChild(lane)
+            // The wind has the height of a lane in its hands, so this is one more thing around it.
+            if (it.beyond) join(Entity().apply { land.addChild(this); addChild(lane) })
             if (atRest && entered) newcomers.growUp(blades)
             breathe()
         }
@@ -1185,10 +1212,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private fun live(seconds: Float) {
         time += seconds
         walk(seconds)
-        if (outOfHaze < 1f) {
-            outOfHaze = (outOfHaze + seconds / HAZE).coerceAtMost(1f)
+        if (late < 1) {
+            late = (late + seconds / LATE).coerceAtMost(1.0)
             showCountry(countryAim)
-            showMist()
+            showMeadow()
         }
         newcomers.tick(seconds)
         if (atRest) feelNext()
@@ -1256,8 +1283,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 }
 
-/** How long the land takes to come out of the haze for a player who is there before it, in seconds. */
-private const val HAZE = 2f
+/** How long the land takes to come out of the ground for a player who is there before it, in seconds. */
+private const val LATE = 3f
 
 /** How long fine pictures wait for memory, in milliseconds. Then they come one by one all the same. */
 private const val MEMORY_COMES = 15_000L
@@ -1269,6 +1296,7 @@ private val FAR_AWAY = listOf("hedges", "country")
 
 /** What the meadow and the land beyond hold besides those bricks, which belong to the plot. */
 private val COUNTRY = listOf("country", "meadow", "wall", "tufts", "hedges")
+private val FIELDS = listOf("country", "meadow")
 
 /** Where this is in [range]: 0 before it and 1 after it, with soft ends. */
 private fun Double.within(range: ClosedFloatingPointRange<Double>) =

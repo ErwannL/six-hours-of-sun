@@ -25,6 +25,9 @@ class ModelFile(name: String) {
             }
         }
     val triangles = parts.sumOf { it.triangles }
+
+    /** Without the pieces of the meadow that only show while the garden grows: [MeadowLand]. */
+    val atRest = parts.filter { !it.name.startsWith("spread_") }.sumOf { it.triangles }
     val materials = list(head, "materials").size
 
     /** The bytes of every picture in the file. */

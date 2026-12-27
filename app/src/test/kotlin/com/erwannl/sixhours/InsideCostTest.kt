@@ -34,7 +34,8 @@ class InsideCostTest {
             // The father's chair comes with the answer of one garden, and is reckoned everywhere.
             val chair = triangles("chair")
             val animals = triangles("robin") + 3 * triangles("bee") + triangles("cat") + triangles("hedgehog")
-            val around = triangles(MEADOW) + triangles(level.place.country)
+            // The meadow that spreads while the garden grows is gone when all the rest is there.
+            val around = ModelFile(MEADOW).atRest + triangles(level.place.country)
             // Of what grows at the feet of things only that is shown which has one.
             val feet = ModelFile(level.place.border).parts.filter { it.name.startsWith("foot_") && level.garden.things.none { t -> it.name == "foot_" + t.kind.name.lowercase() } }.sumOf { it.triangles }
             val visitors = triangles(level.place.visitor) * Flight.count(level.place.land)

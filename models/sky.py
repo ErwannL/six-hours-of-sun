@@ -343,8 +343,67 @@ def meadow(image):
     """All that is the same in every place: the field of the garden, up to its wall."""
     # The middle is left open under the plot, which has a lawn of its own.
     v, f = ringed(bearings(60), [lambda t: 4.6, lambda t: 8.0, lambda t: 11.0, border], lambda x, y: FLOOR)
-    near = patch("meadow", v, f, [(x / plants.SWARD, y / plants.SWARD) for x, y, _ in v], grass(), 0.95)
-    return [near, edging(), tufts(image)]
+    green = grass()
+    near = patch("meadow", v, f, [(x / plants.SWARD, y / plants.SWARD) for x, y, _ in v], green, 0.95)
+    return [near, edging(), tufts(image)] + [spread(k, r, green) for k, r in enumerate(SPREADS)]
+
+
+# Half the width of the pieces of meadow that come up around the small garden while it grows: core/Mist.kt has the same.
+SPREADS = (3.2, 5.3, 8.7, 14.4, 23.8)
+
+
+def spread(k, r, image):
+    """A piece of this meadow with a ragged rim and long grass along it, +x being away from the garden. It wears the
+    picture of the meadow and nothing else, so that nobody sees where the one becomes the other, and costs one draw call."""
+    lumps = Noise(40 + k)
+    v, f, uv, n = [], [], [], []
+
+    def rim(t):
+        return 1 + 0.34 * (float(lumps.rough(math.cos(t) * 1.7 + 30, math.sin(t) * 1.7 + 30, 3, 0.7)) - 0.5) * 2
+
+    def rise(q):
+        """A little higher in the middle: what comes up from below shows along the rim first."""
+        return 0.02 * r * (1 - q * q)
+
+    def point(x, y, z, at, normal):
+        v.append((x, y, z))
+        uv.append((at[0] / plants.SWARD, at[1] / plants.SWARD))
+        n.append(tuple(normal))
+        return len(v) - 1
+
+    sides = 26
+    up = Vector((0, 0, 1))
+    middle = point(0, 0, rise(0), (0, 0), up)
+    rings = []
+    for q in (0.55, 1.0):
+        ways = [2 * math.pi * s / sides for s in range(sides)]
+        out = [q * r * (1 + (rim(t) - 1) * q) * (1 + (random.uniform(-0.05, 0.05) if q == 1 else 0)) for t in ways]
+        rings.append([point(math.cos(t) * o, math.sin(t) * o, rise(q), (math.cos(t) * o, math.sin(t) * o), up) for t, o in zip(ways, out)])
+    for s in range(sides):
+        t = (s + 1) % sides
+        f += [(middle, rings[0][s], rings[0][t]), (rings[0][s], rings[1][s], rings[1][t]), (rings[0][s], rings[1][t], rings[0][t])]
+    # Only on the side away from the garden: the other one lies under the lawn.
+    for _ in range(44):
+        t = random.gauss(0, 0.75)
+        if abs(t) > 1.5:
+            continue
+        o = r * rim(t) * (1 - abs(random.gauss(0, 0.09)))
+        cx, cy = math.cos(t) * o, math.sin(t) * o
+        size = 0.24 + 0.045 * r
+        for _ in range(5):
+            x, y = cx + random.gauss(0, 0.05 * r ** 0.6), cy + random.gauss(0, 0.05 * r ** 0.6)
+            tall, a, b = size * random.uniform(0.6, 1.5), random.uniform(0, math.pi), random.uniform(0, 2 * math.pi)
+            w, lean = tall * 0.05, tall * random.uniform(0.1, 0.5)
+            at = (random.uniform(0, 5), random.uniform(0, 5))
+            light = Vector((math.cos(b) * 0.3, math.sin(b) * 0.3, 1)).normalized()
+            z = rise(min(math.hypot(x, y) / r, 1)) - 0.02
+            # Once for either side. Blender throws away a face that has the corners of another one.
+            for side in (1, -1):
+                i = point(x - math.cos(a) * w * side, y - math.sin(a) * w * side, z, at, light)
+                point(x + math.cos(a) * w * side, y + math.sin(a) * w * side, z, at, light)
+                point(x + math.cos(b) * lean, y + math.sin(b) * lean, z + tall, (at[0] + 0.03, at[1] + 0.03), light)
+                f.append((i, i + 1, i + 2))
+    return patch(f"spread_{k}", v, f, uv, image, 0.95, n)
 
 
 def edging():

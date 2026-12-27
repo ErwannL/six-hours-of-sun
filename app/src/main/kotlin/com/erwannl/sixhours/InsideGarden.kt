@@ -97,9 +97,6 @@ internal const val LAND_WAITS = 5000L
  */
 private const val RISE = 1.0
 
-/** How long the meadows take to spread around a small garden that has to wait, in seconds. */
-private const val SPREADS = 1.6
-
 private const val GROW = 3.6
 private const val SHRINK = 2.8
 private const val LIE_BACK = 0.5
@@ -233,9 +230,12 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         if (!scene.landed) {
             // It stands before the player, small and upright, and has its petals until there is a country to grow into.
             scene.celebrate()
-            val spreads = launch { animate(SPREADS, scene::spreadMist) }
-            withTimeoutOrNull(LAND_WAITS) { while (!scene.landed) withFrameNanos {} }
-            spreads.cancel()
+            withTimeoutOrNull(LAND_WAITS) {
+                // The meadow comes long before the rest of the country, and spreads for as long as that takes.
+                while (!scene.landed && !scene.hasMeadow) withFrameNanos {}
+                val start = withFrameNanos { it }
+                while (!scene.landed) scene.waitInMeadow((withFrameNanos { it } - start) / 1e9)
+            }
             Visit.steps.done(if (scene.landed) "the land is there" else "the land comes later")
         }
         animate(GROW, scene::grow)

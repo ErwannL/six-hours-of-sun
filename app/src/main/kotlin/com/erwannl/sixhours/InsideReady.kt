@@ -86,7 +86,14 @@ suspend fun InsideScene.bringLand(context: Context, models: Models) {
                 showSky()
                 steps.done("sky")
             }
+            // The meadow first: the garden can spread it while the rest is on its way.
+            models.start(listOf(MEADOW))
+            val field = launch {
+                models.fetch(listOf(MEADOW))
+                addMeadow()
+            }
             models.fetch(listOf(place.country, MEADOW, place.border))
+            field.join()
             addCountry()
             steps.done("country")
             addLawn(blades.await())
