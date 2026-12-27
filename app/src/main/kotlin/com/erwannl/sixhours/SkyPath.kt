@@ -28,8 +28,7 @@ private const val PLAIN = 0xF9CF7A
 private const val SUNNY = 0xFFCB66
 private const val SHADY = 0x4A6596
 
-/** How strong each of the four layers is: while nobody asks, while the sun is pulled along it, and for a bed. */
-private const val FAINT = 0.045f
+/** How strong each of the four layers is, and nothing at all while nobody asks: while the sun is pulled along it, and for a bed. */
 private const val PULLED = 0.14f
 private const val STRONG = 0.26f
 
@@ -79,7 +78,7 @@ class PathInSky(private val sky: Entity, private val sun: Sun) {
 
     fun tick(seconds: Float) {
         if (body == null) return
-        val aim = if (!on) 0f else if (asked != null) STRONG else if (pulled) PULLED else FAINT
+        val aim = if (!on) 0f else if (asked != null) STRONG else if (pulled) PULLED else 0f
         if (strength == aim) return fadeOut()
         strength += (aim - strength) * (1 - exp(-seconds * 6f))
         if (abs(strength - aim) < 0.004f) strength = aim

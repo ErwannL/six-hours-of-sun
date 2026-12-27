@@ -943,7 +943,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         animals.robin?.home = perch()
         if (!atRest || seat != null) return
         feelSolids()
-        pageWalks?.makeWay(::hasRoom, ::hidesNothing)
+        pageWalks?.makeWay(eyesNow, ::hasRoom, ::hidesNothing)
     }
 
     /** The hand has [thing]. It hangs over the garden until [letGo]. */

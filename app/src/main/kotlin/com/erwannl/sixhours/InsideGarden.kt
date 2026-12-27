@@ -516,6 +516,9 @@ private const val TREMBLE = 0.03
 /** How long after a drag a tap still belongs to it, in milliseconds. */
 private const val AFTER_DRAG = 300L
 
+/** Two taps in less time are one, in milliseconds. */
+private const val TWICE = 450L
+
 /** What cannot be the distance of anything that was pinched, in metres. Then a usual one is taken. */
 private val TRUE_DISTANCE = 0.3..30.0
 private const val USUAL_DISTANCE = 3.0
@@ -559,6 +562,7 @@ private class InsideHand(
     private var lastHand: Vec? = null
     private var travel = 0.0
     private var releasedAt = 0L
+    private var tappedAt = 0L
 
     /** Whether the hand has the sun now. */
     fun grab(entity: Entity?, start: Offset3D, kind: InteractionKind): Boolean {
@@ -656,7 +660,11 @@ private class InsideHand(
     /** A bed first shows its light. Then a quarter turn, for as much as there is room. */
     fun tap(entity: Entity) {
         // The end of a drag can look like a tap.
-        if (travel > TREMBLE && (busy || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
+        val now = SystemClock.uptimeMillis()
+        if (travel > TREMBLE && (busy || now - releasedAt < AFTER_DRAG)) return
+        // One pinch that trembles is not two: the second would turn what the first has asked about.
+        if (now - tappedAt < TWICE) return
+        tappedAt = now
         haptics.tap()
         if (!thieves.tapTurns(scene.bedAt(entity))) {
             // Asked, or, if it is dug in, perhaps asked no more.

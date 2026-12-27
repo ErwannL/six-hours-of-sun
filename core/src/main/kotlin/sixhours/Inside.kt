@@ -327,8 +327,11 @@ const val CONTROL_HALF_WIDE = 216 / DOTS_PER_METRE * CONTROL_LARGER / 2
 const val CONTROL_HALF_HIGH = 416 / DOTS_PER_METRE * CONTROL_LARGER / 2
 
 /** Where it is best seen, in degrees: so low that it is out of the way ahead, and so high that all of it is in view. */
-private const val LOW = -26
-private val LOW_ENOUGH = -30..-20
+private const val LOW = -25
+private val LOW_ENOUGH = -28..-22
+
+/** Where it can, the page with the hour stays further from the edge of that square: in the emulator its last button was cut at 35.9 degrees. */
+private val PAGE_IN_SQUARE = tan(Math.toRadians(35.0))
 private const val ASIDE = 20
 
 private fun controlCorners(control: Pair<Double, Double>): List<Vec> {
@@ -339,8 +342,8 @@ private fun controlCorners(control: Pair<Double, Double>): List<Vec> {
 }
 
 /** Whether whoever looks level sees all of a plate with these [corners] in a square picture, with their eyes [ahead] metres before the middle of the stage. */
-fun inSquare(corners: List<Vec>, ahead: Double = HEAD_AHEAD) =
-    corners.all { (-it.z - ahead).let { far -> far > 0 && abs(it.x) <= IN_SQUARE * far && abs(it.y - EYE_HEIGHT) <= IN_SQUARE * far } }
+fun inSquare(corners: List<Vec>, ahead: Double = HEAD_AHEAD, part: Double = IN_SQUARE) =
+    corners.all { (-it.z - ahead).let { far -> far > 0 && abs(it.x) <= part * far && abs(it.y - EYE_HEIGHT) <= part * far } }
 
 /** What is taken up by a plate with these [corners], for eyes [ahead] metres before the middle of the stage. */
 private fun patchOf(corners: List<Vec>, ahead: Double): Patch {
@@ -374,8 +377,10 @@ fun Garden.controlLook(spot: Spot): Pair<Double, Double> {
             val look = Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble())
             val pages = HEADS.map { controlPatch(look, it) }
             val hidden = pages.zip(taken).sumOf { (page, beds) -> beds.count { it.overlaps(page) } }
-            val cut = !inSquare(controlCorners(look))
-            (if (cut) 10_000.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - LOW) * 1.5
+            val corners = controlCorners(look)
+            val cut = !inSquare(corners)
+            val atEdge = !inSquare(corners, part = PAGE_IN_SQUARE)
+            (if (cut) 10_000.0 else 0.0) + (if (atEdge) 40.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - LOW) * 1.5
         }
         .let { (side, up) -> Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble()) }
 }

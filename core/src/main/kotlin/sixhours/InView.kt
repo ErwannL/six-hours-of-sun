@@ -18,6 +18,10 @@ private const val OVER_PLANTS = 0.06
 /** Between a bed and the sign beside it, in radians. */
 private const val BESIDE = 0.03
 
+/** How far before a bed in hand its sign hangs, and how near to the eyes at most, in metres. */
+private const val BEFORE_BED = 0.15
+private const val NEAREST = 1.2
+
 /** Where a head sees something: radians to the right of straight ahead, and up from the horizon. */
 data class Look(val side: Double, val up: Double)
 
@@ -55,19 +59,21 @@ fun Spot.signInHand(bed: Thing, head: Head): Vec {
     val foot = around(Vec(bed.x, 0.0, bed.z))
     val tall = bed.crop?.tall ?: 0.3
     val far = hypot(foot.x - head.at.x, foot.z - head.at.z).coerceAtLeast(0.6)
-    val wide = SIGN_HALF_WIDE * nearSign(far)
-    val high = SIGN_HALF_HIGH * nearSign(far)
     val middle = head.lookAt(foot).side
     val round = hypot(bed.halfX, bed.halfZ)
+    // Before the bed, not over it: a wall right behind it would cut the sign.
+    val near = (far - round - BEFORE_BED).coerceIn(minOf(far, NEAREST), far)
+    val wide = SIGN_HALF_WIDE * nearSign(near)
+    val high = SIGN_HALF_HIGH * nearSign(near)
     val halfBed = atan2(round, far)
     val top = max(atan2(tall - head.at.y, far + round), atan2(tall - head.at.y, max(far - round, 0.3)))
     val bottom = atan2(-head.at.y, max(far - round, 0.3))
     fun covers(look: Look) = abs(look.side - middle) < halfBed + wide && look.up - high < top && look.up + high > bottom
     val above = head.keepInView(Look(middle, atan2(tall + OVER_PLANTS - head.at.y, far) + high), wide, high)
-    if (!covers(above)) return head.placeAt(above, far)
+    if (!covers(above)) return head.placeAt(above, near)
     val inwards = if (middle > 0) -1 else 1
     val beside = head.keepInView(Look(middle + inwards * (halfBed + wide + BESIDE), top - high), wide, high)
-    return head.placeAt(if (covers(beside)) above else beside, far)
+    return head.placeAt(if (covers(beside)) above else beside, near)
 }
 
 /**

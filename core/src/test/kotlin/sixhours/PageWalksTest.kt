@@ -53,16 +53,18 @@ class PageWalksTest {
     fun `it makes way for a bed that is put down behind it, and only then`() {
         val walks = PageWalks(page)
         val bed = { at: Vec -> at.x < 0 || at.z > -0.5 }
-        walks.makeWay({ true }, { true })
+        walks.makeWay(head(0.0, 0.0), { true }, { true })
         assertFalse(walks.tick(head(0.0, 0.0), 0.02) { true })
-        walks.makeWay({ true }, bed)
+        walks.makeWay(head(0.0, 0.0), { true }, bed)
         // The hidden bed is worse than nothing: there is a free place on the other side.
         repeat(300) { walks.tick(head(0.0, 0.0), 0.02) { true } }
         assertTrue(bed(walks.at), "${walks.at}")
         assertEquals(hypot(page.x, page.z), hypot(walks.at.x, walks.at.z), 1e-9)
+        // Never out of sight.
+        assertTrue(abs(Math.toDegrees(head(0.0, 0.0).lookAt(walks.at).side)) < 35)
         // Without a better place it stays.
         val there = walks.at
-        walks.makeWay({ true }, { false })
+        walks.makeWay(head(0.0, 0.0), { true }, { false })
         assertFalse(walks.tick(head(0.0, 0.0), 0.02) { true })
         assertEquals(there, walks.at)
     }

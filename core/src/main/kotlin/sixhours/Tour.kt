@@ -61,11 +61,11 @@ private val MENDED = HOME.garden.move(INTO_THE_LIGHT.id, INTO_THE_LIGHT.x, INTO_
 private val NORTHERN = LEVELS.first { it.title == "North of here" }
 private val SOUTHERN = LEVELS.first { it.title == "Upside down" }
 
-/** North is on the player's right: so the shadows of noon point right in one garden and left in the other. The houses show their fronts, not only their ends. */
-private const val NORTH_ON_THE_RIGHT = 255.0
+/** North is on the player's right: so the shadows of noon point right in one garden and left in the other. The houses show their fronts. */
+private const val NORTH_ON_THE_RIGHT = 230.0
 
-/** The southern garden with its ferns a little nearer to the tomatoes. Where they were planted, the sun of noon hangs before their sign. */
-private val SOUTHERN_NOON = SOUTHERN.garden.move("fern", 2.25, -1.0)
+/** The southern garden with its beds beside the house, as this side of it asks: where they were planted, the house hides one of them. */
+private val SOUTHERN_NOON = SOUTHERN.garden.move("tomato", 2.0, 1.5).move("fern", 2.25, -2.0)
 
 /**
  * The tour that plays itself, in about 90 seconds: one garden is mended, two others show that the shadows of

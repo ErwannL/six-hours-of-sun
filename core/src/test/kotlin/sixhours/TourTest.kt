@@ -117,7 +117,7 @@ class TourTest {
     }
 
     @Test
-    fun `both noons are seen from the same side, with every bed in view`() {
+    fun `both noons are seen from the same side, with a front and every bed in view`() {
         val opened = TOUR.map { it.act }.filterIsInstance<TourAct.Open>().filter { it.turn != null }
         assertEquals(2, opened.size)
         assertEquals(1, opened.map { it.turn }.distinct().size)
@@ -125,9 +125,9 @@ class TourTest {
             val stand = Stand(TIPPED, act.turn!!)
             assertTrue(act.garden.beds.all { act.garden.seen(it, stand) >= 0.75 })
             // The shadow of noon goes sideways for the player, where it is easiest to read.
-            assertTrue(abs(stand.toRoom(Vec(0.0, 0.0, 1.0)).x) > 0.9)
+            assertTrue(abs(stand.toRoom(Vec(0.0, 0.0, 1.0)).x) > 0.75)
             // Nobody looks at a bare end, and the sun, with the hour above it, hangs before no sign.
-            assertTrue(frontSeen(stand) > 0.5)
+            assertTrue(frontSeen(stand) > 0.95)
             val sun = stand.toRoom(Sun(act.level.place.latitude, act.level.seasons[0].dayOfYear).direction(12.0) * SUN_PATH)
             assertTrue(act.garden.signsRead(stand))
             for (bed in act.garden.beds) {

@@ -15,6 +15,10 @@ private const val SMALL_STEP = 0.15
 /** Before the player's face first, then more and more to the side, in degrees: a wall may be in the way. */
 private val SIDES = listOf(0) + (25..175 step 25).flatMap { listOf(it, -it) } + 180
 
+/** The next place first, in degrees, and how far from the middle of the view it may be. */
+private val BESIDE = (5..90 step 5).flatMap { listOf(it, -it) }
+private const val STILL_SEEN = 32.0
+
 /**
  * The page with the hour comes after a player who has walked away from it, to where it was before them on arrival:
  * [page] is that place around their feet. It stays where it is as long as it can be read.
@@ -47,11 +51,18 @@ class PageWalks(private val page: Vec) {
         return sides.firstOrNull { clear(feet + Stand(0.0, it).toRoom(page)) } ?: sides.firstOrNull()
     }
 
-    /** Something was put down behind it. If it hides that now, it goes round the player to where it does not. */
-    fun makeWay(free: (Vec) -> Boolean, clear: (Vec) -> Boolean) {
+    /**
+     * Something was put down behind it. If it hides that now, it goes round the player to the next place where it does
+     * not, but never out of the sight of this [head]: a page that nobody finds is worse than one that hides a little.
+     */
+    fun makeWay(head: Head, free: (Vec) -> Boolean, clear: (Vec) -> Boolean) {
         if (aim != null || clear(at)) return
-        val side = sideOf(feet, turn, free, clear) ?: return
-        if (clear(feet + Stand(0.0, side).toRoom(page))) aim = feet to side
+        val side =
+            BESIDE.map { turn + it }.firstOrNull {
+                val there = feet + Stand(0.0, it).toRoom(page)
+                abs(Math.toDegrees(head.lookAt(there).side)) < STILL_SEEN && free(there) && clear(there)
+            }
+        if (side != null) aim = feet to side
     }
 
     /** True if the page has moved. [free] tells whether it has room at a place, and [clear] whether it hides nothing there. */
