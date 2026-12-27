@@ -79,6 +79,7 @@ import sixhours.signInHand
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
+import sixhours.sitting
 import sixhours.MIST_WAITS
 import sixhours.mistReach
 import sixhours.pageHidesSign
@@ -403,7 +404,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether the page would leave every bed and every sign in sight at this place on the stage. */
     private fun hidesNothing(at: Vec): Boolean {
         val eyes = eyesNow.at
-        if (seat == null && signsAim.values.any { pageHidesSign(at - eyes, it - eyes) }) return false
+        if (seat == null && !indoors && signsAim.values.any { pageHidesSign(at - eyes, it - eyes) }) return false
         val from = view.toGarden(Vec(eyes.x, 0.0, eyes.z) * (if (seat == null) 1.0 else 1 / BED_LARGER))
         val here = view.copy(x = view.x + from.x, z = view.z + from.z)
         return !garden.pageHidesBed(here, if (seat == null) EYE_HEIGHT else EYES_IN_BED, at - eyes, but = seat)
@@ -566,6 +567,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         placeSunNearby()
     }
 
+    /** Puts it around somebody who sits in the chair and looks out as in [from], with the page with the hour before them. */
+    fun sitOnChair(from: Spot) {
+        sitIndoors(from, from.sitting())
+        head.now?.let { eyesNow = inRoot(it) }
+        pageWalks?.putBack(::hidesNothing, Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0), ::hasRoom)
+        showDesk()
+    }
+
     fun showHouse(on: Boolean) = things.forEach { (id, it) -> if (garden[id].kind == Kind.HOUSE) it.entity.enabled = on }
 
     /** Takes away what grows in the bed [id]. */
@@ -576,7 +585,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Nothing to read, and no path of the sun, for as long as the sky is closed. In a bed only the page with the hour comes back. */
     fun showPages(on: Boolean) {
         if (closed || !atRest) return
-        pages.shown(on && seat == null)
+        pages.shown(on && seat == null && !indoors)
         desk.shown(on)
         showPath(on)
     }
@@ -780,7 +789,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
 
     /** Where the props are or will be: no sign may stand behind one. */
-    private var around = listOf<PropAt>()
+    var around = listOf<PropAt>()
+        private set
 
     /**
      * What a gardener leaves about, and the animals. If they are not loaded yet, all this comes when the garden is

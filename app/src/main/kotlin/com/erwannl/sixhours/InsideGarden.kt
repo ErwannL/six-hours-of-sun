@@ -55,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BedDay
+import sixhours.CHAIR
 import sixhours.Celebrations
 import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
@@ -136,9 +137,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Sounds(scene.land, still = scene.root, metre = 1f, score = above, ear = Vec(spot.x, EYE_HEIGHT, spot.z), calm = { scene.atRest })
     }
     val thieves = remember { InsideThieves(game, scene) }
-    val seat = remember { BedView(game, scene, thieves) }
+    val chair = remember { ChairInside(game, scene) }
+    val seat = remember { BedView(game, scene, thieves, chair) }
     val haptics = rememberHaptics()
-    val hand = remember { InsideHand(game, scene, sounds, haptics, thieves) }
+    val hand = remember { InsideHand(game, scene, sounds, haptics, thieves, chair) }
     val scope = rememberCoroutineScope()
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -148,7 +150,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     var answered by remember { mutableStateOf(false) }
 
     // While something is in hand there is only the hour by the sun, and the sign of the bed that it is about.
-    val aside = rememberAside(about = { if (holding) game.garden.bedToTry(spot, thieves.watch.bed)?.id else game.heldBed }) { holding || game.holding }
+    val aside = rememberAside(about = { if (holding) game.garden.bedToTry(spot, thieves.watch.bed)?.id else game.heldBed }) { holding || game.holding || chair.held }
     LaunchedEffect(holding, game.placing, thieves.watch.bed) {
         if (holding) Known.pulled = true
         if (game.placing) Known.moved = true
@@ -194,12 +196,12 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
         }
     }
-    fun sitDown(bed: Thing) {
+    fun sitDown(id: String) {
         // A touch that ends the tour does nothing else.
         if (tour.on || leaving || !scene.atRest || !seat.still) return
         playing = false
         hand.release()
-        seat.sitDown(bed.id)
+        seat.sitDown(id)
     }
     fun standUp() {
         playing = false
@@ -284,6 +286,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             scene.tick(seconds)
             thieves.tick(seconds)
+            chair.tick(seconds)
             last = now
         }
     }
@@ -292,7 +295,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         snapshotFlow { game.garden }.collect { scene.place(it) }
     }
     LaunchedEffect(Unit) { thieves.follow() }
-    LaunchedEffect(Unit) { fathersChair(game, scene.land, 1f) { Vec(spot.x, EYE_HEIGHT, spot.z) } }
+    LaunchedEffect(Unit) { chair.follow() }
     LaunchedEffect(Unit) {
         // The app was opened again, and its table is about to come: from now on the sun is moved there.
         snapshotFlow { Visit.inside }.first { !it }
@@ -301,7 +304,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         seat.giveBackHour()
     }
     LaunchedEffect(seat.bed) { sounds.hearFrom(Vec(scene.view.x, if (seat.bed == null) EYE_HEIGHT else EYES_IN_BED, scene.view.z)) }
-    LaunchedEffect(Unit) { seat.follow(onSeated = { if (!leaving && Visit.inside) playing = true }) }
+    LaunchedEffect(Unit) { seat.follow(onSeated = {
+        if (leaving || !Visit.inside) return@follow
+        if (seat.bed == CHAIR) scope.launch { chair.satDown { sounds.play(Sound.HAPPY, chair.foot.metres()) } } else playing = true
+    }) }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
         var refining: Job? = null
@@ -435,7 +441,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value -> 
-                            if (tour.on) tour.stop() else if (scene.atRest && !leaving && seat.bed == null && seat.still) value.targetEntity?.let(hand::tap)
+                            if (tour.on) tour.stop() else if (scene.atRest && !leaving && seat.bed == null && seat.still) value.targetEntity?.let { if (chair.feels(it) && hand.steady) sitDown(CHAIR) else hand.tap(it) }
                         },
                     )
                 },
@@ -457,8 +463,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                     Box(Modifier.fades { aside.seen }.onAnyTouch { tour.stop() }) {
                         val play = { playing = !playing && !leaving && seat.still }
                         val bed = seat.bed?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
-                        if (bed != null) BedControl(game, bed, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
-                        else Control(game, spot, playing, asked = { thieves.watch.bed }, onPlay = play, onSit = ::sitDown, onBack = ::leave)
+                        if (seat.bed == CHAIR) ChairControl(game, chair, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
+                        else if (bed != null) BedControl(game, bed, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
+                        else Control(game, spot, chair, playing, asked = { thieves.watch.bed }, onPlay = play, onSit = { sitDown(it.id) }, onChair = { sitDown(CHAIR) }, onBack = ::leave)
                     }
                 }
             }
@@ -543,6 +550,7 @@ private class InsideHand(
     private val sounds: Sounds,
     private val haptics: Haptics,
     private val thieves: InsideThieves,
+    private val chair: ChairInside,
 ) {
     var content: SpatialViewContent? = null
     private val spot = scene.spot
@@ -580,29 +588,32 @@ private class InsideHand(
         travel = 0.0
         this.kind = kind
         // Nobody carries a shed that is three times as large: from the place of a bed only the sun can be moved.
+        val his = scene.view === spot && entity != null && chair.feels(entity)
         val thing = if (scene.view === spot) entity?.let(scene::movableAt) else null
         val place = convert(start) ?: eyes
         val far = (place - eyes).length()
         val clear = far in TRUE_DISTANCE
-        Log.i(TAG, "inside: grab ${thing?.id ?: "the sun"}, $kind, $far m away")
+        Log.i(TAG, "inside: grab ${if (his) CHAIR else thing?.id ?: "the sun"}, $kind, $far m away")
         // What is pointed at from afar sweeps as far as the ray does. In the fingers it moves as far as the hand.
         val fingers = kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke
         reach = if (fingers) ARM.toDouble() else if (clear) far.coerceAtLeast(0.6) else USUAL_DISTANCE
         stretched = Stretched()
         lastHand = null
-        held = thing?.id
-        if (thing == null) {
+        held = if (his) CHAIR else thing?.id
+        if (held == null) {
             // The sun itself stays under the hand. The sky around it goes twice as fast, or a day would take many pulls.
             val toSun = scene.view.toGarden((place - eyes) * (1 / far.coerceAtLeast(0.01))) dot game.sun.direction(game.hour)
             pull = if (clear && toSun > NEAR_THE_SUN) 1.0 else 2.0
             return true
         }
-        foot = thing.foot()
+        foot = thing?.foot() ?: chair.foot
         val aside = spot.around(foot)
         at = if (clear) place else aside
         aim = GroundAim(aside, at)
-        game.grab(placing = true, thing.id)
-        scene.lift(thing)
+        if (thing != null) {
+            game.grab(placing = true, thing.id)
+            scene.lift(thing)
+        } else chair.lift()
         sounds.play(Sound.PICK, foot.metres())
         return false
     }
@@ -633,6 +644,7 @@ private class InsideHand(
                 foot = spot.toGarden(aim?.at(at) ?: return) + Vec(spot.x, 0.0, spot.z)
             }
         }
+        if (id == CHAIR) return chair.carry(foot)
         // The app was opened again in the middle of this, and the game went back to another garden.
         if (game.garden.things.none { it.id == id }) return
         val landing = game.garden.landingBeside(spot, id, foot.x, foot.z)
@@ -657,12 +669,20 @@ private class InsideHand(
         Log.i(TAG, "inside: let go of ${held ?: "the sun"} after $travel m, reach $reach, ${if (stretched.isSo) "stretched" else "as the hand"}, at ${game.hour} h")
         val id = held ?: return
         held = null
+        if (id == CHAIR) {
+            chair.letGo()
+            return sounds.play(Sound.PUT, chair.foot.metres())
+        }
         game.release()
         // The scene hears of the last move a moment later, and the thing must not fall back first.
         scene.place(game.garden)
         scene.letGo()
         game.garden.things.firstOrNull { it.id == id }?.let { sounds.play(Sound.PUT, it.foot().metres()) }
     }
+
+    /** Whether a tap now is one, and not the end of a drag. */
+    val steady
+        get() = travel <= TREMBLE || !busy && SystemClock.uptimeMillis() - releasedAt >= AFTER_DRAG
 
     /** A bed first shows its light. Then a quarter turn, for as much as there is room. */
     fun tap(entity: Entity) {

@@ -10,6 +10,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import sixhours.CHAIR
+import sixhours.CHAIR_HOUR
 import sixhours.Thing
 import sixhours.onlyLeavesLit
 import sixhours.seenFrom
@@ -28,7 +30,7 @@ const val DAY_OF_A_BED = 12.0
  *
  * What the player wants can change at any time. [follow] always gets there, one covered sky after the other.
  */
-class BedView(private val game: Game, private val scene: InsideScene, private val thieves: InsideThieves) {
+class BedView(private val game: Game, private val scene: InsideScene, private val thieves: InsideThieves, private val chair: ChairInside) {
     /** The bed whose place the player wants, or none. */
     private var wanted by mutableStateOf<String?>(null)
 
@@ -84,6 +86,15 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
 
     /** Behind the closed sky. Whoever has changed their mind meanwhile stays where they are. */
     private fun change() {
+        val place = chair.at?.takeIf { wanted == CHAIR && bed == null && chair.open }
+        chair.seated = place != null
+        if (place != null) {
+            scene.sitOnChair(place.view)
+            thieves.seated = CHAIR
+            bed = CHAIR
+            // It stays four when they stand up: then they see the shadows of that hour.
+            return game.showHour(CHAIR_HOUR)
+        }
         val next = wanted?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
         if (next == null) wanted = null
         if (next != null && bed == null) before = game.page to game.hour
@@ -97,7 +108,7 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
     }
 
     /** What hour it will be in the place of the bed [id], or back in the player's own. */
-    private fun hourAt(id: String?) = if (id != null) game.sun.sunrise else before?.takeIf { it.first == game.page }?.second ?: game.hour
+    private fun hourAt(id: String?) = if (id == CHAIR) CHAIR_HOUR else if (id != null) game.sun.sunrise else before?.takeIf { it.first == game.page }?.second ?: game.hour
 
     /** The garden goes away while the player sits in a bed: the table shows the hour they had, not one of the bed's day. */
     fun giveBackHour() {

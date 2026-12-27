@@ -40,13 +40,13 @@ object Known {
 
 /** The strip beside the way ahead: the day as a film, one line to read, and the ways to the bed and to the table. */
 @Composable
-fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPlay: () -> Unit, onSit: (Thing) -> Unit, onBack: () -> Unit) =
+fun Control(game: Game, spot: Spot, chair: ChairInside, playing: Boolean, asked: () -> String?, onPlay: () -> Unit, onSit: (Thing) -> Unit, onChair: () -> Unit, onBack: () -> Unit) =
     Strip {
         val words by remember(spot) {
             derivedStateOf {
                 // The other date can only be seen on the table: all signs are green, and yet it is not solved.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)))
+                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)))
             }
         }
         Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
@@ -54,10 +54,11 @@ fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPl
         }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             PlayHour(game, playing, onPlay, Modifier.weight(1f))
-            Tool(UNDO, "Undo", Modifier.width(68.dp), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
+            Tool(UNDO, "Undo", Modifier.width(68.dp), enabled = chair.canUndo || game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { if (chair.canUndo) chair.undo() else game.undo() }
         }
         val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
-        bed?.let { it.crop?.let { crop -> SeeItAs(crop, enabled = game.sun.dayLength > 0) { onSit(it) } } }
+        if (chair.offered && asked() == null) SitInChair(onChair)
+        else bed?.let { it.crop?.let { crop -> SeeItAs(crop, enabled = game.sun.dayLength > 0) { onSit(it) } } }
         Tool(BACK, "To the table", Modifier.fillMaxWidth(), primary = true, onClick = onBack)
     }
 
@@ -75,7 +76,7 @@ fun BedControl(game: Game, bed: Thing, playing: Boolean, onPlay: () -> Unit, onS
 
 /** The paper of both. Its size never changes, and is the one of [sixhours.CONTROL_HALF_HIGH]. */
 @Composable
-private fun Strip(lines: @Composable ColumnScope.() -> Unit) =
+internal fun Strip(lines: @Composable ColumnScope.() -> Unit) =
     Column(
         Modifier.width(216.dp).height(332.dp).page().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -85,7 +86,7 @@ private fun Strip(lines: @Composable ColumnScope.() -> Unit) =
 
 /** The hour, which is also what lets the day go by. On its own, so that nothing else is drawn again for every step of the sun. */
 @Composable
-private fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier: Modifier) {
+internal fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier: Modifier) {
     val can = game.sun.dayLength > 0
     val name = if (playing) "Stop" else "Play"
     Column(
@@ -103,12 +104,15 @@ private fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier:
 
 /** The way into the place of a bed. It names what grows there. */
 @Composable
-private fun SeeItAs(crop: Crop, enabled: Boolean, onClick: () -> Unit) =
+private fun SeeItAs(crop: Crop, enabled: Boolean, onClick: () -> Unit) = WayToSeat(crop.invitation, inTwo(crop.invitation), enabled, onClick)
+
+@Composable
+internal fun WayToSeat(name: String, inTwo: String, enabled: Boolean, onClick: () -> Unit) =
     Row(
-        Modifier.fillMaxWidth().height(76.dp).alpha(if (enabled) 1f else 0.45f).press(crop.invitation, edge = Leaf, edgeWidth = 2.dp, enabled = enabled, onClick = onClick),
+        Modifier.fillMaxWidth().height(76.dp).alpha(if (enabled) 1f else 0.45f).press(name, edge = Leaf, edgeWidth = 2.dp, enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words(inTwo(crop.invitation), 19, Modifier.weight(1f), color = Leaf, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+        Words(inTwo, 19, Modifier.weight(1f), color = Leaf, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
     }
 
 /** "See it as the" stands on a line of its own: what follows is as long as that. */

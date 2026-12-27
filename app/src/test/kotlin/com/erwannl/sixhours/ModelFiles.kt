@@ -49,6 +49,18 @@ class ModelFile(name: String) {
             List(places.int("count")) { Triple(bytes[3 * it], bytes[3 * it + 1], bytes[3 * it + 2]) }
         }
 
+    /** The corners of every triangle of the part called [name], three after three. */
+    fun triangles(name: String): List<Triple<Float, Float, Float>> =
+        list(list(head, "meshes")[list(head, "nodes").first { it["name"] == name }.int("mesh")], "primitives").flatMap { part ->
+            val places = ByteBuffer.wrap(piece(list(head, "accessors")[(part["attributes"] as Map<*, *>).int("POSITION")].int("bufferView"))).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+            val uses = list(head, "accessors")[part.int("indices")]
+            val order = ByteBuffer.wrap(piece(uses.int("bufferView"))).order(ByteOrder.LITTLE_ENDIAN)
+            List(uses.int("count")) {
+                val at = if (uses.int("componentType") == 5125) order.getInt(4 * it) else order.getShort(2 * it).toInt() and 0xFFFF
+                Triple(places[3 * at], places[3 * at + 1], places[3 * at + 2])
+            }
+        }
+
     private fun piece(view: Int): ByteArray {
         val v = list(head, "bufferViews")[view]
         val start = 28 + headLength + v.int("byteOffset")

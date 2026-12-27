@@ -46,6 +46,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.LEVELS
 import sixhours.VOLUME
+import sixhours.solvedOnce
 import sixhours.standingSpot
 
 class SixHoursApp : Application() {
@@ -281,6 +282,7 @@ fun saveGame(context: Context, game: Game) =
 class LaunchActivity : SpatialLaunchActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // To look at one garden while testing: adb shell am start -n <this activity> --ei level 3
+        // or the same garden solved, with --ez solved true
         // and to watch the tour: --ez tour true
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
         // and to see the last scene at once: --ez window true
@@ -296,7 +298,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         // A tour that was left half way is over.
         Visit.tour.tidyUp()
         val level = intent.getIntExtra("level", 0)
-        if (level > 0) Visit.game.open((level - 1).coerceIn(LEVELS.indices))
+        if (level > 0) (level - 1).coerceIn(LEVELS.indices).let { Visit.game.open(it, if (intent.getBooleanExtra("solved", false)) LEVELS[it].solvedOnce() else LEVELS[it].garden) }
         Visit.tour.wanted = intent.getBooleanExtra("tour", false)
         val window = intent.getBooleanExtra("window", false)
         Visit.turnToWindow(window)
