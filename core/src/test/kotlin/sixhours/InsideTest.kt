@@ -135,8 +135,8 @@ class InsideTest {
                 }
                 assertTrue(maxOf(abs(page.left), abs(page.right)) <= Math.toRadians(38.0), "$name is cut")
                 assertTrue(page.low > Math.toRadians(-52.0), "$name is too low")
-                // Whoever looks ahead has it out of the way.
-                assertTrue(page.high < Math.toRadians(-10.0), "$name is too high")
+                // Whoever looks ahead has it out of the way: below, and at the side.
+                assertTrue(page.high < Math.toRadians(-5.0), "$name is too high")
                 val eyes = spot.copy(x = spot.x + spot.lookX * ahead, z = spot.z + spot.lookZ * ahead)
                 assertTrue(level.garden.beds.none { eyes.patchOf(it).overlaps(page) }, "$name hides a bed")
                 val light = spot.around(sun.direction(hour) + Vec(spot.x, 0.0, spot.z))

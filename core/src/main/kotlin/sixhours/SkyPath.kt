@@ -3,15 +3,15 @@ package sixhours
 import kotlin.math.ceil
 
 /** Half the width of the sun's path in the sky, and half the length of the bead at a full hour and at noon, in radians. */
-private const val HALF_WIDE = 0.0056
-private const val BEAD = 0.0105
-private const val NOON_BEAD = 0.0150
+private const val HALF_WIDE = 0.0100
+private const val BEAD = 0.0170
+private const val NOON_BEAD = 0.0240
 
 /** So high up, as the sine of the angle, the path is as wide as it gets. Below that it thins out towards the horizon. */
-private const val CLEAR_OF_HAZE = 0.2
+private const val CLEAR_OF_HAZE = 0.12
 
 /** What is left of its width at the horizon. Where the sun never sets, its way along the horizon has to be seen. */
-private const val AT_HORIZON = 0.04
+private const val AT_HORIZON = 0.35
 private const val AT_MIDNIGHT = 0.5
 
 /** The path is so many straight pieces, and as wide as each of these parts of its width: its edges are fainter than its middle. */
@@ -56,7 +56,7 @@ class SkyPath(private val sun: Sun) {
         triangles += listOf(a, a + 1, a + 2, a, a + 2, a + 3)
     }
 
-    /** How wide the path is at [hour], from 0 to 1: a thread that is lost in the haze at both ends. */
+    /** How wide the path is at [hour], from 0 to 1: a ribbon that narrows in the haze at both ends. */
     private fun clearAt(hour: Double): Double {
         val up = (sun.direction(hour).y / CLEAR_OF_HAZE).coerceIn(0.0, 1.0)
         val least = if (sun.neverSets) AT_MIDNIGHT else AT_HORIZON

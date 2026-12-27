@@ -15,9 +15,9 @@ private const val SMALL_STEP = 0.15
 /** Before the player's face first, then more and more to the side, in degrees: a wall may be in the way. */
 private val SIDES = listOf(0) + (25..175 step 25).flatMap { listOf(it, -it) } + 180
 
-/** The next place first, in degrees, and how far from the middle of the view it may be. */
+/** The next place first, in degrees, and how far from the middle of the view it may be for all of it to be seen. */
 private val BESIDE = (5..90 step 5).flatMap { listOf(it, -it) }
-private const val STILL_SEEN = 32.0
+private const val STILL_SEEN = 25.0
 
 /**
  * The page with the hour comes after a player who has walked away from it, to where it was before them on arrival:
@@ -38,10 +38,14 @@ class PageWalks(private val page: Vec) {
     private var stood = 0.0
     private var where = feet
 
-    /** To its place on arrival, or beside it if it has no room there: [free] tells. Best is one that hides nothing: [clear]. */
-    fun putBack(clear: (Vec) -> Boolean = { true }, free: (Vec) -> Boolean = { true }) {
+    /**
+     * To its place on arrival, or beside it if it has no room there: [free] tells. Best is one that hides nothing:
+     * [clear]. Before a player who looks as [first] it is in sight if there is any room, even if it hides a little.
+     */
+    fun putBack(clear: (Vec) -> Boolean = { true }, first: Head? = null, free: (Vec) -> Boolean = { true }) {
         feet = Vec(0.0, 0.0, 0.0)
-        turn = sideOf(feet, 0.0, free, clear) ?: 0.0
+        val seen = first?.let { head -> (listOf(0) + BESIDE).map { it.toDouble() }.filter { inSight(head, it) && free(feet + Stand(0.0, it).toRoom(page)) } }.orEmpty()
+        turn = seen.firstOrNull { clear(feet + Stand(0.0, it).toRoom(page)) } ?: seen.firstOrNull() ?: sideOf(feet, 0.0, free, clear) ?: 0.0
         aim = null
         stood = 0.0
     }
@@ -60,10 +64,12 @@ class PageWalks(private val page: Vec) {
         val side =
             BESIDE.map { turn + it }.firstOrNull {
                 val there = feet + Stand(0.0, it).toRoom(page)
-                abs(Math.toDegrees(head.lookAt(there).side)) < STILL_SEEN && free(there) && clear(there)
+                inSight(head, it) && free(there) && clear(there)
             }
         if (side != null) aim = feet to side
     }
+
+    private fun inSight(head: Head, turn: Double) = abs(Math.toDegrees(head.lookAt(feet + Stand(0.0, turn).toRoom(page)).side)) < STILL_SEEN
 
     /** True if the page has moved. [free] tells whether it has room at a place, and [clear] whether it hides nothing there. */
     fun tick(head: Head, seconds: Double, clear: (Vec) -> Boolean = { true }, free: (Vec) -> Boolean): Boolean {

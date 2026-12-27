@@ -79,7 +79,8 @@ import sixhours.signInHand
 import sixhours.namePlaces
 import sixhours.placeOf
 import sixhours.signPlaces
-import sixhours.mistThere
+import sixhours.MIST_WAITS
+import sixhours.mistReach
 import sixhours.sizeAfterWaiting
 import sixhours.softly
 import sixhours.solids
@@ -120,6 +121,9 @@ private const val SOIL_OF_BED = 0.215
 private const val SOIL_DEEP = 0.7f
 
 /** The parts of the way from the small garden to the true one in which the sky and then the land appear. */
+/** So far the mist sinks while the country comes, in metres: there may be water lower than the meadow. */
+private const val MIST_SINKS = 0.4f
+
 private val SKY_COMES = 0.0..0.38
 private val LAND_COMES = 0.42..0.8
 private val LIGHTS_COME = 0.45..0.75
@@ -210,7 +214,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val mist = MistLand(root)
     private var mistAt = 0.0
 
-    private fun showMist() = mist.show(if (country.isEmpty()) mistThere(mistAt, 0.0) else mistThere(mistAt, seen.toDouble()), land.position.y - 0.05f * land.scale.y)
+    private fun showMist() {
+        val there = if (country.isEmpty()) 0f else seen
+        mist.show(if (there < 1f) mistReach(mistAt) else 0.0, land.position.y - 0.05f * land.scale.y - MIST_SINKS * there)
+    }
+
+    /** The meadows in the mist spread while the small garden waits for its country: [part] goes from 0 to 1. */
+    fun spreadMist(part: Double) {
+        mistAt = part * MIST_WAITS
+        showMist()
+    }
 
     private val newcomers = Newcomers()
     private val farewell = Farewell(root)
@@ -479,7 +492,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         block.enabled = part < 0.9
         sky.appear(part.within(SKY_COMES), part.within(LIGHTS_COME))
         showCountry(part.within(LAND_COMES))
-        mistAt = part
+        // What has spread while the garden waited stays.
+        mistAt = if (awaited) maxOf(mistAt, part) else part
         showMist()
     }
 
@@ -528,7 +542,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         // Where it was on arrival. If that is too far away from the player's own place, it comes to them there.
         feelSolids()
         head.now?.let { eyesNow = inRoot(it) }
-        pageWalks?.putBack(::hidesNothing, ::hasRoom)
+        pageWalks?.putBack(::hidesNothing, Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0).takeIf { bed == null }, ::hasRoom)
         showDesk()
         sky.entity.quaternion = aboutY(view.turn.toFloat())
         feelAgain()

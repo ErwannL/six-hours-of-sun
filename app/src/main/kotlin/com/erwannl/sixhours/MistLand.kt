@@ -3,7 +3,6 @@ package com.erwannl.sixhours
 import android.graphics.Bitmap
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
-import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.TextureResource
@@ -13,28 +12,21 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import sixhours.MIST_RINGS
 import sixhours.Vec
 import sixhours.mistColour
 import sixhours.mistLight
-import sixhours.mistSolid
 
 private const val DOTS = 64
 private const val SIDES = 40
-
-/** So many steps until it is there: each one waits for the render thread. */
-private const val STEPS = 16
 
 /**
  * Meadows in the mist, as far as the horizon, at the height of the garden's ground: the land into which the garden grows
  * until its country is there. It has the size of the room, whatever that of the garden, and stays around the player.
  */
 class MistLand(room: Entity) {
-    private val paint = shining(0xFFFFFF, BlendingMode.TRANSPARENT).apply {
-        setDepthWrite(false)
-        setOpacity(0f)
+    private val paint = shining(0xFFFFFF).apply {
         setBaseColorTexture(kept("mist") { TextureResource.create(picture()) })
     }
     private val land =
@@ -43,22 +35,22 @@ class MistLand(room: Entity) {
             enabled = false
             room.addChild(this)
         }
-    private var drawn = 0
+    private var reach = 0f
     private var low = 0f
     private var lit = -1.0
 
-    /** [there] goes from 0 to 1, and the ground of the garden is [low], in metres of the room. */
-    fun show(there: Double, low: Float) {
+    /** It [reach]es from 0, not there, to 1, the horizon, and the ground of the garden is [low], in metres of the room. */
+    fun show(reach: Double, low: Float) {
         if (!paint.valid || !land.valid) return
-        val next = (there * STEPS).roundToInt()
-        if (next > 0 && low != this.low) {
+        val next = reach.toFloat()
+        if (next > 0f && low != this.low) {
             this.low = low
             land.position = Vector3(0f, low, 0f)
         }
-        if (next == drawn) return
-        if ((next == 0) != (drawn == 0)) land.enabled = next > 0
-        drawn = next
-        paint.setOpacity(next / STEPS.toFloat())
+        if (next == this.reach) return
+        if ((next == 0f) != (this.reach == 0f)) land.enabled = next > 0f
+        this.reach = next
+        if (next > 0f) land.scale = Vector3(next, 1f, next)
     }
 
     fun moveSun(direction: Vec) {
@@ -77,7 +69,7 @@ class MistLand(room: Entity) {
         val dots =
             IntArray(DOTS * DOTS) { i ->
                 val far = 1 - (i / DOTS) / (DOTS - 1.0)
-                mistColour(far, (i % DOTS) / (DOTS - 1.0)).argb(mistSolid(far))
+                mistColour(far, (i % DOTS) / (DOTS - 1.0)).argb(1.0)
             }
         return Bitmap.createBitmap(dots, DOTS, DOTS, Bitmap.Config.ARGB_8888)
     }

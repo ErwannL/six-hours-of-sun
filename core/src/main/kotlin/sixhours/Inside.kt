@@ -304,8 +304,8 @@ const val SIGN_HALF_HIGH = 0.055
  */
 const val HEAD_AHEAD = 0.2
 
-/** The two places where the eyes may be, so many metres before the middle of the stage. */
-private val HEADS = listOf(0.0, HEAD_AHEAD)
+/** Places where the eyes may be, so many metres before the middle of the stage. */
+private val HEADS = listOf(0.0, HEAD_AHEAD / 2, HEAD_AHEAD)
 
 /**
  * How far to the side something has to be seen, in degrees. One eye in the emulator sees 39.6 to every side, also up and
@@ -328,10 +328,11 @@ const val CONTROL_HALF_HIGH = 332 / DOTS_PER_METRE * CONTROL_LARGER / 2
 
 /** Where it is best seen, in degrees: so low that it is out of the way ahead, and so high that all of it is in view. */
 private const val LOW = -23
-private val LOW_ENOUGH = -28..-22
+private val LOW_ENOUGH = -28..-15
 
-/** Where it can, the page with the hour stays further from the edge of that square: in the emulator its last button was cut at 36 degrees, for the eyes are a little higher and further on than reckoned. */
-private val PAGE_IN_SQUARE = tan(Math.toRadians(32.5))
+/** The eyes in the emulator are a little higher and further on than reckoned, in metres. From there, the page with the hour keeps a margin to the edge of that square. */
+private val EYES_FOUND = Vec(0.0, 0.04, -0.07)
+private val PAGE_IN_SQUARE = tan(Math.toRadians(37.8))
 private const val ASIDE = 20
 
 private fun controlCorners(control: Pair<Double, Double>): List<Vec> {
@@ -379,7 +380,7 @@ fun Garden.controlLook(spot: Spot): Pair<Double, Double> {
             val hidden = pages.zip(taken).sumOf { (page, beds) -> beds.count { it.overlaps(page) } }
             val corners = controlCorners(look)
             val cut = !inSquare(corners)
-            val atEdge = !inSquare(corners, part = PAGE_IN_SQUARE)
+            val atEdge = !inSquare(corners.map { it - EYES_FOUND }, part = PAGE_IN_SQUARE)
             (if (cut) 10_000.0 else 0.0) + (if (atEdge) 400.0 else 0.0) + hidden * 1000 + abs(side) + abs(up - LOW) * 1.5
         }
         .let { (side, up) -> Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble()) }

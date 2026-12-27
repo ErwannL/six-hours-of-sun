@@ -181,6 +181,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             .collectLatest { rising ->
                 if (rising) {
                     melted = true
+                    // The small garden is there first: never a moment with neither.
+                    delay(COMES_FIRST)
                     animate(MELTS) { scene.sprout(1 - it) }
                 } else if (melted && !Visit.shrinking) {
                     // The garden did not come after all.
@@ -685,3 +687,6 @@ private class Hand(
 private const val TOO_CLOSE = 0.06 * LARGER
 
 private fun Vector3.asVec() = Vec(x.toDouble(), y.toDouble(), z.toDouble())
+
+/** The small garden rises for so long, in milliseconds, before the one on the table melts away. */
+private const val COMES_FIRST = 150L

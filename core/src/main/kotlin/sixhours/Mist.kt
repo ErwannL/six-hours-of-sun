@@ -1,6 +1,7 @@
 package sixhours
 
 import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.sin
 
 // The land in the mist, before there is a country: so a garden that grows out of the table never hangs in an empty sky.
@@ -21,11 +22,20 @@ fun mistColour(far: Double, around: Double): Tint {
     return land.to(PALE, softly((far - 0.68) / 0.3))
 }
 
-/** How solid it is there: it ends in the haze, where the sky begins. */
-fun mistSolid(far: Double) = 1 - softly((far - 0.8) / 0.19)
-
 /** What the hour makes of it, to be multiplied with its colour. */
 fun mistLight(sun: Vec) = Tint(1.12, 0.80, 0.70).to(Tint(1.0, 1.0, 1.0), daylight(sun))
 
-/** How much of the mist is seen while the garden grows by this [part], and the [country] is there from 0 to 1. */
-fun mistThere(part: Double, country: Double) = softly((part - 0.05) / 0.2) * (1 - country.coerceIn(0.0, 1.0))
+/** While it grows by this part of the way, the garden sees its meadows spread around it. */
+private const val SPREAD_BY = 0.3
+
+/** So far they may be before the garden grows at all, as a part of that way. */
+const val MIST_WAITS = 0.6 * SPREAD_BY
+
+/** From nothing to a patch as wide as the small garden, and then to the horizon, as parts of its size. */
+private const val PATCH = 0.004
+
+/**
+ * How far the mist reaches while the garden grows by this [part], from 0, not there, to 1, the horizon. It spreads from
+ * under the garden, always by the same part of itself, and is solid from the start: two see-through things hide each other.
+ */
+fun mistReach(part: Double) = if (part <= 0.0) 0.0 else PATCH.pow(1 - softly(part / SPREAD_BY))
