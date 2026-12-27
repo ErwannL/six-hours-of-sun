@@ -95,14 +95,15 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
      * takes it all the way round, also behind their back. As in [follow], the answer may lie beyond midnight.
      *
      * In the tropics the sun climbs straight up and goes down straight, and a pull to the side would say nothing or change
-     * its mind on the way. There it leads towards the west or the east, whichever is on that side of the player. Whoever
-     * looks to the west or the east has neither there, and it is as it was when they looked to [first].
+     * its mind on the way. There it leads towards the west or the east, whichever is on that side of somebody who looks
+     * to the sun at noon. If that stands right overhead, their look decides, or else [first], the one they came with.
      */
     fun push(hour: Double, step: Vec, sight: Vec, first: Vec = sight): Double {
         if (dayLength == 0.0) return 12.0
         val ahead = Vec(sight.x, 0.0, sight.z).unit()
         val right = step dot ahead.cross(UP)
-        val south = if (abs(ahead.z) > 0.35) ahead.z else first.z
+        val noon = direction(12.0).z
+        val south = if (abs(noon) > 0.2) noon else if (abs(ahead.z) > 0.35) ahead.z else first.z
         val steep = abs(latitude) < TROPICS
         var at = hour
         repeat(PUSHES) {
