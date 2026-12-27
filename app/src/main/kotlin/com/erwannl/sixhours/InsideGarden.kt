@@ -5,14 +5,10 @@ import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -31,7 +27,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -64,19 +59,15 @@ import sixhours.Celebrations
 import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.GroundAim
-import sixhours.Kind
 import sixhours.Season
-import sixhours.Spot
 import sixhours.Stretched
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.bedToTry
-import sixhours.canGoBackTo
 import sixhours.landingBeside
 import sixhours.leavesRoom
 import sixhours.turningBeside
 import sixhours.until
-import sixhours.wayToSun
 
 private const val TAG = "SixHours"
 private const val CONTROL = "control"
@@ -145,6 +136,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
+
+    // While something is in hand there is only the hour by the sun, and the sign of the bed that it is about.
+    val aside = rememberAside(about = { if (holding) game.garden.bedToTry(spot, thieves.watch.bed)?.id else game.heldBed }) { holding || game.holding }
+    LaunchedEffect(holding, game.placing, thieves.watch.bed) {
+        if (holding) Known.pulled = true
+        if (game.placing) Known.moved = true
+        if (thieves.watch.bed != null) Known.asked = true
+    }
 
     val perMetre = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp } / SIGN_WIDTH
 
@@ -276,6 +275,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         snapshotFlow { game.garden }.collect { scene.place(it) }
     }
     LaunchedEffect(Unit) { thieves.follow() }
+    LaunchedEffect(Unit) { fathersChair(game, scene.land, 1f) { Vec(spot.x, EYE_HEIGHT, spot.z) } }
     LaunchedEffect(Unit) {
         // The app was opened again, and its table is about to come: from now on the sun is moved there.
         snapshotFlow { Visit.inside }.first { !it }
@@ -317,6 +317,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 if (celebrations.due(game.levelIndex, solved, untouched)) {
                     sounds.play(Sound.SOLVED)
                     scene.celebrate()
+                    // It lies open beside the model when the player comes back to it.
+                    game.answerComes()
                 }
             }
     }
@@ -424,7 +426,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             entered = true
             attachments.entity(HOUR)?.let(scene::carryHour)
             // The page first: the signs keep clear of it.
-            attachments.entity(CONTROL)?.let { scene.carryControl(it, game.sun.direction(game.hour)) }
+            attachments.entity(CONTROL)?.let { scene.carryControl(it) }
             attachments.entity(CAPTION)?.let(scene::carryCaption)
             game.garden.beds.forEach { bed -> attachments.entity(bed.id)?.let { scene.carrySign(bed.id, it) } }
             thieves.names.forEachIndexed { i, name -> attachments.entity("$THIEF $i")?.let { thieves.carry(name, it) } }
@@ -433,18 +435,18 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             AttachmentPanel(CONTROL) {
                 // Like the page on the table, it leaves the headset's text size out: its lines are counted, and would be cut.
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
-                    Box(Modifier.onAnyTouch { tour.stop() }) {
+                    Box(Modifier.fades { aside.seen }.onAnyTouch { tour.stop() }) {
                         val play = { playing = !playing && !leaving && seat.still }
                         val bed = seat.bed?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
-                        if (bed != null) BedControl(game, bed, scene.view, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
+                        if (bed != null) BedControl(game, bed, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
                         else Control(game, spot, playing, asked = { thieves.watch.bed }, onPlay = play, onSit = ::sitDown, onBack = ::leave)
                     }
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, 1000.dp) }
             AttachmentPanel(HOUR) { HourSign { game.hour } }
-            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { BedSign(game, bed.id) } }
-            thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { ThiefFace(name, perMetre * NAME_SHARP) } }
+            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id) } } }
+            thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
         },
     )
 }
@@ -459,92 +461,6 @@ internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
         last = now
         show(part)
     }
-}
-
-/** A page of the almanac to hold on to: the hour, the day as a film, and the way back. */
-@Composable
-private fun Control(game: Game, spot: Spot, playing: Boolean, asked: () -> String?, onPlay: () -> Unit, onSit: (Thing) -> Unit, onBack: () -> Unit) =
-    ControlPage {
-        Hour(game)
-        WayToSun(game, spot)
-        if (game.solved) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Stars(game.stars(game.levelIndex), 28.dp)
-                Words("All happy!", 24, color = Leaf, weight = FontWeight.Bold, book = true)
-            }
-        } else if (!game.own && game.happyNow.size == game.garden.beds.size && game.level.seasons.size > 1) {
-            // All signs are green, and yet it is not solved: the other date can only be seen on the table.
-            val other = game.level.seasons.first { it != game.season }
-            Words("Happy now, not yet on ${other.label}", 20, color = Leaf, weight = FontWeight.SemiBold)
-        } else {
-            Words("${game.level.place.label.substringBefore(',')}, ${game.season.label}", 22, color = InkSoft)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), enabled = game.sun.dayLength > 0, onClick = onPlay)
-            Tool(UNDO, "Undo", Modifier.weight(1f), enabled = game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { game.undo() }
-        }
-        val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
-        bed?.let { it.crop?.let { crop -> SeeItAs(crop, enabled = game.sun.dayLength > 0) { onSit(it) } } }
-        WayOn("Back to the table", Modifier.fillMaxWidth(), BACK, onBack)
-        Words(howTo(game.garden.things), 18, lines = 4, align = TextAlign.Center)
-    }
-
-/** All that is needed in the place of [bed]: the hour and the sun, what it is like there, and the ways back. */
-@Composable
-private fun BedControl(game: Game, bed: Thing, view: Spot, playing: Boolean, onPlay: () -> Unit, onStandUp: () -> Unit, onBack: () -> Unit) =
-    ControlPage {
-        Hour(game)
-        WayToSun(game, view)
-        BedsOwnWords(game, bed)
-        WayOn("Stand up again", Modifier.fillMaxWidth(), MORE, onStandUp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play the day", Modifier.weight(1f), onClick = onPlay)
-            Tool(BACK, "To the table", Modifier.weight(1f), onClick = onBack)
-        }
-        Words("Drag anywhere to move the sun", 18)
-    }
-
-/** The paper of both. Its size never changes, and is the one of [sixhours.CONTROL_HALF_HIGH]: the fullest page needs 487 of the 490. */
-@Composable
-private fun ControlPage(lines: @Composable ColumnScope.() -> Unit) =
-    Column(
-        Modifier.width(384.dp).height(490.dp).page().padding(horizontal = 30.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = lines,
-    )
-
-/** What a tap and a drag do in the garden of these [things]. Four lines of the page, so 125 letters at most. */
-internal fun howTo(things: List<Thing>): String {
-    val beds = things.filter { it.kind == Kind.BED }
-    val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
-    fun named(kinds: List<String>) = if (kinds.size > 2) "anything loose" else kinds.joinToString(" or ") { "the $it" }
-    val what = named(loose)
-    val round = named(things.filter { it.turns }.map { it.kind.label.lowercase() }.distinct())
-    val tap =
-        when {
-            beds.isEmpty() -> if (round.isEmpty()) "" else "Tap $round to turn it. "
-            beds.all { it.movable } -> "Tap a bed for its light, again to turn it. "
-            beds.any { it.movable } -> "Tap a bed for its light, a loose one again to turn it. "
-            round.isEmpty() -> "Tap a bed for its light. "
-            else -> "Tap a bed for its light, $round to turn it. "
-        }
-    return tap + if (loose.isEmpty()) "Drag anywhere to move the sun" else "Drag $what to move it, anywhere else to move the sun"
-}
-
-/** On its own, so that the rest of the page is not drawn again for every step of the sun. */
-@Composable
-private fun Hour(game: Game) =
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Sketch(SUN, Modifier.size(44.dp), BrassInk)
-        Words(clock(game.hour), 46, weight = FontWeight.Bold, book = true)
-    }
-
-/** For whoever does not see the sun from here. The line stays when they do, so that nothing jumps. */
-@Composable
-private fun WayToSun(game: Game, spot: Spot) {
-    val way by remember(spot) { derivedStateOf { spot.wayToSun(game.sun.direction(game.hour)) } }
-    Words(way ?: "The sun is before you", 22, color = BrassInk, weight = FontWeight.SemiBold)
 }
 
 /** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */

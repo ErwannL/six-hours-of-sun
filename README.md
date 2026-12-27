@@ -22,6 +22,8 @@ back as you left it.
 ## Playing
 
 - **The sun.** Drag it along its path. It carries the hour.
+- **The letter.** Each garden comes with one, which opens beside the model. Take the sun or anything else and it folds
+  itself away. It stands there to be read again, and opens once more with an answer when the garden is solved.
 - **The garden.** Drag what can be moved. While you hold it, the lawn shows how many hours of sun each spot gets.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
   what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
@@ -36,9 +38,11 @@ back as you left it.
   nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
   letting you through. The page with the hour comes after you when you walk away from it.
   Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
+- **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
+  sign of the bed you hold. In the full-size garden a narrow strip at your side, as high as your waist, is all there is.
 - **Help.** "Hint" names one thing and where to put it. "Undo" takes back one step, and also a "Reset".
 
-At the first start a hand of light shows the first garden, before there is any page: it pulls the sun, then carries the
+At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the
 bed, puts everything back and leaves the rest to you. Take something yourself and it lets go at once. The game saves itself and
 opens where you left it.
 
@@ -91,7 +95,9 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Inside*.kt`, `Sward.kt`, `Sky*.kt` | The full-size garden, its lawn, its sky and the sun's path |
 | `BedView.kt` | The same garden from the place of a bed |
 | `Tour*.kt` | The tour |
-| `Panel.kt`, `Ui*.kt` | The page beside the garden |
+| `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |
+| `LetterOnTable.kt`, `FathersChair.kt` | The letter that opens and folds, and what one answer changes |
+| `Aside.kt` | Whatever steps aside while something is in hand |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
 | `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
 
@@ -102,7 +108,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 265 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 287 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

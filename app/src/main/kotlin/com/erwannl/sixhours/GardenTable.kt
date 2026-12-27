@@ -54,6 +54,7 @@ import sixhours.DOTS_PER_METRE
 import sixhours.LARGER
 import sixhours.LEVELS
 import sixhours.LessonPart
+import sixhours.NOTE_AT
 import sixhours.PANEL_AT
 import sixhours.PANEL_LARGER
 import sixhours.PANEL_PITCH
@@ -85,7 +86,12 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     val page = remember { Entity().apply { shown(lesson == null) } }
     val note = remember { Entity().apply { shown(lesson != null) } }
+    val letter = remember { LetterOnTable(scene.root) }
     val haptics = rememberHaptics()
+    // Nothing to read hangs around while something is in hand, but the sign of the bed that it is about.
+    val aside = rememberAside(about = { game.heldBed }) { game.holding }
+    // The page also makes room for the letter, which opens where it is.
+    val pageAside = rememberAside { game.holding || game.reading || game.answering }
     val hand = remember {
         Hand(game, scene, sounds, haptics, moment, thieves, lesson) {
             if (!knowsSun) {
@@ -102,6 +108,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             lesson?.close()
             scene.close()
             thieves.close()
+            letter.close()
         }
     }
     // The full-size garden shows what was here when its stage opened. From then on nothing may change on this side.
@@ -166,6 +173,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             }
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }
+    LaunchedEffect(Unit) { letter.follow(game, sounds) }
+    LaunchedEffect(Unit) { fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) } }
     LaunchedEffect(Unit) {
         lesson?.play(ready = { standing >= 0 && painted && dawn == null }, busy = { hand.holds })
         Visit.teaching = false
@@ -204,7 +213,10 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         // A thing still in hand has not solved anything: it may only be passing by.
         snapshotFlow { Triple(game.page, game.solved && !game.placing, game.garden == game.level.garden) }
             .collectLatest { (level, solved, untouched) ->
-                if (celebrations.due(level, solved, untouched)) moment.play()
+                if (celebrations.due(level, solved, untouched)) {
+                    game.answerComes()
+                    moment.play()
+                }
             }
     }
     LaunchedEffect(Unit) {
@@ -333,10 +345,10 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 }
                 note.addChild(paper)
             }
-            listOf(page, note).forEach {
-                it.position = PANEL_AT.metres()
-                scene.root.addChild(it)
-            }
+            page.position = PANEL_AT.metres()
+            note.position = NOTE_AT.metres()
+            listOf(page, note).forEach(scene.root::addChild)
+            attachments.entity(LETTER)?.let(letter::carry)
             attachments.entity(CAPTION)?.let(scene.root::hangCaption)
             attachments.entity(HOUR)?.let(scene::carryLabel)
             scene.signs.forEachIndexed { i, sign -> attachments.entity("$BED_SIGN $i")?.let(sign::carry) }
@@ -344,41 +356,48 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         },
         attachments = {
             AttachmentPanel(PANEL) {
-                Box(Modifier.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
+                Box(Modifier.fades { pageAside.seen }.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
                     if (game.touring) TourPage(tour, game, opening)
                     else Panel(game, firstSteps, opening, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
                 }
             }
             if (lesson != null) AttachmentPanel(NOTE) {
-                LessonNote(
-                    game,
-                    lesson,
-                    onTour = {
-                        lesson.stop()
-                        tour.start()
-                    },
-                    onSkip = {
-                        lesson.stop()
-                        firstSteps.skip()
-                    },
-                )
+                Box(Modifier.fades { aside.seen }) {
+                    LessonNote(
+                        game,
+                        lesson,
+                        onTour = {
+                            lesson.stop()
+                            tour.start()
+                        },
+                        onSkip = {
+                            lesson.stop()
+                            firstSteps.skip()
+                        },
+                    )
+                }
+            }
+            AttachmentPanel(LETTER) {
+                Box(Modifier.onAnyTouch(blocked = { Visit.inside || tour.on }) { if (tour.on) tour.stop() else moment.skip() }) { LetterSheet(letter, game) }
             }
             AttachmentPanel(CAPTION) { TableCaption(tour) }
             AttachmentPanel(HOUR) { HourSign { dawn ?: lesson?.hour ?: game.hour } }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") {
-                    SignFace(game, sign, signWidth) {
-                        // Like any other touch it ends the tour, or the golden day.
-                        if (!touch.taps()) {
-                            moment.skip()
-                            lesson?.touched()
-                            thieves.watch.toggle(it)
+                    Box(Modifier.fades { aside.seen(sign.bed) }) {
+                        SignFace(game, sign, signWidth) {
+                            // Like any other touch it ends the tour, or the golden day.
+                            if (!touch.taps()) {
+                                moment.skip()
+                                lesson?.touched()
+                                thieves.watch.toggle(it)
+                            }
                         }
                     }
                 }
             }
             thieves.names.names.forEachIndexed { i, name ->
-                AttachmentPanel("$THIEF $i") { ThiefFace(name, signWidth / SIGN_WIDTH) }
+                AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, signWidth / SIGN_WIDTH) } }
             }
         },
     )
@@ -402,6 +421,7 @@ internal fun needsLesson(game: Game, steps: FirstSteps, going: Boolean = false) 
 private const val TAG = "SixHours"
 private const val PANEL = "panel"
 private const val NOTE = "note"
+private const val LETTER = "letter"
 private const val HOUR = "hour"
 private const val BED_SIGN = "sign"
 private const val THIEF = "thief"

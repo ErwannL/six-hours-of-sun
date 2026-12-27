@@ -3,6 +3,7 @@ package com.erwannl.sixhours
 import android.os.Build
 import android.util.Log
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.hypot
 import sixhours.EYES_BETWEEN
@@ -64,7 +65,8 @@ class HeadWatch {
             if (hypot(x, z) > 0.2) turn = Math.toDegrees(atan2(-x, -z))
             if (!told) Log.i(TAG, "the head is first seen at $at, turned by $turn")
             told = true
-            return Head(at, turn)
+            val up = Math.toDegrees(asin((2.0 * (q.w * q.x - q.y * q.z)).coerceIn(-1.0, 1.0)))
+            return Head(at, turn, up)
         }
 
     fun leave() {

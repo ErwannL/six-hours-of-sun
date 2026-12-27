@@ -21,7 +21,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `surfaces.py` | render, ashlar, brick and boards that repeat without a seam, for whatever is seen from a step away |
 | `buildings.py` | the three houses, shed, fence, bed, and the tray under the garden (`plot`) |
 | `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` for the table, `grass.jpg` for the full-size garden |
-| `things.py` | pergola, bench, rain barrel, watering can, cold frame, stepping stones |
+| `things.py` | pergola, bench, the father's chair, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, the field around the garden (`meadow`), and the machinery for the country beyond it (`python3 sky.py`) |
 | `lands.py` | what is in that country in each of the six places: `land_toulon` and five more (`python3 sky.py toulon`) |
 | `animals.py` | robin, cat, hedgehog, bee |

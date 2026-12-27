@@ -36,7 +36,7 @@ class PageWalksTest {
     fun `it goes to the side when there is a wall ahead`() {
         val walks = PageWalks(page)
         val wall = { at: Vec -> at.z > 2.6 }
-        repeat(300) { walks.tick(head(0.0, 3.0), 0.02, wall) }
+        repeat(300) { walks.tick(head(0.0, 3.0), 0.02, free = wall) }
         assertTrue(wall(walks.at))
         assertEquals(hypot(page.x, page.z), hypot(walks.at.x, walks.at.z - 3.0), 1e-9)
         assertTrue(abs(walks.turn) in 25.0..180.0)
@@ -47,5 +47,54 @@ class PageWalksTest {
         }
         // No room anywhere: it stays where it is.
         assertFalse(PageWalks(page).run { (1..100).any { tick(head(0.0, 3.0), 0.02) { false } } })
+    }
+
+    @Test
+    fun `it makes way for a bed that is put down behind it, and only then`() {
+        val walks = PageWalks(page)
+        val bed = { at: Vec -> at.x < 0 || at.z > -0.5 }
+        walks.makeWay({ true }, { true })
+        assertFalse(walks.tick(head(0.0, 0.0), 0.02) { true })
+        walks.makeWay({ true }, bed)
+        // The hidden bed is worse than nothing: there is a free place on the other side.
+        repeat(300) { walks.tick(head(0.0, 0.0), 0.02) { true } }
+        assertTrue(bed(walks.at), "${walks.at}")
+        assertEquals(hypot(page.x, page.z), hypot(walks.at.x, walks.at.z), 1e-9)
+        // Without a better place it stays.
+        val there = walks.at
+        walks.makeWay({ true }, { false })
+        assertFalse(walks.tick(head(0.0, 0.0), 0.02) { true })
+        assertEquals(there, walks.at)
+    }
+
+    /** Whether the page hides a bed from somebody who has just taken the place of one, or stood up. */
+    @Test
+    fun `from the seat in every bed it hides no other bed`() {
+        for (level in LEVELS) for (season in level.seasons) {
+            val sun = Sun(level.place.latitude, season.dayOfYear)
+            val spot = level.garden.standingSpot(sun)
+            for (bed in level.garden.beds) {
+                val view = level.garden.placeOf(bed, sun)
+                val eyes = Vec(0.0, EYE_HEIGHT, 0.0)
+                val clear = { at: Vec -> !level.garden.pageHidesBed(view, EYES_IN_BED, at - eyes, but = bed.id) }
+                val walks = PageWalks(controlAt(level.garden.controlLook(spot)))
+                walks.putBack(clear = clear)
+                assertTrue(clear(walks.at), "${level.title}, ${bed.id}")
+                assertTrue(abs(walks.turn) <= 75, "${level.title}, ${bed.id}: turned by ${walks.turn}")
+            }
+        }
+    }
+
+    @Test
+    fun `what hides a bed is told alike by both ways to reckon it`() {
+        for (level in LEVELS) {
+            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            for (side in -170..170 step 10) for (up in listOf(-40, -25, -10)) {
+                val look = Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble())
+                val page = controlAt(look) - Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)
+                val hides = level.garden.pageHidesBed(spot, EYE_HEIGHT, page)
+                if (level.garden.beds.any { spot.patchOf(it).overlaps(controlPatch(look)) } && abs(side) < 90) assertTrue(hides, "${level.title}: $side, $up")
+            }
+        }
     }
 }

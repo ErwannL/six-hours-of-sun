@@ -1,4 +1,4 @@
-"""What a gardener leaves about: a pergola, a bench, a cold frame, a rain barrel, a can and a few flat stones."""
+"""What a gardener leaves about: a pergola, a bench, a kitchen chair, a cold frame, a rain barrel, a can and a few flat stones."""
 import math
 import random
 
@@ -77,6 +77,37 @@ def bench():
     parts.append(lathe([(0.17, 0), (0.172, 0.008), (0.095, 0.02), (0.088, 0.085), (0.05, 0.105)], (0.33, -0.02, 0.462), straw, 16))
     parts.append(lathe([(0.099, 0), (0.096, 0.028)], (0.33, -0.02, 0.482), plain("#B8432F", 0.9, name="ribbon"), 16))
     return [bake(bury(join(parts, "bench")), 1024)]
+
+
+def chair():
+    """A kitchen chair with a seat of straw, 0.92 m high, its back to the north. Somebody took it out of the house."""
+    leg = wood("#B07B48", "#6B4527", "Z", 0.35)
+    rung = wood("#B07B48", "#6B4527", "X", 0.35)
+    side = wood("#B07B48", "#6B4527", "Y", 0.35)
+    parts = []
+    for s in (-1, 1):
+        parts.append(tube([(s * 0.2, -0.19, 0), (s * 0.2, -0.19, 0.22), (s * 0.2, -0.19, 0.46)], [0.015, 0.019, 0.02], leg, 8))
+        # The back leans, and its posts end in a small knob.
+        parts.append(tube([(s * 0.185, 0.2, 0), (s * 0.18, 0.185, 0.44), (s * 0.18, 0.225, 0.7), (s * 0.18, 0.27, 0.9)], [0.016, 0.02, 0.018, 0.014], leg, 8))
+        parts.append(lathe([(0.0, 0), (0.018, 0.006), (0.021, 0.02), (0.012, 0.036), (0.0, 0.04)], (s * 0.18, 0.272, 0.895), leg, 8))
+        for z in (0.14, 0.27):
+            parts.append(tube([(s * 0.199, -0.19, z), (s * 0.184, 0.19, z)], [0.011, 0.011], side, 6))
+    for z in (0.17, 0.3):
+        parts.append(tube([(-0.2, -0.19, z), (0.2, -0.19, z)], [0.011, 0.011], rung, 6))
+    parts.append(tube([(-0.183, 0.19, 0.22), (0.183, 0.19, 0.22)], [0.011, 0.011], rung, 6))
+    for z, y in ((0.57, 0.203), (0.69, 0.223), (0.81, 0.25)):
+        parts.append(box((0.35, 0.016, 0.062), (0, y, z), rung, 0.006, turn=Matrix.Rotation(-0.2, 3, "X")))
+    # The straw is laid from the four edges to the middle: four triangles that meet, each with lines along its own edge.
+    straw = Paint("rush")
+    split = straw.node("ShaderNodeSeparateXYZ")
+    straw.put(split.inputs[0], straw.at)
+    x, y = (straw.math("ABSOLUTE", split.outputs[i]) for i in (0, 1))
+    along = straw.math("MAXIMUM", x, y)
+    lines = straw.math("ABSOLUTE", straw.math("SUBTRACT", straw.math("FRACT", straw.math("MULTIPLY", along, 62)), 0.5))
+    cross = straw.math("ABSOLUTE", straw.math("SUBTRACT", x, y))
+    gold = straw.mix(straw.ramp(lines, (0.1, "#000000"), (0.42, "#FFFFFF")), "#E6C982", "#8E6A34")
+    parts.append(box((0.43, 0.41, 0.045), (0, -0.005, 0.462), straw.done(straw.mix(straw.ramp(cross, (0.004, "#FFFFFF"), (0.012, "#000000")), gold, "#7A5829"), 0.95), 0.016))
+    return [bake(bury(join(parts, "chair")), 512)]
 
 
 def barrel():

@@ -20,7 +20,7 @@ class ThievesInsideTest {
     /** What the player sees who asks for the light of [bed], with the page and the signs where the app puts them. */
     private fun ask(garden: Garden, spot: Spot, bed: Thing, sun: Sun, hour: Double): Shown {
         val light = sun.direction(hour)
-        val control = garden.controlLook(spot, light)
+        val control = garden.controlLook(spot)
         val signs = garden.signPlaces(spot, control, garden.propsAround(spot, sun))
         val named = Thieves(garden, bed, sun).named.take(3)
         return Shown(garden, spot, control, signs, garden.namePlaces(spot, control, signs.values, named, light))

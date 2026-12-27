@@ -48,6 +48,7 @@ MODELS = {
     "cold_frame": things.cold_frame,
     "pergola": things.pergola,
     "bench": things.bench,
+    "chair": things.chair,
     "barrel": things.barrel,
     "watering_can": things.watering_can,
     "stepping_stones": things.stepping_stones,

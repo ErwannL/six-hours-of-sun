@@ -46,8 +46,11 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
 import sixhours.Crop
+import sixhours.DOTS_PER_METRE
 import sixhours.Garden
 import sixhours.LessonPart
+import sixhours.NOTE_HIGH
+import sixhours.PANEL_LARGER
 
 internal const val SLIDE = 0
 private const val MOVE = 1
@@ -122,7 +125,7 @@ fun rememberFirstSteps(game: Game): FirstSteps {
     return remember { FirstSteps(game, context) }
 }
 
-/** All there is to read while the hand of light shows the garden, instead of a whole page. */
+/** What to do while the hand of light shows the garden, below the letter: there is no page yet. */
 @Composable
 fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -> Unit) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
@@ -130,15 +133,12 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
             Modifier.width(NOTE_WIDTH).height(NOTE_HEIGHT).page().padding(PANEL_PAD),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            game.letter?.let { Note(it.sheets[0], 90) }
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
                 val (who, what) = wordsOf(lesson.part, tried = game.garden.isMovedFrom(game.level.garden) && !game.placing)
                 Words(who, 22, color = if (lesson.shows) BrassInk else Leaf, weight = FontWeight.Bold)
                 Words(what, 28, weight = FontWeight.Bold, book = true, lines = 2)
             }
-            // Whoever holds the bed sees the hours of the day on the lawn, and needs to know what they mean.
-            if (game.placing) LightLegend()
-            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WayOn("Watch the tour", Modifier.weight(1.6f), PLAY, onTour)
                 Row(Modifier.weight(1f).height(60.dp).press("Skip the first steps", onClick = onSkip), verticalAlignment = Alignment.CenterVertically) {
                     Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
@@ -148,7 +148,7 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
     }
 
 private val NOTE_WIDTH = 580.dp
-private val NOTE_HEIGHT = 350.dp
+private val NOTE_HEIGHT = (NOTE_HIGH * DOTS_PER_METRE / PANEL_LARGER).dp
 
 /** Whose turn it is, and what there is to see or to do. [tried] is a bed that was moved, but not into enough light. */
 internal fun wordsOf(part: LessonPart, tried: Boolean): Pair<String, String> =
@@ -165,7 +165,7 @@ internal fun wordsOf(part: LessonPart, tried: Boolean): Pair<String, String> =
 
 /** The whole page for one thing to do: a moving picture of it, and a few big words. */
 @Composable
-fun FirstLesson(steps: FirstSteps, placing: Boolean, modifier: Modifier) {
+fun FirstLesson(steps: FirstSteps, modifier: Modifier) {
     val loop by rememberInfiniteTransition("lesson").animateFloat(0f, 1f, infiniteRepeatable(tween(4500, easing = LinearEasing)), "loop")
     Column(
         modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(20.dp),
@@ -183,8 +183,7 @@ fun FirstLesson(steps: FirstSteps, placing: Boolean, modifier: Modifier) {
             book = true,
             lines = 2,
         )
-        if (placing) LightLegend()
-        else Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { StepMarks(steps.step) }
             Skip(steps)
         }

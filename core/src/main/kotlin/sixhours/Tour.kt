@@ -5,8 +5,8 @@ sealed interface TourAct {
     /** Nothing moves: time to look. */
     data object Look : TourAct
 
-    /** Puts [level] on the table, with its things where [garden] has them, turned by [turn] or its own best way. */
-    data class Open(val level: Level, val garden: Garden = level.garden, val turn: Double? = null) : TourAct
+    /** Puts [level] on the table, with its things where [garden] has them, turned by [turn] or its own best way. Its letter may lie [open]. */
+    data class Open(val level: Level, val garden: Garden = level.garden, val turn: Double? = null, val open: Boolean = false) : TourAct
 
     /** Draws the sun along its path until [hour]. */
     data class DrawSun(val hour: Double) : TourAct {
@@ -65,14 +65,15 @@ private const val NORTH_ON_THE_RIGHT = 270.0
  */
 val TOUR: List<TourStep> =
     listOf(
-        TourStep(TourAct.Open(HOME), 3.5, "Every plant asks for its hours of sun."),
+        // Somebody first, and then what it is about: her letter lies open until the sun is taken.
+        TourStep(TourAct.Open(HOME, open = true), 6.0, "Odile's father picks four tomatoes a year."),
         TourStep(TourAct.DrawSun(7.0), 2.0, "Take the sun, and the shadows follow."),
         TourStep(TourAct.DrawSun(17.0), 7.0, "Take the sun, and the shadows follow."),
         TourStep(TourAct.DrawSun(12.0), 2.5, "The house keeps the tomatoes in its shade."),
         TourStep(TourAct.Look, 1.5, "The house keeps the tomatoes in its shade."),
         TourStep(TourAct.Ask("tomato"), 5.0, "A tap shows who takes their sun."),
         TourStep(INTO_THE_LIGHT, 4.5, "So we carry them into the light."),
-        // The game itself celebrates here, with a golden day of about six seconds.
+        // The game itself celebrates here, with a golden day of about six seconds, and her answer comes.
         TourStep(TourAct.Look, 7.0, "Over six hours of sun: happy tomatoes!"),
         TourStep(TourAct.Open(NORTHERN, turn = NORTH_ON_THE_RIGHT), 2.0, "Edinburgh at noon: every shadow points north."),
         TourStep(TourAct.DrawSun(12.0), 2.5, "Edinburgh at noon: every shadow points north."),
