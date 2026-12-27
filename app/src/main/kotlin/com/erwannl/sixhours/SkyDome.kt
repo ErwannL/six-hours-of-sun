@@ -24,14 +24,15 @@ import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import sixhours.Vec
 import sixhours.daylight
+import sixhours.haloColour
 import sixhours.skyColour
+import sixhours.sunHalo
 
 /** Far enough to look endless, and beyond the hills of models/sky.py, which end 78 m from the plot. */
 private const val SKY = 100f
@@ -102,7 +103,7 @@ class SkyDome {
         sun.addChild(ball)
         sun.addChild(ModelEntity(meshes[3], glow))
         glow.setBaseColorTexture(
-            kept("sunshine") { TextureResource.create(glowPicture { far -> (0.5 * exp(-far * 12) + 0.4 * exp(-far * 4.5)) * (1 - far) }) }
+            kept("sunshine") { TextureResource.create(glowPicture(::sunHalo)) }
         )
         entity.addChild(sun)
         entity.shadows(casts = false, receives = false)
@@ -235,7 +236,7 @@ class SkyDome {
         sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
         // The brightest thing there is, in a golden light that no sky swallows.
         disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
-        glowColour = Vector3(0.8f + 0.2f * clear, 0.32f + 0.38f * clear, 0.06f + 0.16f * clear)
+        glowColour = haloColour(direction).let { Vector3(it.r.toFloat(), it.g.toFloat(), it.b.toFloat()) }
         val day = daylight(direction).toFloat()
         val bright = 0.72f + 0.1f * day
         cloudColour = Vector3(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day))

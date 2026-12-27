@@ -14,11 +14,13 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import sixhours.FULL_SUN
 import sixhours.Garden
 import sixhours.Kind
 import sixhours.PLOT
 import sixhours.Sun
 import sixhours.SunMap
+import sixhours.Thing
 
 /** Half a centimetre to a dot: a blade of grass is one of them wide. */
 private const val DOTS = 2048
@@ -93,6 +95,10 @@ private const val STRIPS = 4
 /** Paints the lawn of the full-size garden again and again, as things are moved on it. */
 class Greenkeeper(context: Context) {
     private val coarse = Lawn(context.picture("turf.png"))
+
+    /** The grass as the table has it. */
+    val turf
+        get() = coarse.grass
     private val side: Int
     private val dots: IntArray
 
@@ -104,14 +110,10 @@ class Greenkeeper(context: Context) {
         grass.recycle()
     }
 
-    /** While a thing is in hand the lawn shows [plainly] where the light is: coarser, but ten times as fast. */
-    suspend fun paint(garden: Garden, map: SunMap, plainly: Boolean) =
-        if (plainly) coarse.paint(map, plainly = true) else finely(garden, map)
+    /** Every blade and lane is missing, but it is there at once: for a shed that is being moved. */
+    fun quickly(map: SunMap) = coarse.paint(map)
 
-    /** Every blade and lane is missing, but from high above nobody sees that. */
-    fun quickly(map: SunMap) = coarse.paint(map, plainly = false)
-
-    private suspend fun finely(garden: Garden, map: SunMap): Bitmap {
+    suspend fun paint(garden: Garden, map: SunMap): Bitmap {
         val picture = Bitmap.createBitmap(DOTS, DOTS, Bitmap.Config.ARGB_8888)
         coroutineScope {
             for (strip in 0 until STRIPS) {
@@ -126,13 +128,13 @@ class Greenkeeper(context: Context) {
     private fun Context.picture(name: String) = assets.open("models/$name").use { BitmapFactory.decodeStream(it) }
 }
 
-/** The light of the last garden that was asked for. It takes long to work out, and both gardens need the same. */
+/** The light of the last garden that was asked for. It takes long to work out, both gardens need the same, and no bed changes it. */
 class LightKept {
-    @Volatile private var last: Triple<Garden, Sun, SunMap>? = null
+    @Volatile private var last: Triple<List<Thing>, Sun, SunMap>? = null
 
     fun of(garden: Garden, sun: Sun): SunMap =
-        last?.takeIf { it.first == garden && it.second === sun }?.third
-            ?: SunMap(garden, sun).also { last = Triple(garden, sun, it) }
+        last?.takeIf { it.first == garden.casting && it.second === sun }?.third
+            ?: SunMap(garden, sun).also { last = Triple(garden.casting, sun, it) }
 }
 
 /**
@@ -181,14 +183,14 @@ class LawnAhead {
             small ?: withContext(Dispatchers.IO) { context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) } }.also { small = it }
         }
 
-    /** The one for [garden] on the day of [sun], if it is there already. */
-    fun ready(garden: Garden, sun: Sun) = last?.takeIf { it.garden == garden && it.sun === sun && it.texture.valid }
+    /** The one for [garden] on the day of [sun], if it is there already. Beds cast no shadow: they may have moved since. */
+    fun ready(garden: Garden, sun: Sun) = last?.takeIf { it.garden.casting == garden.casting && it.sun === sun && it.texture.valid }
 
     /** The same, painted now if it is not. */
     suspend fun paint(context: Context, garden: Garden, sun: Sun): FineLawn =
         oneAtATime.withLock {
             ready(garden, sun)?.let { return it }
-            val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), plainly = false) }
+            val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun)) }
             // To copy it takes seconds too.
             val texture = notLost { TextureResource.create(picture) }
             texture.toGlobal()

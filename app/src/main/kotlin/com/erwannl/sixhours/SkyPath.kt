@@ -23,14 +23,14 @@ private const val PATH_AWAY = 91.0
 private const val PARTS = 512
 private const val HIGH = 4
 
-/** Nobody asks yet: a pale line. For a bed that is asked, gold where it has sun, and deep blue where something takes it. */
+/** Nobody asks yet: a pale line. For a bed that is asked, gold where it has sun, and a quiet blue where something takes it. */
 private const val PLAIN = 0xFFF8E6
-private const val SUNNY = 0xFFB400
-private const val SHADY = 0x24358F
+private const val SUNNY = 0xFFCB66
+private const val SHADY = 0x4A6596
 
 /** How strong each of the four layers is. */
-private const val FAINT = 0.09f
-private const val STRONG = 0.42f
+private const val FAINT = 0.07f
+private const val STRONG = 0.26f
 
 /** How strong it gets in how many steps: each one waits for the render thread. */
 private const val STEPS = 12

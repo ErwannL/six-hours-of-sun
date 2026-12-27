@@ -32,7 +32,10 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
 import sixhours.Garden
@@ -160,6 +163,9 @@ class Scene(private val models: Models) {
     private val turf = matt(BlendingMode.OPAQUE, FRESH)
     private var turfTexture: TextureResource? = null
     private val ground = ModelEntity(kept("plot") { plotMesh() }, turf)
+
+    /** The light of a day, while a thing is in hand. */
+    val pools = Pools(table, SCALE, OVER_TABLE_GRASS, turf)
 
     private val littleSun = LittleSun()
     private val sunBall = littleSun.ball
@@ -669,8 +675,10 @@ class Scene(private val models: Models) {
         label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + SUN_RADIUS.toFloat() * 1.15f + 0.034f * DRAWN, at.z.toFloat() + 0.05f * DRAWN)
     }
 
-    fun showGround(bitmap: Bitmap) {
-        val next = TextureResource.create(bitmap)
+    suspend fun showGround(bitmap: Bitmap) {
+        // Not to be cancelled, or nobody would close what was made.
+        val next = withContext(Dispatchers.Default + NonCancellable) { TextureResource.create(bitmap) }
+        if (closed) return next.close()
         if (turfTexture == null) turf.setBaseColor(colour(0xFFFFFF))
         turf.setBaseColorTexture(next)
         turfTexture?.close()
@@ -696,6 +704,7 @@ class Scene(private val models: Models) {
         }
         marks.tick(seconds, time)
         littleSun.tick(time)
+        pools.tick(seconds)
         for (it in signs) it.tick(seconds, stand, EASEL)
         for (it in butterflies) it.tick(seconds, time, visits, golden)
         petals.tick(goldenTime, golden)
@@ -712,6 +721,7 @@ class Scene(private val models: Models) {
         // These were made to outlive the things they are on, and every new table makes its own.
         (littleSun.materials + turf).forEach { if (it.valid) it.close() }
         turfTexture?.takeIf { it.valid }?.close()
+        pools.close()
         built.values.forEach { it.pieces.forEach(::letGoOf) }
         forgetTwins()
     }

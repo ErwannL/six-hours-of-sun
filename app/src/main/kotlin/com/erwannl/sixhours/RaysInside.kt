@@ -21,13 +21,13 @@ const val NAME_SHARP = 1.6f
 
 /**
  * At true size a ray is as thick as an arm, not as a tree, and runs straight on to the true sun. The shade is
- * darker than on the table, to stand out before a bright sky and a bright wall, and thin: it only leads to its thief,
- * around which a line lies on top of the grass. The light is what counts, strong enough for a wall in the sun.
+ * a little darker than on the table, to stand out before a bright sky and a bright wall, and thin: it only leads to its
+ * thief, around which a line lies on top of the grass. The light is what counts.
  */
 private class AtTrueSize(private val eyes: Vec) :
     RayLook(
-        0.3f, 0x2A3F9C, 0.24f, light = 0xFFA40C, lightOpacity = 0.30f, nowOpacity = 0.50f, lightThick = 2.7f,
-        sparks = 5, spark = 0.0022f, sparkRun = 8 * SCALE, glowDrop = 0.0050f * DRAWN, curtain = false,
+        0.3f, 0x5F6F90, 0.085f, light = 0xFFCC68, lightOpacity = 0.08f, nowOpacity = 0.11f, lightThick = 2.7f,
+        sparks = 5, spark = 0.0018f, sparkRun = 8 * SCALE, lineDrop = 0.0050f * DRAWN, lineOpacity = 0.11f,
     ) {
     override fun light(garden: Garden, from: Vec, way: Vec) = lightEnd(from, way, eyes)
 

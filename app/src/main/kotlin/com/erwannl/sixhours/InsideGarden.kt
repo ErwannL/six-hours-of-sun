@@ -288,21 +288,26 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
         var refining: Job? = null
+        // What the lawn shows, and whether that is only the quick picture.
+        var casting = scene.garden.casting
+        var coarse = false
         snapshotFlow { game.garden to game.placing }
             .drop(1)
             .conflate()
             .collect { (garden, placing) ->
                 val lawn = scene.painter ?: return@collect
                 val sun = game.sun
-                // While a thing is in hand, the lawn shows where the light is.
-                scene.showGround(
-                    withContext(Dispatchers.Default) {
-                        val map = Visit.light.of(garden, sun)
-                        if (placing) lawn.paint(garden, map, plainly = true) else lawn.quickly(map)
-                    }
-                )
                 refining?.cancel()
-                refining = if (placing) null else launch { scene.refine(context, game) }
+                // While a thing is in hand, the lawn shows where the light is.
+                if (placing) scene.pools.show(lawn.turf, garden, withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }, game.carried)
+                else scene.pools.hide()
+                // A bed changes nothing about it.
+                if (garden.casting != casting) {
+                    scene.showGround(withContext(Dispatchers.Default) { lawn.quickly(Visit.light.of(garden, sun)) })
+                    casting = garden.casting
+                    coarse = true
+                }
+                if (coarse && !placing) refining = launch { coarse = !scene.refine(context, game) }
             }
     }
     LaunchedEffect(Unit) {
@@ -655,7 +660,7 @@ private class InsideHand(
         val aside = spot.around(foot)
         at = if (clear) place else aside
         aim = GroundAim(aside, at)
-        game.grab(placing = true)
+        game.grab(placing = true, thing.id)
         scene.lift(thing)
         sounds.play(Sound.PICK, foot.metres())
         return false

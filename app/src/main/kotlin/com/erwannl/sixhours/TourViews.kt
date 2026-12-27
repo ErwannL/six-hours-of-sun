@@ -103,7 +103,7 @@ private class TourHand(
 
     override fun take(id: String) {
         val taken = game.garden[id]
-        game.grab(placing = true)
+        game.grab(placing = true, id)
         scene.lift(taken)
         sounds.play(Sound.PICK, taken.onTable())
         thing = id

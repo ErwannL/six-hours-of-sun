@@ -5,6 +5,8 @@ import kotlin.math.pow
 
 /** Red, green and blue, from 0 to 1, as painted on a screen. */
 data class Tint(val r: Double, val g: Double, val b: Double) {
+    operator fun get(c: Int) = if (c == 0) r else if (c == 1) g else b
+
     operator fun times(k: Double) = Tint(r * k, g * k, b * k)
 
     operator fun plus(o: Tint) = Tint(r + o.r, g + o.g, b + o.b)
@@ -21,9 +23,13 @@ private val DAWN_MIDDLE = tint(0xCB88A4)
 private val DAWN_LOW = tint(0xF6AC72)
 private val EMBER = tint(0xFF8226)
 
-/** The light around the sun itself: wide and golden, then a small part that is brighter still. */
-private val GOLD = tint(0xFFD27A)
-private val GLARE = tint(0xFFE9AC)
+/**
+ * The light around the sun itself: gold when it is low, and almost white when it is high, for gold over blue would be
+ * a muddy green. Then a small part that is brighter still.
+ */
+private val GOLD = tint(0xFFC46C)
+private val PALE = tint(0xFFF6E2)
+private val GLARE = tint(0xFFF0C4)
 
 /** 0 when the sun touches the horizon, 1 when it stands high enough for a plain blue day. */
 fun daylight(sun: Vec) = smooth((sun.y / 0.42).coerceIn(0.0, 1.0))
@@ -44,7 +50,16 @@ fun skyColour(look: Vec, sun: Vec): Tint {
     // How much this part of the sky lies on the sun's side, and how close to the ground it is.
     val ember = ((near + 1) / 2).pow(3) * exp(-up * 3.6) * (1 - day) * 0.95
     val ahead = near.coerceAtLeast(0.0)
-    val gold = ahead.pow(10) * (0.16 + 0.2 * (1 - day)) + ahead.pow(50) * 0.55
-    val glare = ahead.pow(300) * 0.6
-    return dawn.to(blue, day).to(EMBER, ember).to(GOLD, gold.coerceAtMost(0.75)).to(GLARE, glare)
+    val gold = ahead.pow(8) * (0.12 + 0.34 * (1 - day)) + ahead.pow(40) * (0.34 + 0.16 * (1 - day))
+    val glare = ahead.pow(260) * 0.5
+    return dawn.to(blue, day).to(EMBER, ember).to(GOLD.to(PALE, day), gold.coerceAtMost(0.8)).to(GLARE, glare)
+}
+
+/** The light around the sun, from its middle, 0, to where it ends, 1: a soft heart, and a wide veil that has no edge. */
+fun sunHalo(far: Double) = if (far >= 1) 0.0 else (0.80 * exp(-far * 13) + 0.30 * exp(-far * 3)) * (1 - far) * (1 - far)
+
+/** Its colour, as so much light and not as numbers of a picture. */
+fun haloColour(sun: Vec): Tint {
+    val clear = (sun.y / 0.5).coerceIn(0.0, 1.0).let { it * (2 - it) }
+    return Tint(1.0, 0.46 + 0.42 * clear, 0.14 + 0.48 * clear)
 }

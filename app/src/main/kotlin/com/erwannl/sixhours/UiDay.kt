@@ -185,7 +185,7 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
 }
 
 /** The colour of the shade, dark enough to be read on paper. The strip of a small card is no higher than these words. */
-internal val ShadeInk = Color(0xFF2F55C4)
+internal val ShadeInk = Color(0xFF3F5590)
 private val STRIP_WORDS = 17.sp
 
 /** Night is hatched, so that it never looks like shade. */
