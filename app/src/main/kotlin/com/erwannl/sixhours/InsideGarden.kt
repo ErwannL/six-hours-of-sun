@@ -564,8 +564,7 @@ private const val USUAL_DISTANCE = 3.0
 
 /**
  * Moves the sun or a thing with a pinch. The sun goes along its path, and a pinch for it may start anywhere: the
- * hand carries an invisible point that starts at the sun, one unit from the eyes, and the sun goes where it is
- * seen closest to that point. A thing stays under the hand that points at it.
+ * sun goes along as far as the hand does, whichever way the player looks. A thing stays under the hand that points at it.
  */
 private class InsideHand(
     private val game: Game,
@@ -588,7 +587,6 @@ private class InsideHand(
 
     /** The place the hand holds, around the player's feet. */
     private var at = Vec(0.0, 0.0, 0.0)
-    private var toSun = Vec(0.0, 1.0, 0.0)
 
     /** How far the hand has to go for the sun to swing by 45 degrees, in metres. */
     private var reach = 1.0
@@ -613,7 +611,6 @@ private class InsideHand(
         // A ray sweeps over what it points at, so the sun turns as far as the ray does. A hand moves less.
         val ray = kind == InteractionKind.Pointer || kind == InteractionKind.RayBasedPinch
         reach = if (!ray) ARM.toDouble() else if (clear) far.coerceAtLeast(0.6) else USUAL_DISTANCE
-        toSun = game.sun.direction(game.hour)
         held = thing?.id
         if (thing == null) return true
         foot = thing.foot()
@@ -628,16 +625,15 @@ private class InsideHand(
 
     fun drag(step: Offset3D) {
         if (!busy) return
-        val moved = (convert(step) ?: return) - (convert(Offset3D(0f, 0f, 0f)) ?: return)
+        val given = (convert(step) ?: return) - (convert(Offset3D(0f, 0f, 0f)) ?: return)
+        val moved = if (kind == InteractionKind.GazePinch) scene.head.pinched(given) else given
         travel += moved.length()
         // The rays are for looking. Not sooner: a tap that trembles begins as a drag, and it may be the second one.
         if (travel > TREMBLE) thieves.watch.dismiss()
         val id = held
         if (id == null) {
-            // Always one unit away, or a hand that wandered off would have to come all the way back.
-            toSun = (toSun + scene.view.toGarden(moved * (1 / reach))).unit()
             val before = game.hour
-            game.dragSun(toSun, Vec(0.0, 0.0, 0.0))
+            game.pushSun(scene.view.toGarden(moved * (1 / reach)), scene.view.toGarden(scene.head.ahead))
             haptics.sunWent(before, game.hour)
             return
         }

@@ -246,7 +246,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sunNearby = (eyes + sunNow * if (seat == null) 2.0 else 2 / BED_LARGER).metres()
     }
 
-    private val head = HeadWatch()
+    val head = HeadWatch()
     private val steps = Walk()
 
     /** How far the garden has gone along with the player over the floor, and how far it had before they took a bed's place. */

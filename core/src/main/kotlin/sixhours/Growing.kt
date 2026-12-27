@@ -1,6 +1,8 @@
 package sixhours
 
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.round
@@ -85,6 +87,12 @@ class Growing(private val garden: Garden, private val spot: Spot, private val ta
 data class Head(val at: Vec, val turn: Double) {
     /** Whether a head can be there: a place that nobody has filled in yet is on the floor. */
     fun isTrue() = listOf(at.x, at.z, turn).all { it.isFinite() } && at.y in 0.5..2.3 && hypot(at.x, at.z) < 2 * WALK_AWAY
+
+    /** A movement as this head sees it, -z being straight ahead, as the stage has it. */
+    fun toStage(seen: Vec): Vec {
+        val a = Math.toRadians(turn)
+        return Vec(seen.x * cos(a) + seen.z * sin(a), seen.y, seen.z * cos(a) - seen.x * sin(a))
+    }
 }
 
 /**

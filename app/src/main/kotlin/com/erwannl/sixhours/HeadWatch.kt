@@ -33,6 +33,15 @@ class HeadWatch {
     /** Between which heights this player can have their eyes. In the emulator a mouse moves the head, and nobody crouches. */
     val eyesBetween = if (inEmulator) EYES_OF_A_MOUSE else EYES_BETWEEN
 
+    /** Where the player looks on the floor of the stage. */
+    val ahead get() = now.let { it ?: STRAIGHT }.toStage(Vec(0.0, 0.0, -1.0))
+
+    /**
+     * A movement of a hand that pinches from afar, on the stage. A headset sees the real hand there. The emulator moves
+     * a hand that always hangs before the first look, wherever the head turns: right is then right on the screen.
+     */
+    fun pinched(step: Vec) = if (inEmulator) now?.toStage(step) ?: step else step
+
     /** None as long as the system does not know. */
     val now: Head?
         get() {
@@ -68,6 +77,8 @@ class HeadWatch {
         }
     }
 }
+
+private val STRAIGHT = Head(Vec(0.0, 0.0, 0.0), 0.0)
 
 private val inEmulator =
     listOf(Build.HARDWARE, Build.PRODUCT, Build.MODEL, Build.FINGERPRINT, Build.DEVICE).any { name ->

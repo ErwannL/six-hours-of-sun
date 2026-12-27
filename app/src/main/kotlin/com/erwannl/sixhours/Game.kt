@@ -422,6 +422,9 @@ class Game {
     /** [hand] and [eye] are measured from the middle of the plot, in lengths of the sun's path. */
     fun dragSun(hand: Vec, eye: Vec) = showHour(sun.follow(hand, hour, eye))
 
+    /** For a player who stands in the garden, looks towards [sight] and moves a hand by [step], in lengths of the way to the sun. */
+    fun pushSun(step: Vec, sight: Vec) = showHour(sun.push(hour, step, sight))
+
     fun move(id: String, x: Double, z: Double) {
         if (inHand == null) return
         history = history.change(garden.move(id, x, z))

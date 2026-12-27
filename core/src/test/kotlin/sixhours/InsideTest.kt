@@ -272,6 +272,54 @@ class InsideTest {
         }
     }
 
+    /** The hours the sun passes from [hour] while a head turned by [turn] pulls it to the right, or to the left. */
+    private fun pulled(level: Level, day: Int, hour: Double, turn: Double, x: Double, y: Double = 0.0): List<Double> {
+        val sun = Sun(level.place.latitude, day)
+        val spot = level.garden.standingSpot(sun)
+        val head = Head(Vec(0.0, EYE_HEIGHT, 0.0), turn)
+        var now = hour
+        return List(400) {
+            now = sun.push(now, spot.toGarden(head.toStage(Vec(x * 0.03, y * 0.03, 0.0))), spot.toGarden(head.toStage(Vec(0.0, 0.0, -1.0))))
+            now
+        }
+    }
+
+    @Test
+    fun `whoever keeps pulling the sun to one side gets to that end of the day`() {
+        for (level in LEVELS) for (season in level.seasons) for (turn in listOf(0.0, -45.0, -90.0, 90.0, 180.0)) {
+            val sun = Sun(level.place.latitude, season.dayOfYear)
+            if (sun.neverSets) continue
+            // Where the sun rises straight up, a pull to the side has little to say. There it is pulled up.
+            val early = pulled(level, season.dayOfYear, sun.sunrise + 0.5, turn, 0.0, 1.0)
+            assertTrue(early.max() > 11, "${level.title}, head turned by $turn: pulled up to ${early.max()}")
+            if (abs(level.place.latitude) < 30) continue
+            val ends = listOf(1.0, -1.0).map { pulled(level, season.dayOfYear, 12.0, turn, it).last() }.sorted()
+            assertEquals(sun.sunrise, ends[0], 0.25, "${level.title}, head turned by $turn")
+            assertEquals(sun.sunset, ends[1], 0.25, "${level.title}, head turned by $turn")
+        }
+    }
+
+    @Test
+    fun `the midnight sun goes all the way round`() {
+        val level = LEVELS.first { Sun(it.place.latitude, it.seasons[0].dayOfYear).neverSets }
+        for (turn in listOf(0.0, -45.0, -90.0, 90.0, 180.0)) for (side in listOf(1.0, -1.0)) {
+            val end = pulled(level, level.seasons[0].dayOfYear, 10.0, turn, side).last()
+            assertTrue((end - 10) * side > 24, "head turned by $turn, pulled to $side: $end")
+        }
+    }
+
+    @Test
+    fun `the sun stays under the hand of whoever looks at it`() {
+        for (latitude in listOf(-37.8, 43.1, 55.95, 69.6)) {
+            val sun = Sun(latitude, 80)
+            for (hour in listOf(8.0, 10.0, 14.0, 16.0)) {
+                val from = sun.direction(hour)
+                val there = sun.push(hour, sun.direction(hour + 0.5) - from, from)
+                assertEquals(hour + 0.5, there, 0.07, "$latitude at $hour")
+            }
+        }
+    }
+
     @Test
     fun `the sky is blue at noon and warm towards the rising sun`() {
         val noon = skyColour(Vec(0.0, 0.8, -0.6), Vec(0.0, 0.9, 0.436))

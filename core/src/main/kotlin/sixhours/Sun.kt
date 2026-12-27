@@ -86,4 +86,37 @@ class Sun(val latitude: Double, val dayOfYear: Int) {
             .map { if (neverSets) it else it.coerceIn(sunrise, sunset) }
             .maxBy { (direction(it) - eye).unit() dot aim }
     }
+
+    /**
+     * The hour when somebody who stands under this sky and looks towards [sight] pushes the sun by [step] from [hour],
+     * in lengths of its distance.
+     *
+     * Right is right and up is up as they would see it if they turned to the sun, so whoever keeps pulling to one side
+     * takes it all the way round, also behind their back. As in [follow], the answer may lie beyond midnight.
+     */
+    fun push(hour: Double, step: Vec, sight: Vec): Double {
+        if (dayLength == 0.0) return 12.0
+        val ahead = Vec(sight.x, 0.0, sight.z).unit()
+        val right = step dot ahead.cross(UP)
+        var at = hour
+        repeat(PUSHES) {
+            val sun = direction(at)
+            // Right overhead every way is as good as another, and only the look tells where right is.
+            val to = Vec(sun.x, 0.0, sun.z) + ahead * OVERHEAD
+            val side = to.unit().cross(UP)
+            val moved = side * (right / PUSHES) + side.cross(sun) * (step.y / PUSHES)
+            val hourly = (direction(at + 0.01) - direction(at - 0.01)) * 50.0
+            at += (moved dot hourly) / (hourly dot hourly)
+            if (!neverSets) at = at.coerceIn(sunrise, sunset)
+        }
+        return at
+    }
 }
+
+private val UP = Vec(0.0, 1.0, 0.0)
+
+/** A push is taken in so many small ones, because the way of the sun bends. */
+private const val PUSHES = 8
+
+/** How much the player's own look counts against the direction of the sun, whose weight is the cosine of its height. */
+private const val OVERHEAD = 0.15
