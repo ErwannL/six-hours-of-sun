@@ -1,0 +1,13 @@
+
+"My father picks four tomatoes a year. They stand in the shade, and he will not move them." Odile asks you to move them. The garden knows why he never did.
+
+Six Hours of Sun is a garden puzzle for PICO, written in native Kotlin with the PICO Spatial SDK. Hold the sun, see who takes the light and when, and move the bed. Change the date, and the sun glides to another season. Find some shade for her father's chair. The garden stands on a table in your room, then grows around you until you are in it. There are twelve gardens from Tromsø to Melbourne, and one of your own.
+
+AI agents built the game. The video shows their brief and a fault they found by playing it in the emulator.
+
+Filmed in the official PICO emulator. Not yet tested on a headset. The game's clock was slowed down while filming and sped up again in the edit, so that every movement is smooth.
+
+Play it: https://erwannl.github.io/six-hours-of-sun/
+Code: https://github.com/ErwannL/six-hours-of-sun
+
+#PICOSpaceProgram #PICO #XR
