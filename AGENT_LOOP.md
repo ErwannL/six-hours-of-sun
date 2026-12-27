@@ -64,7 +64,7 @@ The branch names are local. The commits of the first two tables are in the histo
 
 **4. Checks.** `tools/check.sh` runs what a machine can decide:
 
-- **Tests** of the sun, the shadows, the rules and the game: 260 at commit `46ccf4d`.
+- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`.
 - **The solver.** Every garden must be solvable in the number of moves we promise, and not clearly easier than the one before.
 - **The build.**
 - **The models.** `models/check.py` compares the shadow of each house, shed, fence and tree with the shadow the rules count. Above the limit, the check fails. Faces that may flicker only give a warning, and some models still have a few.
@@ -106,6 +106,7 @@ Version 2:
 | `6023e34` | Since then ten gardens pushed the player out of the bed they had just sat down in, and the page was seen from behind | That bed no longer stops them, and a test sits down in every bed of every garden |
 | `f7048f5` | Signs were mirrored for a player behind them, and a page said "In the sun" while its hours stood still | The signs turn to the player, and the page says when only the leaves have sun |
 | `1789d28`, `46ccf4d` | The player tried it again and became a dwarf or a giant, since a mouse moves the head up and down. On film, a bed turned pale when one pointed at it | In the emulator the eyes stay at the height of a person. A bed at full size keeps its colours |
+| `7b61eba` to `3fe2049` | On film, the sun over Tromsø stuck at 22:31 and never got past midnight. The emulator's hand does not turn with the head, and a hand that pinches from afar goes as far as it points, not as far as it moves | A pull at full size counts by angle and by where the player looks. A test pulls the sun from one end of the day to the other in every garden, with the head turned nine ways |
 
 The row about the bed was found minutes after the build had gone public. The tests knew about walls and about beds, but not about both at once.
 Only the look at all twelve gardens showed it.
@@ -156,4 +157,4 @@ adb logcat -s SixHours
 - `tools/check.sh` does not measure frame rate or comfort.
 - Nobody has felt the ticks of the controller, or judged the sounds by ear on a device.
 - Whoever runs at a wall faster than a person walks can see into it for up to half a second.
-- The lesson, the tour and the sounds were tried on `51128d0` and not again on `6023e34`.
+- The lesson, the tour and the sounds were tried on `51128d0` and not again since.
