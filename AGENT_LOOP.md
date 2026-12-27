@@ -130,6 +130,7 @@ In the emulator, on 27 December 2026, with the build `4314662`.
 - The way back to the table takes 3.4 to 3.7 seconds.
 - Frames a second, settled: 41 to 52 with the model, 46 to 53 at full size, about 60 in the last scene. The longest frame on arrival took between 121 and 259 milliseconds in five gardens.
 - Memory: 318 to 352 MB.
+- The build that is public now, `1a5c4af`, was looked at once more: the way in and back, the last scene up to the kitchen, and a solved garden.
 - No crash: five gardens in and back, the tour, and the last scene twice, once untouched and once with the pot carried by the hand.
 - Android can close the app if it is opened within seconds after the emulator has booted, for lack of memory. The next launch works.
 
