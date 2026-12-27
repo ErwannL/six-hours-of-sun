@@ -457,12 +457,11 @@ private const val STEEPEST = 85.0
 private const val WELL_BELOW = 0.5
 
 /**
- * Carries a thing over the ground for a hand that points at it from afar. What was taken well below the eyes stays under
- * the hand. A roof does not lie before the player like that: there it counts by how much the hand turns, seen from the
- * player's eyes, and the [foot] of the thing turns with it. All places are around the player's feet.
+ * Carries a thing over the ground for a hand that points at it from afar: what was taken stays under the hand. A roof
+ * is no cloth on a table, though. A look at it hardly meets its height, or never, so a hand that goes up or down there
+ * pushes and pulls as if it had the [foot] of the thing. All places are around the player's feet.
  */
 class GroundAim(private val foot: Vec, private val grabbed: Vec) {
-    private val side = sideOf(foot)
     private val up = upOf(foot)
     private val below = EYE_HEIGHT - grabbed.y
 
@@ -470,9 +469,10 @@ class GroundAim(private val foot: Vec, private val grabbed: Vec) {
     fun at(now: Vec): Vec {
         if (below > WELL_BELOW) return foot + level(now) - level(grabbed)
         val down = Math.toRadians(Math.toDegrees(-(up + upOf(now) - upOf(grabbed))).coerceIn(FLATTEST, STEEPEST))
-        val to = side + sideOf(now) - sideOf(grabbed)
-        val far = EYE_HEIGHT / tan(down)
-        return Vec(sin(to) * far, 0.0, -cos(to) * far)
+        val farther = EYE_HEIGHT / tan(down) / hypot(foot.x, foot.z)
+        val to = sideOf(now)
+        val far = hypot(grabbed.x, grabbed.z) * farther
+        return foot + Vec(sin(to) * far - grabbed.x, 0.0, -cos(to) * far - grabbed.z)
     }
 
     /** Where the look to [v] meets the height at which the thing was taken. */

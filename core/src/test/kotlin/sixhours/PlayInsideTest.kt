@@ -62,6 +62,14 @@ class PlayInsideTest {
     }
 
     @Test
+    fun `a shed taken by its roof goes no farther than the hand`() {
+        val roof = Vec(0.0, 2.2, -1.6)
+        val gone = GroundAim(Vec(0.0, 0.0, -3.0), roof).at(roof + Vec(0.3, 0.0, 0.0))
+        assertEquals(0.3, gone.x, 0.02)
+        assertEquals(-3.0, gone.z, 0.1)
+    }
+
+    @Test
     fun `pointing at the sky does not throw it over the hills`() {
         val foot = Vec(0.0, 0.0, -3.0)
         val far = GroundAim(foot, foot).at(Vec(0.0, 5.0, -3.0))
