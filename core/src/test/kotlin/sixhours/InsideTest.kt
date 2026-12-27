@@ -279,7 +279,7 @@ class InsideTest {
         val head = Head(Vec(0.0, EYE_HEIGHT, 0.0), turn)
         var now = hour
         return List(400) {
-            now = sun.push(now, spot.toGarden(head.toStage(Vec(x * 0.03, y * 0.03, 0.0))), spot.toGarden(head.toStage(Vec(0.0, 0.0, -1.0))))
+            now = sun.push(now, spot.toGarden(head.toStage(Vec(x * 0.03, y * 0.03, 0.0))), spot.toGarden(head.toStage(Vec(0.0, 0.0, -1.0))), Vec(spot.lookX, 0.0, spot.lookZ))
             now
         }
     }
@@ -289,13 +289,14 @@ class InsideTest {
         for (level in LEVELS) for (season in level.seasons) for (turn in listOf(0.0, -45.0, -90.0, 90.0, 180.0)) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
             if (sun.neverSets) continue
-            // Where the sun rises straight up, a pull to the side has little to say. There it is pulled up.
-            val early = pulled(level, season.dayOfYear, sun.sunrise + 0.5, turn, 0.0, 1.0)
-            assertTrue(early.max() > 11, "${level.title}, head turned by $turn: pulled up to ${early.max()}")
-            if (abs(level.place.latitude) < 30) continue
             val ends = listOf(1.0, -1.0).map { pulled(level, season.dayOfYear, 12.0, turn, it).last() }.sorted()
             assertEquals(sun.sunrise, ends[0], 0.25, "${level.title}, head turned by $turn")
             assertEquals(sun.sunset, ends[1], 0.25, "${level.title}, head turned by $turn")
+            // It does not change its mind on the way.
+            for (x in listOf(1.0, -1.0)) {
+                val way = listOf(sun.sunrise + 1, 10.0, 12.0, 14.0, sun.sunset - 1).map { pulled(level, season.dayOfYear, it, turn, x)[4] - it }
+                assertTrue(way.all { it > 0 } || way.all { it < 0 }, "${level.title}, head turned by $turn: $way")
+            }
         }
     }
 

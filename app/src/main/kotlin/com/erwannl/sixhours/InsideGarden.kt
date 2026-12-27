@@ -66,6 +66,7 @@ import sixhours.GroundAim
 import sixhours.Kind
 import sixhours.Season
 import sixhours.Spot
+import sixhours.Stretched
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.bedToTry
@@ -378,7 +379,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                             hand.release()
                             holding = false
                         },
-                        onDrag = { hand.drag(it.dragAmount) },
+                        onDrag = { hand.drag(it.dragAmount, it.inputDevicePose?.rawPosition) },
                     )
                 }
                 .pointerInput(Unit) {
@@ -562,6 +563,9 @@ private const val AFTER_DRAG = 300L
 private val TRUE_DISTANCE = 0.3..30.0
 private const val USUAL_DISTANCE = 3.0
 
+/** The cosine of 15 degrees. */
+private const val NEAR_THE_SUN = 0.966
+
 /**
  * Moves the sun or a thing with a pinch. The sun goes along its path, and a pinch for it may start anywhere: the
  * sun goes along as far as the hand does, whichever way the player looks. A thing stays under the hand that points at it.
@@ -591,6 +595,11 @@ private class InsideHand(
     /** How far the hand has to go for the sun to swing by 45 degrees, in metres. */
     private var reach = 1.0
     private var kind = InteractionKind.Unknown
+
+    /** How many times faster than the hand the sun goes. */
+    private var pull = 1.0
+    private var stretched = Stretched()
+    private var lastHand: Vec? = null
     private var travel = 0.0
     private var releasedAt = 0L
 
@@ -608,11 +617,18 @@ private class InsideHand(
         val far = (place - eyes).length()
         val clear = far in TRUE_DISTANCE
         Log.i(TAG, "inside: grab ${thing?.id ?: "the sun"}, $kind, $far m away")
-        // A ray sweeps over what it points at, so the sun turns as far as the ray does. A hand moves less.
-        val ray = kind == InteractionKind.Pointer || kind == InteractionKind.RayBasedPinch
-        reach = if (!ray) ARM.toDouble() else if (clear) far.coerceAtLeast(0.6) else USUAL_DISTANCE
+        // What is pointed at from afar sweeps as far as the ray does. In the fingers it moves as far as the hand.
+        val fingers = kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke
+        reach = if (fingers) ARM.toDouble() else if (clear) far.coerceAtLeast(0.6) else USUAL_DISTANCE
+        stretched = Stretched()
+        lastHand = null
         held = thing?.id
-        if (thing == null) return true
+        if (thing == null) {
+            // The sun itself stays under the hand. The sky around it goes twice as fast, or a day would take many pulls.
+            val toSun = scene.view.toGarden((place - eyes) * (1 / far.coerceAtLeast(0.01))) dot game.sun.direction(game.hour)
+            pull = if (clear && toSun > NEAR_THE_SUN) 1.0 else 2.0
+            return true
+        }
         foot = thing.foot()
         val aside = spot.around(foot)
         at = if (clear) place else aside
@@ -623,17 +639,21 @@ private class InsideHand(
         return false
     }
 
-    fun drag(step: Offset3D) {
+    /** [by] is where the hand itself is, if the system tells. */
+    fun drag(step: Offset3D, by: Offset3D?) {
         if (!busy) return
         val given = (convert(step) ?: return) - (convert(Offset3D(0f, 0f, 0f)) ?: return)
         val moved = if (kind == InteractionKind.GazePinch) scene.head.pinched(given) else given
         travel += moved.length()
+        if (kind == InteractionKind.GazePinch) stretched.add(moved.length(), wayOfHand(by))
         // The rays are for looking. Not sooner: a tap that trembles begins as a drag, and it may be the second one.
         if (travel > TREMBLE) thieves.watch.dismiss()
         val id = held
+        // A system that tells only of the hand itself: it swings what it holds from the lap.
+        val swing = if (kind == InteractionKind.GazePinch && !stretched.isSo) ARM.toDouble() else reach
         if (id == null) {
             val before = game.hour
-            game.pushSun(scene.view.toGarden(moved * (1 / reach)), scene.view.toGarden(scene.head.ahead))
+            game.pushSun(scene.view.toGarden(moved * (pull / swing)), scene.view.toGarden(scene.head.ahead), scene.view.toGarden(Vec(0.0, 0.0, -1.0)))
             haptics.sunWent(before, game.hour)
             return
         }
@@ -641,8 +661,7 @@ private class InsideHand(
             // In the fingers, it goes where they go.
             InteractionKind.DirectPinch, InteractionKind.Poke -> foot += spot.toGarden(moved)
             else -> {
-                // A glance picks things from afar, and then the hand moves in the lap: it swings them like the sun.
-                at += moved * if (kind == InteractionKind.GazePinch) (at - eyes).length() / ARM else 1.0
+                at += moved * if (kind == InteractionKind.GazePinch && !stretched.isSo) (at - eyes).length() / ARM else 1.0
                 foot = spot.toGarden(aim?.at(at) ?: return) + Vec(spot.x, 0.0, spot.z)
             }
         }
@@ -654,12 +673,20 @@ private class InsideHand(
         scene.carry(foot.x, foot.z, landing, game.garden[id])
     }
 
+    /** How far the hand itself has gone since the last step, in metres. */
+    private fun wayOfHand(by: Offset3D?): Double? {
+        val now = by?.let(::convert)
+        val last = lastHand
+        lastHand = now
+        return if (now == null || last == null) null else (now - last).length()
+    }
+
     fun release() {
         if (!busy) return
         busy = false
         haptics.letGo()
         releasedAt = SystemClock.uptimeMillis()
-        Log.i(TAG, "inside: let go of ${held ?: "the sun"} after $travel m, reach $reach, at ${game.hour} h")
+        Log.i(TAG, "inside: let go of ${held ?: "the sun"} after $travel m, reach $reach, ${if (stretched.isSo) "stretched" else "as the hand"}, at ${game.hour} h")
         val id = held ?: return
         held = null
         game.release()
