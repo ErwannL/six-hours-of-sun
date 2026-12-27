@@ -1,5 +1,5 @@
 # Takes of the fourth cut (133 s)
-Build: v2-test `film.apk`, SHA-256 670141383cdc86cda9123695ba2bb28ff0f97ad5b63263aeae805ae8ee098f21 (the test build with every clock at half speed).
+Build: v2-test `film.apk`, SHA-256 35dca7f80ece9894e848ddf75542facfad0ac91faa2563ff6548599ab064e14f (the test build with every clock at half speed).
 `settings put global animator_duration_scale 2` before, 1 after. Record 1440x1440, 12 Mbit/s. Film at least 2 s before and after. In the table, length = seconds of film needed at half speed (twice the shot).
 No tool window, no menu of the emulator, no red cross, no cursor in any picture. Hand visible only where it does something.
 
