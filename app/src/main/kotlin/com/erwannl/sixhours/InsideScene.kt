@@ -33,10 +33,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BED_LARGER
 import sixhours.CONTROL_LARGER
+import sixhours.CROPS_LEAN
+import sixhours.CROWN_LEANS
 import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.Dimming
 import sixhours.EyeLevel
+import sixhours.GRASS_LEANS
 import sixhours.Garden
 import sixhours.Growing
 import sixhours.HEAD_AHEAD
@@ -58,6 +61,7 @@ import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Walk
+import sixhours.Wind
 import sixhours.controlAt
 import sixhours.controlLook
 import sixhours.distance
@@ -100,6 +104,9 @@ private const val PETAL_SIZE = 6f
 
 /** The mown path around the plot lies a little lower than the lawn. */
 private val PATH = Vec(0.0, -0.02, 0.0)
+
+/** How high the plants of a bed begin, in garden metres: models/plants.py. */
+private const val SOIL_OF_BED = 0.215
 
 /** How deep the soil under the plot is while the garden is still a model, in garden metres. */
 private const val SOIL_DEEP = 0.7f
@@ -196,6 +203,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val petals = Petals(petalColours)
     private var happy = listOf<Vector3>()
     private val animals = Animals(models, TRUE_SIZE)
+    private val visitors = Visitors(models, place)
+    private val breeze = Breeze(Wind.of(place.land), land)
 
     /** The happy beds: the robin drops in on them now and then. */
     private var blooming = listOf<Thing>()
@@ -240,10 +249,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         flight.shadows(casts = false, receives = false)
         land.addChild(flight)
         outside.addChild(animals.entity)
+        land.addChild(visitors.entity)
         root.addChild(pinchRoom())
         // The table must not drop this house while it is wanted here.
         models.keep(place.house)
         models.keep(place.country)
+        models.keep(place.border)
+        models.keep(place.visitor)
         stand(spot.standing())
         block.enabled = false
     }
@@ -562,6 +574,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             table.addChild(standing.entity)
             breathe()
         }
+        breeze.place(garden.things)
     }
 
     private var entered = false
@@ -606,12 +619,35 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     /** The lawn blade by blade. */
-    suspend fun addLawn(lawn: List<Pair<MeshModel, BoundingBox>>) {
+    suspend fun addLawn(lawn: List<Blades>) {
         for (it in lawn) {
             whileItRests()
             if (closed) return
-            land.addChild(ModelEntity(it.mesh().mine(), turf).shadows(casts = false))
+            val lane = breeze.put(ModelEntity(it.mesh().mine(), turf).shadows(casts = false), GRASS_LEANS, it.at)
+            land.addChild(lane)
+            if (it.beyond) country += lane
             breathe()
+        }
+        whileItRests()
+        if (closed) return
+        plantBorder()
+        // What came just now is as far as the rest of the country.
+        seen = 1f
+        showCountry(countryAim)
+    }
+
+    /** What grows along the edges, and at the feet of things. */
+    private suspend fun plantBorder() {
+        val plants = models.find(place.border) ?: return
+        if (closed) return plants.destroy(true).let {}
+        val turned = place.land.turned(place.latitude)
+        val greenery = Greenery(plants, breeze, turned)
+        land.addChild(plants)
+        country += plants
+        for (thing in garden.things) {
+            val foot = greenery.footOf(thing.kind) ?: continue
+            things[thing.id]?.entity?.addChild(foot)
+            country += foot
         }
     }
 
@@ -694,6 +730,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
         // Things may have been moved while these were loading.
         clearProps()
+        visitors.load()
     }
 
     private val props = mutableListOf<Pair<PropAt, Entity>>()
@@ -788,10 +825,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
                 val name = thing.crop!!.model
                 // One more entity in between, so that growing does not undo the scale of the model.
                 val (well, sad) = listOf(name, "${name}_sad").map { file -> Entity().also { add(file, it) } }
-                standing.crops = Entity().also(holder::addChild).apply {
-                    addChild(well)
-                    addChild(sad)
-                }
+                val crops = Entity().also(holder::addChild)
+                val inner = Entity().also(crops::addChild)
+                inner.addChild(well)
+                inner.addChild(sad)
+                breeze.carry(thing.id, crops, inner, CROPS_LEAN, SOIL_OF_BED) { garden.things.firstOrNull { it.id == thing.id } }
+                standing.crops = crops
                 standing.plants = Plants(well, sad)
             }
             Kind.TREE -> add("tree") { standing.crown = it.findEntity("leaves") }
@@ -818,6 +857,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (garden == this.garden) return
         this.garden = garden
         garden.things.forEach { things[it.id]?.mover?.goTo(it) }
+        breeze.place(garden.things)
         if (held == null) settle()
     }
 
@@ -1046,11 +1086,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             showCountry(countryAim)
         }
         if (atRest && seat == null) moveSigns(seconds)
-        val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
-        for (it in things.values) {
+        breeze.tick(seconds, blows = atRest)
+        for (thing in garden.things) {
+            val it = things[thing.id] ?: continue
             it.mover.tick(seconds, time)
             it.plants?.tick(seconds, time)
-            it.crown?.quaternion = wind
+            it.crown?.quaternion = breeze.crown(CROWN_LEANS, thing)
         }
         marks.tick(seconds, time)
         party = (party - seconds).coerceAtLeast(0f)
@@ -1059,9 +1100,19 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         petals.tick(time, minOf(party, PARTY - party, 1f))
         leadRobin(seconds)
         animals.tick(seconds)
+        greet(seconds)
         sky.tick(time)
         path?.tick(seconds)
         pools.tick(seconds)
+    }
+
+    /** Somebody may come by, where the player looks. Not while they hold a thing or lie in a bed. */
+    private fun greet(seconds: Float) {
+        val now = head.now?.let(::inRoot)
+        val here = Vec(view.x, 0.0, view.z)
+        val eyes = now?.let { view.toGarden(Vec(it.at.x, 0.0, it.at.z)) + here } ?: here
+        val ahead = now?.let { view.toGarden(it.toStage(Vec(0.0, 0.0, -1.0))) } ?: Vec(spot.lookX, 0.0, spot.lookZ)
+        visitors.tick(seconds, garden, Vec(eyes.x, EYE_HEIGHT, eyes.z), ahead, stands = atRest, may = seat == null && held == null && sunNow.y > 0)
     }
 
     /** Made for this visit, and closed with it. Those of the models stay for the next. */
@@ -1089,6 +1140,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         models.names.filter { it.isTwin && models.has(listOf(it.model)) }.forEach(models::forget)
         models.release(place.house)
         models.release(place.country)
+        models.release(place.border)
+        models.release(place.visitor)
     }
 }
 

@@ -44,8 +44,8 @@ class MemoryTest {
     fun `the twins that a table gives back take less than the pictures that come for them`() {
         for (level in LEVELS) {
             val names = level.garden.things.atFullSize(level.place)
-            // The land is only seen from inside the garden, and has no twin.
-            val twins = (names - level.place.country).sumOf { ModelFile("table/$it").pictureBytes }
+            // The land and the border are only seen from inside the garden, and have no twin.
+            val twins = (names - level.place.country - level.place.border).sumOf { ModelFile("table/$it").pictureBytes }
             val large = names.sumOf { ModelFile(it).pictureBytes }
             println("${level.title}: ${twins / 1_000_000} MB of twins go one by one, while ${large / 1_000_000} MB come")
             assertTrue(twins < large)

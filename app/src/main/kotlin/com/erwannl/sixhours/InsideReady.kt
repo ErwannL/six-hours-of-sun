@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.Kind
 import sixhours.Prop
+import sixhours.Wind
 import sixhours.eveningWalk
 import sixhours.propsAround
 import sixhours.standingSpot
@@ -74,13 +75,13 @@ suspend fun InsideScene.bringLand(context: Context, models: Models) {
     val steps = Steps("the land of ${place.label}")
     try {
         coroutineScope {
-            val blades = async(Dispatchers.Default) { lawnModels(garden, spot) }
+            val blades = async(Dispatchers.Default) { lawnModels(garden, spot, Wind.of(place.land)) }
             launch {
                 SkyDome.fetchPictures(context)
                 showSky()
                 steps.done("sky")
             }
-            models.fetch(listOf(place.country, MEADOW))
+            models.fetch(listOf(place.country, MEADOW, place.border))
             addCountry()
             steps.done("country")
             addLawn(blades.await())

@@ -35,13 +35,16 @@ private const val LANE = 0.53
 private val SHADE = floatArrayOf(0.60f, 0.78f, 0.80f)
 private val BRIGHT = floatArrayOf(1.14f, 1.08f, 0.96f)
 
+/** How much of a lighter patch red, green and blue get. */
+private val YELLOW = floatArrayOf(1.5f, 1f, 0.3f)
+
 /** Trodden earth and dead grass before the door. */
 private val TRODDEN = intArrayOf(0x86, 0x74, 0x50)
 private const val WORN = 0.72
 
 /**
  * The lawn of the full-size garden from above, half a centimetre to the dot: the same grass as in the meadow ([grass],
- * a square of [side] dots that repeats), mown, tinted by the light each spot gets in a day, and worn before the door.
+ * a square of [side] dots that repeats), mown, tinted by the light each spot gets in a day, dark at the foot of things, and worn before the door.
  */
 class Sward(private val grass: IntArray, private val side: Int, private val map: SunMap, private val garden: Garden) {
     private val squares = DOTS / SQUARE
@@ -73,9 +76,13 @@ class Sward(private val grass: IntArray, private val side: Int, private val map:
             val u = (s + 0.5) / squares
             val part = (map.between(u, v) / FULL_SUN).coerceIn(0.0, 1.0).toFloat()
             val x = (u - 0.5) * PLOT
-            val lane = 1 + 0.035f * (sin(x / LANE * PI) * 3).coerceIn(-1.0, 1.0).toFloat()
-            for (c in 0..2) tint[s * 3 + c] = ((SHADE[c] + (BRIGHT[c] - SHADE[c]) * part) * lane * 256).toInt()
-            worn[s] = (garden.wear(x, (v - 0.5) * PLOT) * 256).toInt()
+            val z = (v - 0.5) * PLOT
+            val lane = 1 + 0.045f * (sin(x / LANE * PI) * 3).coerceIn(-1.0, 1.0).toFloat()
+            val patch = patch(x, z).toFloat()
+            val sky = 1 - garden.nook(x, z).toFloat()
+            // A dry patch is yellow before it is light, so blue has no part in it.
+            for (c in 0..2) tint[s * 3 + c] = ((SHADE[c] + (BRIGHT[c] - SHADE[c]) * part) * (lane + patch * YELLOW[c]) * sky * 256).toInt()
+            worn[s] = (garden.wear(x, z) * 256).toInt()
         }
     }
 
