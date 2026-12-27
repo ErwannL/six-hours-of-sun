@@ -64,7 +64,7 @@ class WalkTest {
     fun `whoever takes the place of a bed is not pushed out of it, and has the page before them`() {
         // The bed itself would push them out, so far that they see the page from behind.
         val second = LEVELS[1].garden
-        val bed = second.beds[0].let { at(it.x, it.z) }
+        val bed = second["fern"].let { at(it.x, it.z) }
         assertTrue(abs(Walk().follow(bed, second.solids(larger = BED_LARGER), 0.0).z - bed.z) * BED_LARGER > 1.5)
         for (level in LEVELS) for (season in level.seasons) {
             val sun = Sun(level.place.latitude, season.dayOfYear)

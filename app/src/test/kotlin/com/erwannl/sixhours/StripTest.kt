@@ -3,8 +3,12 @@ package com.erwannl.sixhours
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import sixhours.APRIL
 import sixhours.Crop
+import sixhours.DECEMBER
+import sixhours.JUNE
 import sixhours.LEVELS
+import sixhours.SEPTEMBER
 import sixhours.Spot
 import sixhours.Vec
 import sixhours.invitation
@@ -50,6 +54,21 @@ class StripTest {
         known()()
         assertEquals("Pull anywhere to move the sun", stripWords(false, null, emptyList(), null))
         assertEquals("All happy! Odile has written", stripWords(true, null, things, null))
+    }
+
+    @Test
+    fun `the dates fit on the strip, which never grows`() {
+        // Its paper is 332 high, with a margin of 14.
+        assertEquals(listOf(304, 304), listOf(ONE_DATE.all, TWO_DATES.all))
+        // A line of so many dots takes 1.26 times that, and the drawings of the buttons are 18, 22 and 32 high.
+        fun line(size: Int) = size * 1.26
+        assertTrue(line(18) + 18 <= TWO_DATES.dates)
+        assertTrue(line(32) + maxOf(line(18), 22.0) <= TWO_DATES.hour)
+        assertTrue(line(19) * 2 <= TWO_DATES.seat && line(20) * 2 <= TWO_DATES.words)
+        assertTrue(32 + 3 + line(20) <= TWO_DATES.back)
+        assertEquals(listOf("1 April", "21 June", "21 Sep", "21 Dec"), listOf(APRIL, JUNE, SEPTEMBER, DECEMBER).map(::shortDate))
+        assertEquals(3, LEVELS.count { it.seasons.size == 2 })
+        assertTrue(LEVELS.none { it.seasons.size > 2 })
     }
 
     @Test

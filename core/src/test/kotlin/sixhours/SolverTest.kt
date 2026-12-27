@@ -80,7 +80,7 @@ class SolverTest {
         assertTrue(hint.stillHelps(garden, turned))
         assertTrue(hint.stillHelps(turned, turned.move("fern", 3.0, -3.0)))
         assertFalse(hint.stillHelps(turned, turned.move("fern", 4.0, -3.25)))
-        assertFalse(hint.stillHelps(garden, garden.move("tomato", -3.0, -1.0)))
+        assertFalse(hint.stillHelps(garden, garden.move("tomato", -3.0, -3.0)))
         assertFalse(hint.stillHelps(garden, garden.remove("fern")))
     }
 }

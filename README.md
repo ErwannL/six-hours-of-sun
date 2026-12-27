@@ -35,6 +35,7 @@ back as you left it.
   brings you back.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "To the table" shrinks it again, with your changes.
+  Where two dates count, the strip at your side has a button for each.
 - **On foot.** In the full-size garden you move like a person: walls, trunks and beds stop you, and you neither fly
   nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
   letting you through. The page with the hour comes after you when you walk away from it.

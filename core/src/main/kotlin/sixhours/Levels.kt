@@ -147,13 +147,14 @@ val LEVELS =
                 Garden(
                     listOf(
                         house(-1.5, 3.0),
-                        bed(Crop.TOMATO, -2.0, -1.0, true),
-                        bed(Crop.FERN, 2.5, -2.0, true),
+                        // In the sun but for the fence, which is low, and here that is enough.
+                        bed(Crop.TOMATO, -2.0, -2.0, true),
+                        bed(Crop.FERN, 3.5, -1.5, true),
                         tree(3.0, 0.5, movable = false),
-                        fence(-2.0, -4.0),
+                        fence(-2.0, -1.0),
                     )
                 ),
-            par = 1,
+            par = 2,
             fact = "In late September the sun over Edinburgh climbs to 34 degrees and no higher. Even at noon, your shadow is longer than you are.",
         ),
         Level(
@@ -183,7 +184,8 @@ val LEVELS =
                 Garden(
                     listOf(
                         house(-1.5, -1.25),
-                        bed(Crop.TOMATO, 0.5, 1.5, true),
+                        // On the very spot that the ferns need.
+                        bed(Crop.TOMATO, 0.5, 1.0, true),
                         bed(Crop.FERN, 2.0, -3.0, true),
                         shed(-1.5, 1.0, movable = false),
                         tree(1.5, 3.5, movable = false),
