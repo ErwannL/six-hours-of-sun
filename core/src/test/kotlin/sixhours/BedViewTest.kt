@@ -12,7 +12,7 @@ class BedViewTest {
     private class Seat(val level: Level, val sun: Sun, val bed: Thing) {
         val garden = level.garden
         val place = garden.placeOf(bed, sun)
-        val eyes = Vec(bed.x, EYES_IN_BED, bed.z)
+        val eyes = garden.eyesIn(bed, sun)
 
         /** A place in the garden as the player finds it in the room. */
         fun inRoom(v: Vec) = place.inBed().let { pose -> Stand(pose.tip, pose.turn).toRoom(v) * pose.scale + pose.at }
@@ -24,10 +24,10 @@ class BedViewTest {
     private fun Vec.length() = sqrt(this dot this)
 
     @Test
-    fun `the player's eyes are where the leaves are, and the soil lies on the floor`() {
+    fun `the player's eyes are over the soil as if they sat on it`() {
         for (seat in seats) {
             assertTrue((seat.inRoom(seat.eyes) - Vec(0.0, EYE_HEIGHT, 0.0)).length() < 1e-9)
-            assertEquals(0.0, seat.inRoom(Vec(seat.bed.x, 0.215, seat.bed.z)).y, 1e-9)
+            assertEquals(EYE_HEIGHT - 0.75, seat.inRoom(Vec(seat.bed.x, 0.215, seat.bed.z)).y, 1e-9)
         }
     }
 
@@ -63,7 +63,7 @@ class BedViewTest {
             val lit = seen.filter { it.thief == null }.sumOf { it.length }
             val hoursOfBed = BedDay(seat.garden, seat.bed, seat.sun).hours
             println("${seat.level.title}, ${seat.bed.id}: %.1f h seen, %.1f h by the rules".format(lit, hoursOfBed))
-            assertTrue(abs(lit - hoursOfBed) < 2.5, "${seat.level.title}, ${seat.bed.id}: $lit and $hoursOfBed")
+            assertTrue(abs(lit - hoursOfBed) < 2.2, "${seat.level.title}, ${seat.bed.id}: $lit and $hoursOfBed")
         }
     }
 
@@ -71,7 +71,7 @@ class BedViewTest {
     fun `nothing solid is within reach, and leaves neither`() {
         for (seat in seats) for (thing in seat.garden.things) {
             if (thing.id == seat.bed.id) continue
-            val near = thing.distance(seat.bed.x, seat.bed.z) * BED_LARGER
+            val near = thing.distance(seat.eyes.x, seat.eyes.z) * BED_LARGER
             assertTrue(near > 1.2, "${seat.level.title}, ${seat.bed.id}: the ${thing.id} is $near m away")
             if (thing.kind == Kind.TREE) assertTrue((seat.eyes - Vec(thing.x, Thing.CROWN_HEIGHT, thing.z)).length() - Thing.CROWN > 0.4)
         }

@@ -73,7 +73,7 @@ class WalkTest {
             val page = controlAt(level.garden.controlLook(spot))
             for (bed in level.garden.beds) {
                 val solids = level.garden.solids(props, setOf(bed.id), BED_LARGER)
-                val here = at(bed.x, bed.z)
+                val here = level.garden.placeOf(bed, sun).let { at(it.x, it.z) }
                 val real = Walk().follow(here, solids, 0.01, 0.02)
                 val view = level.garden.placeOf(bed, sun)
                 fun free(v: Vec) = (view.toGarden(at(v.x, v.z) * (1 / BED_LARGER)) + here).let { p -> solids.none { it.out(p.x, p.z) != null } }

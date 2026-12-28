@@ -155,7 +155,7 @@ class TourTest {
         val seat = scenes.first { it.step.act == TourAct.WatchTheDay }
         val tomatoes = seat.garden["tomato"]
         val taken = seat.garden.seenFrom(tomatoes, seat.sun).first { it.thief == "house" }
-        assertEquals(7.0, taken.from, 0.1)
+        assertEquals(7.0, taken.from, 0.25)
         assertTrue(taken.length > 8)
         val place = seat.garden.placeOf(tomatoes, seat.sun)
         val there = place.around(seat.sun.direction(6.9) + Vec(place.x, 0.0, place.z))

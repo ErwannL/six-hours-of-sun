@@ -33,8 +33,9 @@ back as you left it.
   Standing in the full-size garden, the same tap shows the same rays, up to the roof that takes them or on to the sun. The sun's whole path is drawn
   across the sky there, golden where the bed has sun and blue where something takes it.
 - **The place of a bed.** In the full-size garden, "See it as the tomatoes do" makes the garden three times larger and
-  puts you in the bed. The day goes by in twelve seconds, and the sun really goes behind the house or the tree. "Stand up"
-  brings you back.
+  sits you down on its soil, where it fares like most of the bed. The day goes by in twelve seconds, and the sun really goes
+  behind the house or the tree when the signs say so. "Stand up" brings you back. Until you have been there once, a solved
+  garden offers it on its page too.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "To the table" shrinks it again, with your changes.
   Where two dates count, the strip at your side has a button for each.
@@ -80,6 +81,9 @@ year, put in up to twelve things, and read how many hours each bed gets.
 - The rules count simple shapes: a house is a block, a tree's crown a ball, a fence a solid wall. The detailed models
   are built to fill them. `models/check.py` compares both shadows for 24 suns: on average 5 to 11 % of the area
   differs, depending on the model. The worst single case is the fence, with 30 %.
+- From the place of a bed you see the sun from one point, and the rules count six. On average the two disagree for a
+  quarter of an hour a day, mostly while half of the bed is in the sun, and the page says so. Houses are up to 12 % higher in that view, so that
+  their eaves hide what the rules say they hide.
 
 ## How it is built
 

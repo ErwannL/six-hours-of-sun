@@ -3,12 +3,12 @@ package com.erwannl.sixhours
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
-import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.Felt
 import sixhours.LightWatch
 import sixhours.Spot
 import sixhours.Vec
+import sixhours.eyesIn
 import sixhours.shadesBed
 import sixhours.shadesPlayer
 import sixhours.sideOf
@@ -30,7 +30,7 @@ internal fun lightOn(game: Game, watch: RayWatch, spot: Spot?, seated: String? =
     val garden = game.garden
     // As the page says it there: when something comes before the sun.
     garden.beds.firstOrNull { it.id == seated }?.let { bed ->
-        val eyes = Vec(bed.x, EYES_IN_BED, bed.z)
+        val eyes = garden.eyesIn(bed, game.sun)
         return Light(Triple(game.page, game.season, "in the place of ${bed.id}"), eyes, garden.thiefAt(eyes, sun) != null)
     }
     // In the father's chair the strip tells.

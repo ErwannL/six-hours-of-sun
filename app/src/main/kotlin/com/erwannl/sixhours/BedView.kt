@@ -14,9 +14,13 @@ import sixhours.CHAIR
 import sixhours.CHAIR_HOUR
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.eyesIn
 import sixhours.onlyLeavesLit
+import sixhours.onlySoilLit
 import sixhours.seenFrom
 import sixhours.until
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** How long the light through the leaves takes to cover everything, and to open again, in seconds. All in all it is a blink. */
 private const val COVER = 0.24
@@ -63,6 +67,10 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
                 if (next == bed) return@collect
                 changing = true
                 try {
+                    // The best place in it takes a moment to find, and it is remembered.
+                    val garden = game.garden
+                    val sun = game.sun
+                    garden.beds.firstOrNull { it.id == next }?.let { withContext(Dispatchers.Default) { garden.eyesIn(it, sun) } }
                     scene.behindLeaves(game.sun.direction(game.hour), game.sun.direction(hourAt(next))) { change() }
                 } finally {
                     changing = false
@@ -134,13 +142,14 @@ fun BedsOwnWords(game: Game, bed: Thing) {
     val seen = remember(day) { game.garden.seenFrom(bed, sun) }
     val thief by remember(day) { derivedStateOf { seen.firstOrNull { game.hour < it.to }?.thief?.let(day.thieves::nameOf) } }
     val skims by remember(day) { derivedStateOf { game.garden.onlyLeavesLit(bed, sun, game.hour) } }
+    val still by remember(day) { derivedStateOf { game.garden.onlySoilLit(bed, sun, game.hour) } }
     val over by remember(day) { derivedStateOf { !sun.neverSets && game.hour > sun.sunset - 0.01 } }
     val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, sun)) } }
     val mood = Mood.of(crop, day.hours)
     Words(
-        if (over) "The day is over" else thief?.let { "The $it takes the sun" } ?: if (skims) "Only the leaves have sun" else "In the sun",
+        if (over) "The day is over" else if (still) "Half of the bed has sun" else thief?.let { "The $it takes the sun" } ?: if (skims) "Only the leaves have sun" else "In the sun",
         22,
-        color = if (!over && thief == null && !skims) BrassInk else ShadeInk,
+        color = if (!over && (still || thief == null && !skims)) BrassInk else ShadeInk,
         weight = FontWeight.Bold,
         lines = 2,
         align = TextAlign.Center,

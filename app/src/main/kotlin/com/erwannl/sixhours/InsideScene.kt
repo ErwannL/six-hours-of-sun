@@ -61,6 +61,8 @@ import sixhours.Sun
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Walk
+import sixhours.WORDS_IN_BED
+import sixhours.WORDS_NEARER
 import sixhours.WORDS_WIDE
 import sixhours.Wind
 import sixhours.cloudsOver
@@ -92,6 +94,7 @@ import sixhours.solids
 import sixhours.spoiledBy
 import sixhours.standing
 import sixhours.tall
+import sixhours.tallerFromBed
 import sixhours.tippedTo
 import sixhours.toMeeting
 import sixhours.wordsPlace
@@ -582,6 +585,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         things[seat]?.crops?.enabled = false
         view = if (bed == null) spot else garden.placeOf(bed, day)
         stand(if (bed == null) spot.standing() else view.inBed())
+        // As high as the rules have them, or the sun would show over the eaves while the bed has none.
+        val taller = if (bed == null) 1f else place.style.tallerFromBed.toFloat()
+        things.forEach { (id, it) -> if (garden[id].kind == Kind.HOUSE) it.entity.scale = Vector3(SCALE, SCALE * taller, SCALE) }
+        words.position = (if (bed == null) Vec(0.0, 0.0, 0.0) else WORDS_IN_BED).metres()
+        val nearer = if (bed == null) 1f else WORDS_NEARER.toFloat()
+        words.scale = Vector3(nearer, nearer, nearer)
         // Where it was on arrival. If that is too far away from the player's own place, it comes to them there.
         feelSolids()
         head.now?.let { eyesNow = inRoot(it) }
