@@ -336,7 +336,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sky.fitShadows(size)
     }
 
-    private var sunNow = Vec(0.0, 1.0, 0.0)
+    var sunNow = Vec(0.0, 1.0, 0.0)
+        private set
 
     private fun placeSunNearby() {
         val eyes = Vec(view.x, if (seat == null) EYE_HEIGHT else EYES_IN_BED, view.z)
@@ -419,6 +420,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Where the player's head is on the stage. Until the system tells: where it is on arrival. */
     private var eyesNow = Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0)
+
+    /** The player's eyes in the garden, one metre being one metre, and the way they look. No eyes where they have no body: in the place of a bed, or on a seat. */
+    fun eyesInGarden(): Pair<Vec?, Vec> {
+        val at = eyesNow.at
+        val eyes = view.toGarden(Vec(at.x, 0.0, at.z)) + Vec(view.x, at.y, view.z)
+        return eyes.takeIf { seat == null && !indoors } to view.toGarden(eyesNow.toStage(Vec(0.0, 0.0, -1.0)))
+    }
 
     /** Whether the page would leave every bed and every sign in sight at this place on the stage. */
     private fun hidesNothing(at: Vec): Boolean {

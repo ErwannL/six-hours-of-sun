@@ -139,6 +139,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val scope = rememberCoroutineScope()
     val dawn = remember { HisMorning(context, scene, sounds, scope) }
     val haptics = rememberHaptics()
+    val shadow = remember { PlayersShadow(scene) }
     val hand = remember { InsideHand(game, scene, sounds, haptics, thieves, chair) }
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
@@ -270,6 +271,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             } catch (e: Exception) {
                 Log.w(TAG, "the garden stays without its decorations", e)
             }
+            if (!leaving) shadow.load()
             // Whoever is on the way back by now has no use for them.
             delay(RAYS_WAIT)
             if (!leaving) scene.drawPath(game.sun)
@@ -305,6 +307,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             scene.tick(seconds)
             thieves.tick(seconds)
             chair.tick(seconds)
+            shadow.tick(seconds)
             last = now
         }
     }

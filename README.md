@@ -100,6 +100,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Rays*.kt` | The sun thieves |
 | `Inside*.kt`, `Sward.kt`, `Sky*.kt` | The full-size garden, its lawn, its sky and the sun's path |
 | `Sway.kt`, `Greenery.kt`, `Visitors.kt`, `Nooks.kt` | What makes it live: wind, borders, birds that come by, and the dark foot of walls |
+| `PlayersShadow.kt` | The player's own shadow |
 | `BedView.kt` | The same garden from the place of a bed |
 | `Tour*.kt` | The tour |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |

@@ -17,7 +17,7 @@ class InsideCostTest {
     private fun triangles(name: String) = known.getOrPut(name) { ModelFile(name).triangles }
 
     @Test
-    fun `the full-size garden stays under 247,000 triangles`() {
+    fun `the full-size garden stays under 248,000 triangles`() {
         for (level in LEVELS) {
             val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val grass = lawnModels(level.garden, spot, Wind.of(level.place.land)).sumOf { it.model.triangleIndices.size / 3 }
@@ -33,6 +33,8 @@ class InsideCostTest {
             val props = level.garden.propsAround(spot, Sun(level.place.latitude, level.seasons[0].dayOfYear)).sumOf { triangles(it.prop.name.lowercase()) }
             // The father's chair comes with the answer of one garden, and is reckoned everywhere.
             val chair = triangles("chair")
+            // Never drawn itself, but it throws a shadow.
+            val player = triangles(PLAYER)
             val animals = triangles("robin") + 3 * triangles("bee") + triangles("cat") + triangles("hedgehog")
             // The meadow that spreads while the garden grows is gone when all the rest is there.
             val around = ModelFile(MEADOW).atRest + triangles(level.place.country)
@@ -42,9 +44,9 @@ class InsideCostTest {
             val border = triangles(level.place.border) - feet
             // Two domes of 48 by 24 squares, the sun, and its path.
             val sky = 2 * 48 * 24 * 2 + 1500 + 1100
-            val all = grass + things + props + chair + animals + around + border + visitors + sky
+            val all = grass + things + props + chair + player + animals + around + border + visitors + sky
             println("${level.title}: $all = grass $grass, things $things, props $props, animals $animals, field and land $around, plants $border, visitors $visitors, sky $sky")
-            assertTrue(all < 247_000, "${level.title}: $all")
+            assertTrue(all < 248_000, "${level.title}: $all")
         }
     }
 }
