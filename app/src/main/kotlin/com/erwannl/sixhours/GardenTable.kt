@@ -581,7 +581,6 @@ private class Hand(
         // Nothing there: only the golden day ends, as with any touch. The letter and the page stay as they are.
         if (entity == null || thing == null && !sun && !scene.isEdge(entity)) return moment.skip()
         // The lawn behind a house moves the sun, also for whoever wanted the house.
-        if (sun) fixedAt(entity, start)?.let(scene::nod)
         haptics.take()
         held = entity
         page = game.page
