@@ -28,9 +28,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import sixhours.CLOUDS_BY_A_HAIR
+import sixhours.Hair
 import sixhours.Vec
 import sixhours.daylight
 import sixhours.haloColour
+import sixhours.sameAir
 import sixhours.skyColour
 import sixhours.sunHalo
 
@@ -201,6 +204,7 @@ class SkyDome {
 
     private var cloudColour = Vector3(1f, 1f, 1f)
     private var cloudTurn = 0f
+    private val drift = Hair(CLOUDS_BY_A_HAIR)
     private var cloudLight = 1f
 
     /** Each garden has another part of the one picture before it, lower or higher, and more or less of it. */
@@ -270,7 +274,15 @@ class SkyDome {
         everywhere?.intensityExponent = softness
     }
 
-    fun showAir(next: TextureResource) {
+    /** The sun under which the picture of the sky was painted that is there. */
+    private var airOf: Vec? = null
+
+    /** Whether the sky has to be painted again for this [sun]: each picture is a new one for the headset. */
+    fun needsAir(sun: Vec) = airOf?.let { sameAir(it, sun) } != true
+
+    /** The sky as it was painted for this [sun]. */
+    fun showAir(next: TextureResource, sun: Vec) {
+        airOf = sun
         air.setBaseColorTexture(next)
         picture?.let { if (it !== worn) it.close() }
         picture = next
@@ -289,7 +301,8 @@ class SkyDome {
     /** Clouds drift too slowly to be felt, only noticed after a while. */
     fun tick(time: Float, seconds: Float) {
         leaves.tick(seconds)
-        cloudDome.quaternion = aboutY(cloudTurn + time * 0.02f)
+        val turn = cloudTurn + time * 0.02f
+        if (drift.moves(turn.toDouble())) cloudDome.quaternion = aboutY(turn)
     }
 
     /** Comes after the entities are gone. */

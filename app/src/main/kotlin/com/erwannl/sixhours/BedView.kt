@@ -113,7 +113,7 @@ suspend fun InsideScene.behindLeaves(from: Vec, to: Vec, change: suspend () -> U
         showPages(false)
         animate(COVER) { sky.cover(it.toFloat(), withLeaves = true) }
         change()
-        sky.showAir(air)
+        sky.showAir(air, to)
         // What is another size now is drawn once before it is seen.
         repeat(2) { withFrameNanos {} }
         showPages(true)

@@ -298,7 +298,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) {
         snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }
             .conflate()
-            .collect { scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }) }
+            .collect { if (scene.sky.needsAir(it)) scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }, it) }
     }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }

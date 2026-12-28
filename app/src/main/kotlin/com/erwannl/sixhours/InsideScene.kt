@@ -357,6 +357,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether the garden is on its way between small and large now. */
     private var growing = false
     private var size = 0.0
+    /** Where the head was in this frame: the system is asked once. */
+    private var headNow: Head? = null
+
 
     /** How far the garden has gone along with the player over the floor, and how far it had before they took a bed's place. */
     private var gone = Vec(0.0, 0.0, 0.0)
@@ -374,6 +377,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val before = root.position
         now?.let { follow(it, seconds) }
         // Before that it is a seed that finds the player's height.
+        headNow = now
         val moved = if (atRest) (root.position - before).length() / seconds.coerceAtLeast(0.001f) else 0f
         val grows = if (growing && size > 0) abs(ln(land.scale.x / size)) / seconds.coerceAtLeast(0.001f) else 0.0
         size = land.scale.x.toDouble()
@@ -655,10 +659,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val next = comes * late
         if (next == seen) return
         seen = next
-        for (it in country + outside) it.rises()
+        for (it in country) it.rises(before)
+        outside.rises(before)
     }
+        val before = seen
 
-    private fun Entity.rises() = riseFromGround(seen, ground = this in fields)
+    /** Only what has changed since so much was seen [before], if that is known. */
+    private fun Entity.rises(before: Double? = null) = riseFromGround(seen, ground = this in fields, before)
 
     /** What only makes sense on a stage: the light all around. */
     fun enter(content: SpatialViewContent) {
@@ -1297,7 +1304,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             val it = things[thing.id] ?: continue
             it.mover.tick(seconds, time)
             it.plants?.tick(seconds, time)
-            it.crown?.quaternion = breeze.crown(CROWN_LEANS, thing)
+            it.crown?.let { crown -> breeze.crown(CROWN_LEANS, thing)?.let { lean -> crown.quaternion = lean } }
         }
         held?.let { things[it] }?.let { under.follow(it.entity) }
         marks.tick(seconds, time)
@@ -1315,7 +1322,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Somebody may come by, where the player looks. Not while they hold a thing or lie in a bed. */
     private fun greet(seconds: Float) {
-        val now = head.now?.let(::inRoot)
+        val now = headNow?.let(::inRoot)
         val here = Vec(view.x, 0.0, view.z)
         val eyes = now?.let { view.toGarden(Vec(it.at.x, 0.0, it.at.z)) + here } ?: here
         val ahead = now?.let { view.toGarden(it.toStage(Vec(0.0, 0.0, -1.0))) } ?: Vec(spot.lookX, 0.0, spot.lookZ)
