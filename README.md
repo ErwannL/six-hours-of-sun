@@ -45,6 +45,10 @@ back as you left it.
   Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
 - **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
   sign of the bed you hold. In the full-size garden a narrow strip low at your side is all there is.
+- **Two gardens with a rule of their own.** In garden 3 Odile's father guards his shed. It moves only while he sleeps after lunch, from
+  13:00 to 15:00, so the sun has to be pulled there first: that part of its path is thick and bright. In garden 7 there are no numbers.
+  Read the shadows, then press "Play": at the end of the day the beds tell their hours. The first right day earns three stars, the second
+  or third two. "Undo" and "Reset" are free in both.
 - **Help.** "Hint" names one thing and what is wrong with the light there. Press it again to see where the thing can go. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the
@@ -110,6 +114,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |
 | `LetterOnTable.kt`, `FathersChair.kt` | The letter that opens and folds, and what one answer changes |
 | `Aside.kt` | Whatever steps aside while something is in hand |
+| `UiRules.kt` | The two gardens with a rule of their own. The rules are in `Rules.kt` in core |
 | `Pools.kt` | The light of a day on the lawn, while something is in hand |
 | `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
@@ -123,7 +128,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 460 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 477 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

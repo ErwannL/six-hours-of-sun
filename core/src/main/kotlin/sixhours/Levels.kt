@@ -79,6 +79,10 @@ data class Level(
     val par: Int = 1,
     /** One true thing about the sun that this garden has just shown, for when it is solved. */
     val fact: String = "",
+    /** Somebody guards one of the things, and sleeps only for a while. The brief says so. */
+    val nap: Nap? = null,
+    /** The hours of the beds are only told once the day has passed: see [DayCount]. The brief says so. */
+    val byEye: Boolean = false,
 ) {
     /** Solving it in this many moves is still worth a second star. */
     val good = maxOf(par + 2, par * 2)
@@ -159,7 +163,7 @@ val LEVELS =
         ),
         Level(
             title = "The shed in the way",
-            brief = "Both beds are dug and they stay. The lettuce burns in full sun, the tomatoes need it.",
+            brief = "Both beds stay. The shed only moves while Odile's father sleeps, from 13:00 to 15:00.",
             place = TOULON,
             seasons = listOf(SEPTEMBER),
             garden =
@@ -174,6 +178,7 @@ val LEVELS =
                 ),
             par = 2,
             fact = "Shade is a visitor. It comes from the west in the morning, and by evening it has crossed over to the east.",
+            nap = AFTER_LUNCH,
         ),
         Level(
             title = "Upside down",
@@ -231,7 +236,7 @@ val LEVELS =
         ),
         Level(
             title = "The shortest day",
-            brief = "The sun gets up late, stays low and goes home early. The tomatoes were not our idea.",
+            brief = "No numbers here. Read the shadows, then press Play. The beds tell when the day is over.",
             place = TOULON,
             seasons = listOf(DECEMBER),
             garden =
@@ -246,6 +251,7 @@ val LEVELS =
                 ),
             par = 2,
             fact = "On 21 December in Toulon a shadow at noon is more than twice as long as the thing that throws it. In winter, light is found south of the house or not at all.",
+            byEye = true,
         ),
         Level(
             title = "One tree, two beds",

@@ -44,6 +44,7 @@ import sixhours.MELTS
 import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
 import sixhours.PLOT
+import sixhours.Nap
 import sixhours.Place
 import sixhours.SUN_PATH
 import sixhours.SUN_RADIUS
@@ -179,6 +180,11 @@ class Scene(private val models: Models) {
         shadowProjectionType = ShadowProjectionType.Fixed(0.05f, 1.4f * DRAWN, 1.05f * DRAWN, 1.05f * DRAWN)
     }
     private var path: Entity? = null
+    private var napPath: Entity? = null
+
+    /** The thing of a hint, and the one that is loose for a while: both call out. */
+    private var hinted: String? = null
+    private var loose: String? = null
     private val hours = List(HOURS) { ball((if (it == 12) 0.0055f else 0.0032f) * DRAWN, paint.brass) }
     private var label: Entity? = null
     private var sunNow = Vec(0.0, 1.0, 0.0)
@@ -597,8 +603,17 @@ class Scene(private val models: Models) {
 
     fun showHint(there: Thing?) {
         marks.hint(there)
-        things.forEach { (id, it) -> it.mover.callOut(id == there?.id) }
+        hinted = there?.id
+        callOut()
     }
+
+    /** What was guarded can be moved now. */
+    fun showLoose(id: String?) {
+        loose = id
+        callOut()
+    }
+
+    private fun callOut() = things.forEach { (id, it) -> it.mover.callOut(id == hinted || id == loose) }
 
     fun grabSun(held: Boolean) {
         littleSun.grab(held)
@@ -627,8 +642,11 @@ class Scene(private val models: Models) {
         findVisits()
     }
 
-    fun drawArc(sun: Sun) {
+    fun drawArc(sun: Sun, nap: Nap? = null) {
         path?.destroy(true)
+        path = null
+        napPath?.destroy(true)
+        napPath = napOnPath(sun, nap, paint.light)?.also(table::addChild)
         path =
             ModelEntity(pathMesh(sun), paint.brass).also {
                 table.addChild(it)
@@ -960,10 +978,11 @@ private fun plotMesh(): MeshResource {
 }
 
 /** The sun's way across the sky from sunrise to sunset, as a thin rod. */
-private fun pathMesh(sun: Sun): MeshResource {
+/** The way of the sun, or a part of it that is so many times as [thick]. */
+internal fun pathMesh(sun: Sun, from: Double = sun.sunrise, to: Double = from + sun.dayLength, steps: Int = ARC_STEPS, thick: Float = 1f): MeshResource {
     val rings =
-        (0..ARC_STEPS).map { i ->
-            val hour = sun.sunrise + sun.dayLength * i / ARC_STEPS
+        (0..steps).map { i ->
+            val hour = from + (to - from) * i / steps
             val centre = sun.direction(hour)
             val ahead = (sun.direction(hour + 0.05) - sun.direction(hour - 0.05)).unit()
             val out = (centre - ahead * (centre dot ahead)).unit()
@@ -977,9 +996,9 @@ private fun pathMesh(sun: Sun): MeshResource {
     val reach = ARC + 0.01f
     return MeshResource.createWithMeshModel(
         MeshModel(
-            positions = rings.flatten().zip(normals) { (centre, _), n -> centre + n * 0.0011f * DRAWN },
+            positions = rings.flatten().zip(normals) { (centre, _), n -> centre + n * (0.0011f * DRAWN * thick) },
             triangleIndices =
-                (0 until ARC_STEPS).flatMap { i ->
+                (0 until steps).flatMap { i ->
                     (0 until ARC_SIDES).flatMap { s ->
                         val a = i * ARC_SIDES + s
                         val b = i * ARC_SIDES + (s + 1) % ARC_SIDES

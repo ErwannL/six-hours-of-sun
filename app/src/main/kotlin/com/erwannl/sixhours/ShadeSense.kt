@@ -35,7 +35,7 @@ internal fun lightOn(game: Game, watch: RayWatch, spot: Spot?, seated: String? =
     }
     // In the father's chair the strip tells.
     if (seated != null) return null
-    val bed = watch.bed?.takeIf { watch.thieves != null }?.let { id -> garden.beds.firstOrNull { it.id == id } }
+    val bed = watch.bed?.takeIf { watch.thieves != null || game.uncounted }?.let { id -> garden.beds.firstOrNull { it.id == id } }
     // Another garden, or another day, is not a shadow that has come. A bed that was moved is.
     return when {
         bed != null -> Light(Triple(game.page, game.season, bed.id), Vec(bed.x, 0.6, bed.z), garden.shadesBed(bed, sun))

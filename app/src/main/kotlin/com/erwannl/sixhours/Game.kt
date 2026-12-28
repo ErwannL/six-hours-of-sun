@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import sixhours.BedDay
 import sixhours.Crop
+import sixhours.DayCount
 import sixhours.Garden
 import sixhours.Hint
 import sixhours.History
@@ -40,6 +41,7 @@ import sixhours.letterOf
 import sixhours.remove
 import sixhours.restore
 import sixhours.save
+import sixhours.scoreOf
 
 /** Comes after the last level: the garden the player makes. */
 private val OWN = LEVELS.size
@@ -100,21 +102,46 @@ class Game {
     val sun by derivedStateOf { Sun(level.place.latitude, season.dayOfYear) }
 
     /** Each bed's day, on every date that counts. */
-    val days: Map<Season, List<Pair<Thing, BedDay>>> by derivedStateOf {
+    val days: Map<Season, List<Pair<Thing, BedDay>>> by derivedStateOf { daysOf(garden) }
+
+    private fun daysOf(garden: Garden) =
         level.seasons.associateWith { season ->
             val sun = Sun(level.place.latitude, season.dayOfYear)
             garden.beds.map { it to BedDay(garden, it, sun) }
         }
+
+    /** In a garden without numbers: the days that have passed. */
+    var dayCount by mutableStateOf(DayCount())
+        private set
+
+    /** What [restart] put away of them, and the garden that they belong to, for whoever takes that back. */
+    private var putAway: Pair<Garden, DayCount>? = null
+
+    /** Whether nobody may say yet how many hours the beds get: the player reads the shadows, until the day has passed. */
+    val uncounted by derivedStateOf { level.byEye && !dayCount.knows(garden) }
+
+    /** What the plants show: they too find out at sunset, and until then look as they did last. */
+    private val daysShown by derivedStateOf { if (uncounted) daysOf(dayCount.seen.lastOrNull() ?: level.garden) else days }
+
+    /** The day of [whole], from sunrise to sunset, has gone by before the player. Nothing if the garden is another one by now. */
+    fun dayPassed(whole: Garden) {
+        if (!level.byEye || whole != garden || placing) return
+        val counts = uncounted && garden != level.garden
+        dayCount = dayCount.passed(garden, level.garden)
+        if (counts && solved) done = done.solvedIn(level, level.scoreOf(dayCount.days))
     }
+
+    /** Whether somebody guards the thing [id] at this hour: it cannot be moved now. */
+    fun guarded(id: String?) = level.nap?.guards(id, hour) == true
 
     /** Never while a thing is in hand: brushing past a good spot is not solving. One's own garden has no goal. */
     val solved by derivedStateOf {
-        !own && !placing && days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
+        !own && !placing && !uncounted && days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
     }
 
     /** The beds that are happy, on each date. */
     val happy by derivedStateOf {
-        days.flatMap { (season, beds) ->
+        daysShown.flatMap { (season, beds) ->
                 beds.filter { (bed, day) -> day.hours in bed.crop!!.hours }.map { season to it.first.id }
             }
             .toSet()
@@ -216,6 +243,8 @@ class Game {
         dropped()
         clearHint()
         solver = null
+        dayCount = DayCount()
+        putAway = null
         season = level.seasons[0]
         history = History(garden, if (own) 0 else level.leastMoves(garden))
         // The nearest of all the turns that look the same, or the table spins to unwind.
@@ -232,6 +261,7 @@ class Game {
         val done: Progress,
         val season: Season,
         val history: History,
+        val dayCount: DayCount,
         val hint: Hint?,
         val placeShown: Boolean,
         val reading: Boolean,
@@ -268,7 +298,7 @@ class Game {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, dayCount, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress())
         // It waits with the rest of the player's game.
         putLetterAway()
     }
@@ -283,6 +313,7 @@ class Game {
         done = before.done
         season = before.season
         history = before.history
+        dayCount = before.dayCount
         hint = before.hint
         placeShown = before.placeShown
         reading = before.reading
@@ -314,6 +345,7 @@ class Game {
     fun progress(): String =
         kept?.progress ?: done.copy(
                 playing = if (own) null else level.title to moves,
+                days = if (dayCount == DayCount()) null else dayCount.days to !uncounted,
                 // One that was never opened is not worth writing down.
                 own = (if (own) mine.copy(garden = garden) else mine).takeIf { it != OwnGarden() },
             )
@@ -333,6 +365,12 @@ class Game {
     private fun recount() {
         val (title, moves) = done.playing ?: (level.title to 0)
         if (title == level.title && garden != level.garden && !canUndo) history = History(garden, maxOf(moves, this.moves))
+        if (level.byEye && dayCount == DayCount()) {
+            val (days, seen) = done.days?.takeIf { title == level.title } ?: (0 to false)
+            // Solved in an older version, which hid nothing: it stays solved, with its stars.
+            val before = done.days == null && best(levelIndex) != null && level.solvedBy(garden)
+            dayCount = DayCount(days, if (seen || before) listOf(garden) else emptyList())
+        }
         // Solved in an older version, which wrote nothing down.
         if (best(levelIndex) == null) settle()
         letterArrives()
@@ -358,8 +396,18 @@ class Game {
                 withContext(Dispatchers.Default) { known.second.hint(garden) }.also { if (this.level == level) solver = known }
             }
         // The player may have gone on in the meantime.
-        if (this.level == level && this.garden == garden) hintIs(found)
+        if (this.level == level && this.garden == garden) {
+            hintIs(found)
+            fineAsIs = garden.takeIf { found == null && level.solvedBy(it) }
+        }
     }
+
+    /** The garden in which a hint had nothing to move. */
+    private var fineAsIs by mutableStateOf<Garden?>(null)
+
+    /** Whether the player asked for a hint, and only the day has still to pass. */
+    val nothingToMove
+        get() = uncounted && fineAsIs == garden
 
     fun clearHint() = hintIs(null)
 
@@ -374,6 +422,8 @@ class Game {
 
     fun restart() {
         dropped()
+        if (level.byEye && dayCount != DayCount()) putAway = garden to dayCount
+        dayCount = DayCount()
         changed { it.restart(level.garden) }
         showHour(10.0)
     }
@@ -381,6 +431,11 @@ class Game {
     fun undo() {
         dropped()
         changed { it.undo() }
+        // Taken back as far as before the reset: the days that had passed count again.
+        putAway?.takeIf { it.first == garden && moves > 0 }?.let {
+            dayCount = it.second
+            putAway = null
+        }
     }
 
     /** The garden changes under the hand, which then has nothing left to move. */
@@ -395,6 +450,7 @@ class Game {
     private fun changed(change: (History) -> History) {
         putLetterAway()
         val before = garden
+        dayCount = dayCount.lookedAt(garden)
         history = change(history)
         forgetHint(before)
         settle()
@@ -406,7 +462,8 @@ class Game {
 
     /** Writes down a garden that is solved, which it can only be with empty hands. */
     private fun settle() {
-        if (solved) done = done.solvedIn(level, moves)
+        // Without numbers it is the day that decides: see [dayPassed].
+        if (solved && !level.byEye) done = done.solvedIn(level, moves)
     }
 
     /** Whether there is room on the list for one more thing in the player's own garden. */
@@ -445,6 +502,8 @@ class Game {
 
     /** Everything that moves between [grab] and [release] is taken back in one go. [id] is the thing in hand. */
     fun grab(placing: Boolean, id: String? = null) {
+        if (placing && guarded(id)) return
+        dayCount = dayCount.lookedAt(garden)
         this.placing = placing
         carried = id
         holding = true
@@ -496,6 +555,7 @@ class Game {
     }
 
     fun turn(id: String) {
+        if (guarded(id)) return
         changed { it.change(garden.turn(id)) }
     }
 }

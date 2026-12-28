@@ -49,7 +49,7 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, playing: Boolean, asked:
             derivedStateOf {
                 // All signs are green, and yet it is not solved: that is about the other date.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)))
+                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = ruleOnStrip(game.level.nap, game.hour, game.uncounted))
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {
@@ -124,12 +124,13 @@ internal fun WayToSeat(name: String, inTwo: String, enabled: Boolean, high: Int 
 internal fun inTwo(invitation: String) = invitation.replaceFirst(" the ", " the\n")
 
 /** The one thing to read on the strip, in two short lines at most: how it ends, or what to try next, or where the sun is. */
-internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known): String {
+internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null): String {
     val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
     return when {
         solved -> "All happy! $GARDENER has written"
         otherDate != null -> "Not yet happy on $otherDate"
         !known.pulled -> "Pull anywhere to move the sun"
+        rule != null -> rule
         !known.moved && loose.isNotEmpty() -> "Take ${loose.singleOrNull()?.let { "the $it" } ?: "anything loose"} to move it"
         !known.asked && things.any { it.crop != null } -> "Tap a bed to see its light"
         else -> wayToSun ?: "The sun is before you"

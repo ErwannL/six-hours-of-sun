@@ -19,7 +19,7 @@ import kotlin.test.assertTrue
 
 class GameTest {
     private fun Game.drag(id: String, x: Double, z: Double) {
-        grab(placing = true)
+        grab(placing = true, id)
         move(id, x, z)
         release()
     }
@@ -30,7 +30,12 @@ class GameTest {
         while (!solved) {
             assertTrue(asked++ < 10)
             runBlocking { hint() }
+            if (nothingToMove) {
+                dayPassed(garden)
+                continue
+            }
             val hint = assertNotNull(hint)
+            level.nap?.let { showHour(it.hours.start) }
             drag(hint.thingId, hint.x, hint.z)
             if (garden[hint.thingId].turned != hint.turned) turn(hint.thingId)
             // A spot that is only free for a turned thing.

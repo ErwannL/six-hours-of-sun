@@ -9,10 +9,10 @@ private const val WORTH_WORDS = 0.1
 fun robbedMost(id: String, days: List<Pair<Thing, BedDay>>): Pair<Thing, Double>? =
     days.mapNotNull { (bed, day) -> day.thieves.lost[id]?.let { bed to it } }.maxByOrNull { it.second }?.takeIf { it.second >= WORTH_WORDS }
 
-/** What a thing takes from the beds on the day of [days], and that it can be turned: for the first tap on it. */
-fun Thing.inWords(days: List<Pair<Thing, BedDay>>): String {
+/** What a thing takes from the beds on the day of [days], and that it can be turned, or why it cannot be [moved][refusal]: for the first tap on it. */
+fun Thing.inWords(days: List<Pair<Thing, BedDay>>, refusal: String? = null): String {
     val takes = robbedMost(id, days)?.let { (bed, hours) -> "${hours(hours)} of sun from the ${bed.crop!!.plants}" } ?: "no sun from any bed"
-    return "The ${kind.label.lowercase()} takes $takes." + if (turns) " Tap it again to turn it." else ""
+    return "The ${kind.label.lowercase()} takes $takes." + if (refusal != null) " $refusal" else if (turns) " Tap it again to turn it." else ""
 }
 
 /**
@@ -36,6 +36,20 @@ fun Hint.clue(garden: Garden, days: Map<Season, List<Pair<Thing, BedDay>>>): Str
     if (robbed != null) return "$look It takes ${hours(robbed.day.thieves.lost.getValue(thingId))} of sun from the ${robbed.crop.plants}${robbed.date}."
     val hot = burnt.maxByOrNull { it.day.hours - it.crop.hours.endInclusive } ?: return "$look Another place is better for the whole garden."
     return "$look ${hot.tooMuch("The ${hot.crop.plants}")}"
+}
+
+/** The same where nobody has counted yet: what is wrong, and no number. */
+fun Hint.clueByEye(garden: Garden, days: Map<Season, List<Pair<Thing, BedDay>>>): String {
+    val (bed, day) = days.values.first().firstOrNull { it.first.id == thingId } ?: return clue(garden, days)
+    val crop = bed.crop!!
+    val wants = if (crop.many) "They want" else "It wants"
+    val thief = day.thieves.named.firstOrNull()?.takeIf { day.hours < crop.hours.start }?.let(day.thieves::nameOf)
+    return "Look at the ${crop.plants}. " +
+        when {
+            thief != null -> "The $thief takes too much of ${if (crop.many) "their" else "its"} sun."
+            day.hours > crop.hours.endInclusive -> "$wants more shade than this."
+            else -> "Another place is better for the whole garden."
+        }
 }
 
 /** A bed on one of the dates. */

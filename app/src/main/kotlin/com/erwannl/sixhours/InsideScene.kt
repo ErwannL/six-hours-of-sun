@@ -1039,8 +1039,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** What [entity] stands for, if it cannot be moved. */
     private fun fixedAt(entity: Entity) = garden.things.firstOrNull { !it.movable && things[it.id]?.entity?.id == entity.id }
 
-    /** Whoever taps on what stands fast sees that it was meant. Tells what it is, if it is such a thing. */
-    fun nod(entity: Entity): Thing? = fixedAt(entity)?.also { things[it.id]?.mover?.nod(it.nods(NODS)) }
+    /** Whoever taps on what stands fast, or is [guarded], sees that it was meant. Tells what it is, if it is such a thing. */
+    fun nod(entity: Entity, guarded: Thing? = null): Thing? = (guarded ?: fixedAt(entity))?.also { things[it.id]?.mover?.nod(it.nods(NODS)) }
 
     /** The bed that [entity] stands for, if it is one. */
     fun bedAt(entity: Entity): Thing? = garden.beds.firstOrNull { things[it.id]?.entity?.id == entity.id }

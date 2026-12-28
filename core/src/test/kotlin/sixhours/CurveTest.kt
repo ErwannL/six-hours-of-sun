@@ -68,7 +68,8 @@ class CurveTest {
     @Test
     fun `the gardens get harder, and only the first is solved by a push`() {
         assertTrue(table.drop(1).all { it.one == 0.0 && it.moves >= 2 })
-        // The first six one after the other, each at least a quarter harder. The seventh is a rest, but harder than the fourth.
+        // The first six one after the other, each at least a quarter harder. The seventh is a rest, but harder than the fourth:
+        // these shares are for somebody who sees the hours, and there nobody does until the day has passed.
         table.take(6).zipWithNext { a, b -> assertTrue(b.blind < a.blind * 0.75, "garden ${b.garden}") }
         table.drop(6).forEach { assertTrue(it.blind < table[3].blind * 0.75, "garden ${it.garden}") }
         table.drop(7).forEach { assertTrue(it.blind < table[5].blind, "garden ${it.garden}") }

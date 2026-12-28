@@ -41,6 +41,7 @@ import sixhours.Letter
 import sixhours.Season
 import sixhours.Thing
 import sixhours.clue
+import sixhours.clueByEye
 import sixhours.inWords
 
 private const val DAY_IN_SECONDS = 9.0
@@ -62,7 +63,11 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
     LaunchedEffect(steps) { steps.watch { playing } }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
-        if (playTheDay(game)) steps.sawTheDay()
+        val whole = game.garden
+        if (playTheDay(game)) {
+            steps.sawTheDay()
+            game.dayPassed(whole)
+        }
         playing = false
     }
 
@@ -105,11 +110,11 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                         Beds(game)
                     }
                 }
-                DayRuler(game.sun, { game.hour }) {
+                DayRuler(game.sun, { game.hour }, game.level.nap?.hours) {
                     playing = false
                     game.showHour(it)
                 }
-                Tools(game, playing, wanted = steps.reading && !playing && !game.solved) { playing = !playing }
+                Tools(game, playing, wanted = !playing && !game.solved && (steps.reading || game.uncounted && game.moves > 0)) { playing = !playing }
             }
         }
     }
@@ -195,7 +200,7 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
     val hint = game.hint
     when {
         // Somebody who tapped the thing of the hint still wants the hint.
-        chosen != null && chosen.id != hint?.thingId -> Words(chosen.inWords(game.days.getValue(game.season)), 22, weight = FontWeight.SemiBold, lines = 3)
+        chosen != null && chosen.id != hint?.thingId -> Words(chosen.inWords(game.days.getValue(game.season), game.level.nap?.refusal?.takeIf { game.guarded(chosen.id) }), 22, weight = FontWeight.SemiBold, lines = 3)
         hint != null ->
             Row(
                 Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -203,13 +208,14 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Sketch(HINT, Modifier.size(36.dp), Leaf)
-                val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else hint.clue(game.garden, game.days)
-                Words(words, 22, weight = FontWeight.SemiBold, lines = 3)
+                val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else if (game.uncounted) hint.clueByEye(game.garden, game.days) else hint.clue(game.garden, game.days)
+                Words(words + game.whenToMove(hint.thingId), 22, weight = FontWeight.SemiBold, lines = 3)
             }
+        game.nothingToMove -> Words("Leave everything where it is, and press Play.", 22, color = Leaf, weight = FontWeight.Bold, lines = 3)
         steps.showing -> FirstStepsCard(steps, game.solved)
         else ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words(game.level.brief, 22, Modifier.weight(1f), lines = 3)
+                Brief(game, Modifier.weight(1f))
                 LetterButton(game::openLetter)
             }
     }
@@ -267,7 +273,10 @@ fun ColumnScope.Beds(game: Game) =
         val detail = Detail.fitting(each)
         val height = minOf(each, if (detail == Detail.LARGE) 270.dp else 136.dp)
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            beds.forEach { (bed, day) -> BedCard(bed, day, game.sun, { game.hour }, detail, Modifier.height(height)) }
+            beds.forEach { (bed, day) ->
+                if (game.uncounted) bed.crop?.let { UncountedCard(it, Modifier.height(height)) }
+                else BedCard(bed, day, game.sun, { game.hour }, detail, Modifier.height(height))
+            }
         }
     }
 

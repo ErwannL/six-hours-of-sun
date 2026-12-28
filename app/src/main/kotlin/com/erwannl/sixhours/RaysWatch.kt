@@ -37,7 +37,7 @@ class RayWatch(private val game: Game) {
 
     /** Its day as it is now: it changes with every move and every date. Null as soon as the bed is gone. */
     val thieves: Thieves? by derivedStateOf {
-        bed?.takeIf { game.page == page }?.let { id -> game.days[game.season]?.firstOrNull { it.first.id == id }?.second?.thieves }
+        bed?.takeIf { game.page == page && !game.uncounted }?.let { id -> game.days[game.season]?.firstOrNull { it.first.id == id }?.second?.thieves }
     }
 
     private var idle = 0f
@@ -63,7 +63,8 @@ class RayWatch(private val game: Game) {
     fun tapTurns(id: String, hint: Hint? = game.hint.takeIf { game.placeShown }): Boolean {
         val again = asked == id && page == game.page && shown >= SEEN
         show(id)
-        return again || hint != null && hint.thingId == id && hint.turned != game.garden[id].turned
+        // Where nothing may be shown yet, there is nothing to ask for first.
+        return again || game.uncounted || hint != null && hint.thingId == id && hint.turned != game.garden[id].turned
     }
 
     /**
@@ -102,7 +103,7 @@ class RayWatch(private val game: Game) {
     fun tick(seconds: Float) {
         if (asked == null && thing == null) return
         // Taken out of the garden: another one with its name was not asked about.
-        if (thieves == null && chosen == null) return dismiss()
+        if (thieves == null && chosen == null && !game.uncounted) return dismiss()
         shown += seconds
         if (game.placing || game.hour != hour) idle = 0f else idle += seconds
         hour = game.hour

@@ -357,7 +357,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 // The sun glides to another date. The lawn is painted once it is there, or it would stumble.
                 if (sun !== day && !placing) delay(SUN_GLIDES)
                 // While a thing is in hand, the lawn shows where the light is.
-                if (placing) scene.pools.show(lawn.turf, garden, withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }, game.carried)
+                if (placing && !game.level.byEye) scene.pools.show(lawn.turf, garden, withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }, game.carried)
                 else scene.pools.hide()
                 // A bed changes nothing about it.
                 if (garden.casting != casting || sun !== day) {
@@ -415,8 +415,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         val sun = game.sun
-        // On from where the sun stands, or from the morning if the day is over.
-        val from = if (game.hour > sun.sunset - 0.1) sun.sunrise else game.hour
+        // On from where the sun stands, or from the morning if the day is over, or if it has to count: see [Game.dayPassed].
+        val whole = game.garden.takeIf { game.uncounted && seat.bed == null }
+        val from = if (whole != null || game.hour > sun.sunset - 0.1) sun.sunrise else game.hour
         val day = if (seat.bed != null) DAY_OF_A_BED else DAY_IN_SECONDS
         var hour = from
         var last = withFrameNanos { it }
@@ -428,6 +429,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             game.showHour(hour)
         } while (hour < sun.sunset)
         playing = false
+        whole?.let(game::dayPassed)
     }
     LaunchedEffect(Unit) {
         scene.onTakeOff = sounds::rustle
@@ -537,7 +539,8 @@ private fun BedSign(game: Game, id: String, spot: Spot) {
     // Where nobody sees the bed, the sign hangs before what hides it, and has to say so.
     val behind = remember(game.garden) { game.garden.behind(spot, bed)?.let { "behind the ${it.label.lowercase()}" } }
     val mood = Mood.of(crop, day.hours)
-    val happy = mood == Mood.HAPPY
+    val secret = game.uncounted
+    val happy = mood == Mood.HAPPY && !secret
     Row(
         Modifier.card(Paper, edge = if (happy) Leaf else Brass, edgeWidth = 3.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -547,12 +550,15 @@ private fun BedSign(game: Game, id: String, spot: Spot) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words("${crop.label}: ${crop.wish}", 24, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
+                Words(if (secret) "? h" else "$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
                 Words(behind ?: if (lit) "in the sun now" else "in the shade now", 20, color = if (lit) BrassInk else Night)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("${oneDigit(day.hours)} h in the whole day", 22, color = mood.color, weight = FontWeight.Bold)
-                MoodWords(mood, 22)
+                if (secret) Words("Play the day to count", 22, color = InkSoft, weight = FontWeight.Bold)
+                else {
+                    Words("${oneDigit(day.hours)} h in the whole day", 22, color = mood.color, weight = FontWeight.Bold)
+                    MoodWords(mood, 22)
+                }
             }
         }
     }
@@ -630,7 +636,7 @@ private class InsideHand(
         this.kind = kind
         // Nobody carries a shed that is three times as large: from the place of a bed only the sun can be moved.
         val his = scene.view === spot && entity != null && chair.feels(entity)
-        val thing = if (scene.view === spot) entity?.let(scene::movableAt) else null
+        val thing = if (scene.view === spot) entity?.let(scene::movableAt)?.takeUnless { game.guarded(it.id) } else null
         // The sun is as far away from everywhere.
         eyes = scene.eyes?.takeIf { his || thing != null } ?: ON_ARRIVAL
         val place = convert(start) ?: eyes
@@ -742,8 +748,8 @@ private class InsideHand(
             return
         }
         val thing = scene.movableAt(entity)
-        if (thing == null) {
-            scene.nod(entity)?.let { sounds.play(Sound.PICK, it.foot().metres()) }
+        if (thing == null || game.guarded(thing.id)) {
+            scene.nod(entity, guarded = thing)?.let { sounds.play(Sound.PICK, it.foot().metres()) }
             return
         }
         val landing = game.garden.turningBeside(spot, thing.id)

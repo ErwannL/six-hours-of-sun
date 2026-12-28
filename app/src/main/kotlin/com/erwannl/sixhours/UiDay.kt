@@ -235,7 +235,7 @@ private fun TotalStrip(crop: Crop, day: BedDay, sun: Sun, height: Dp) =
 
 /** The day itself, with its sunrise and its sunset. The sun on it can be slid, like the one above the garden. */
 @Composable
-fun DayRuler(sun: Sun, hour: () -> Double, onHour: (Double) -> Unit) {
+fun DayRuler(sun: Sun, hour: () -> Double, asleep: ClosedFloatingPointRange<Double>? = null, onHour: (Double) -> Unit) {
     // A slide must outlive the drawing of each new hour.
     val show by rememberUpdatedState(onHour)
     // Past the end, a day without a sunset would begin again and the knob jump to the other side.
@@ -259,6 +259,7 @@ fun DayRuler(sun: Sun, hour: () -> Double, onHour: (Double) -> Unit) {
                 val dots = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 5.dp.toPx()))
                 drawLine(InkSoft, Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), pathEffect = dots)
                 drawLine(Brass, Offset(at(sun.sunrise), y), Offset(at(sun.sunset), y), 4.dp.toPx(), StrokeCap.Round)
+                asleep?.let { drawLine(Leaf, Offset(at(it.start), y), Offset(at(it.endInclusive), y), 12.dp.toPx()) }
                 for (h in 0..24) {
                     val long = if (h % 6 == 0) 8.dp.toPx() else 4.dp.toPx()
                     drawLine(InkSoft, Offset(at(h.toDouble()), y - long), Offset(at(h.toDouble()), y + long), 1.dp.toPx())
