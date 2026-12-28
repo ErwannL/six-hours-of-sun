@@ -292,6 +292,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             } catch (e: Exception) {
                 Log.w(TAG, "the garden keeps its small pictures", e)
             }
+            scene.settled = true
         }
         Visit.steps.done("inside the garden, at $spot")
         // Whoever asked at the table for the place of a bed sees the garden for a moment, and then as that bed does.
@@ -307,7 +308,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) {
         snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }
             .conflate()
-            .collect { scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }) }
+            .collect { if (scene.sky.needsAir(it)) scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }, it) }
     }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }

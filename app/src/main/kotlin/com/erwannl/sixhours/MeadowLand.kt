@@ -81,11 +81,17 @@ class MeadowLand(garden: Entity) {
 /** Takes the pieces of grass out of sight, in a [field] that is itself on show. */
 fun hidePieces(field: Entity) = PIECES_HALF.indices.forEach { field.part("$PIECE$it")?.enabled = false }
 
-/** Puts one part of the country, or of what grows around the plot, as high as it is when so much of all of it has come. */
-fun Entity.riseFromGround(comes: Double, ground: Boolean) {
+/**
+ * Puts one part of the country, or of what grows around the plot, as high as it is when so much of all of it has come. If
+ * it is known how much had come [before], only what has changed since is touched.
+ */
+fun Entity.riseFromGround(comes: Double, ground: Boolean, before: Double? = null) {
     val on = comes > 0.0
     if (on != selfEnabled) enabled = on
     if (!on) return
-    scale = Vector3(1f, (if (ground) groundHigh(comes) else plantsHigh(comes)).toFloat(), 1f)
-    position = Vector3(0f, -landLow(comes).toFloat(), 0f)
+    // As long as it was not there, nobody had told it anything.
+    val last = before?.takeIf { it > 0.0 }
+    fun high(comes: Double) = if (ground) groundHigh(comes) else plantsHigh(comes)
+    if (last == null || high(last) != high(comes)) scale = Vector3(1f, high(comes).toFloat(), 1f)
+    if (last == null || landLow(last) != landLow(comes)) position = Vector3(0f, -landLow(comes).toFloat(), 0f)
 }

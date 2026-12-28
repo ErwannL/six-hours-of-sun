@@ -2,9 +2,13 @@ package com.erwannl.sixhours
 
 import android.util.Log
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
 import kotlin.math.sqrt
+import sixhours.CROWN_BY_A_HAIR
+import sixhours.Hair
+import sixhours.LEANS_BY_A_HAIR
 import sixhours.Lean
 import sixhours.Thing
 import sixhours.Vec
@@ -35,6 +39,7 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
 
     /** Whether [inner] is turned back by [Lean.BACK]. */
     private var askew = false
+    private val hair = Hair(LEANS_BY_A_HAIR)
 
     init {
         outer.position = Vector3(0f, high.toFloat(), 0f) + outer.position
@@ -45,6 +50,7 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
         get() = (wind.turn - held).toFloat()
 
     private fun face() {
+        hair.forget()
         set(askew = shears)
         lean(0.0)
     }
@@ -60,7 +66,12 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
     fun tick(time: Double, part: Double) = lean(wind.lean(along(), time, most) * part)
 
     fun lean(degrees: Double) {
-        if (askew != shears) set(shears)
+        if (askew != shears) {
+            hair.forget()
+            set(shears)
+        }
+        // While the garden grows the air stands still, and most of a gust is less than an eye can see from one frame to the next.
+        if (!hair.moves(degrees)) return
         if (shears) {
             val lean = Lean(degrees)
             outer.quaternion = aboutY(turn) * aboutZ(lean.turn.toFloat())
@@ -132,6 +143,7 @@ class Breeze(val wind: Wind, stage: Entity) {
     private var trial: Trial? = if (Sway.shears) null else Trial(stage)
     private val sways = mutableListOf<Sway>()
     private val held = mutableMapOf<String, Sway>()
+    private val crowns = mutableMapOf<String, Hair>()
     private var time = 0.0
     private var up = 0f
 
@@ -160,9 +172,12 @@ class Breeze(val wind: Wind, stage: Entity) {
 
     fun place(things: List<Thing>) = things.forEach { held[it.id]?.held = if (it.turned) 90.0 else 0.0 }
 
-    /** What stands on a stem of its own, like the crown of a tree, just leans about its foot. */
-    fun crown(most: Double, thing: Thing) =
-        aboutY(wind.turn.toFloat()) * aboutZ(-(wind.lean(wind.along(thing.x, thing.z), time, most) * up).toFloat()) * aboutY(-wind.turn.toFloat())
+    /** What stands on a stem of its own, like the crown of a tree, just leans about its foot. Null if nobody could see it move. */
+    fun crown(most: Double, thing: Thing): Quat? {
+        val lean = wind.lean(wind.along(thing.x, thing.z), time, most) * up
+        if (!crowns.getOrPut(thing.id) { Hair(CROWN_BY_A_HAIR) }.moves(lean)) return null
+        return aboutY(wind.turn.toFloat()) * aboutZ(-lean.toFloat()) * aboutY(-wind.turn.toFloat())
+    }
 
     fun tick(seconds: Float, blows: Boolean) {
         if (blows && trial?.over() == true) trial = null

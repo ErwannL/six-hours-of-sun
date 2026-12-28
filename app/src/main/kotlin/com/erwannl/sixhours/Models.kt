@@ -26,6 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Crop
 import sixhours.Kind
 import sixhours.Place
+import sixhours.Style
 import sixhours.Thing
 
 /** How long each step of something takes, in the log: a run on a headset then shows where the time goes. */
@@ -36,6 +37,7 @@ class Steps(private val what: String) {
     fun done(step: String) {
         val now = SystemClock.elapsedRealtime()
         Log.i("SixHours", "$what: $step, ${now - last} ms, ${now - start} ms in all")
+        FrameMeter.lastStep = "$what: $step"
         last = now
     }
 }
@@ -224,6 +226,9 @@ val String.model
 
 /** After so long without an answer a model is asked for again, in milliseconds. */
 private const val LOST = 40_000L
+
+/** Every one of them. */
+val HOUSES = Style.entries.map { "house_" + it.name.lowercase() }
 
 /** Houses are built from what each place has under its feet. */
 val Place.house

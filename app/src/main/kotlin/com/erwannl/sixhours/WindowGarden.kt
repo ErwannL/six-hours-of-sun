@@ -268,7 +268,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         snapshotFlow { game.sun.direction(game.hour) }
             .conflate()
             .collect {
-                scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) })
+                scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }, it)
                 // The sun moves all the time here. A new sky for every frame is a new picture for every frame.
                 delay(SKY_WAITS)
             }

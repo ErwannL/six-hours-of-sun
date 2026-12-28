@@ -105,12 +105,14 @@ class Butterfly(
     fun tick(seconds: Float, time: Float, beds: List<Vector3>, dance: Float) {
         val here = if (guest) dance > 0f else beds.isNotEmpty()
         if (!here && !shown) return
+        val was = size
         size += ((if (here) 1f else 0f) - size) * minOf(seconds * (if (dance > 0f) 3f else 1.5f), 1f)
+        if (here && size > 0.998f) size = 1f
         val visible = size >= 0.01f
         if (visible != shown) entity.enabled = visible
         shown = visible
         if (!visible) return
-        entity.scale = Vector3(size, size, size)
+        if (size != was) entity.scale = Vector3(size, size, size)
         val t = time + seed * 7.3f
         val home = beds.getOrNull(((t / 9f).toInt() + seed) % maxOf(beds.size, 1)) ?: Vector3(0f, 0.5f, 0f)
         val visit =

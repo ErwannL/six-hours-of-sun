@@ -16,6 +16,9 @@ class FrameMeter(private val where: String, private val root: Entity) {
     private var frames = 0
     private var longest = 0L
     private var ours = 0L
+
+    /** Our part of the frame before this one: the gap between two frames is what the first of them took. */
+    private var before = 0L
     private var longestOurs = 0L
 
     /** Does the [work] of one frame, and writes down how long it took. */
@@ -32,6 +35,8 @@ class FrameMeter(private val where: String, private val root: Entity) {
         // The first frame, and the first after the app was put away: that was no slow frame.
         if (since == 0L || gap > PAUSE) return begin(start)
         frames++
+        if (gap > LONG) Log.i("SixHours", "a long frame, $where: ${gap / 1_000_000} ms, of them ours ${before / 1_000_000} ms, after \"$lastStep\"")
+        before = end - start
         longest = maxOf(longest, gap)
         ours += end - start
         longestOurs = maxOf(longestOurs, end - start)
@@ -60,7 +65,11 @@ class FrameMeter(private val where: String, private val root: Entity) {
         /** For whoever measures. Set once, when the app starts. */
         var on = false
 
+        /** The last thing that was done, for the log: see [Steps]. A long frame has its reason near it. */
+        var lastStep = ""
+
         private const val EVERY = 10_000_000_000L
+        private const val LONG = 100_000_000L
         private const val PAUSE = 5_000_000_000L
     }
 }

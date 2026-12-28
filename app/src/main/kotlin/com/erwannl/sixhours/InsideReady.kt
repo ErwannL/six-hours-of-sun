@@ -135,7 +135,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
                 }
             val around =
                 async(Dispatchers.Default) { propsFor(game).let { it to garden.eveningWalk(spot, it) } }
-            sky.showAir(air.await())
+            sky.showAir(air.await(), direction)
             moveSun(direction)
             val coarse = soil.await()
             val fine = Visit.lawn.ready(garden, sun)
