@@ -69,7 +69,7 @@ The round after it, five agents in parallel, all from commit `95eaa43`. A strict
 | `v4-window` | The last scene, "Four was enough" | `2b59435` |
 | `v4-alive` | Wind, borders and passing birds in the full-size garden, one set for each place | `fee5890` |
 
-The latest round, again five agents in parallel. Two strict judges had found the last scene too hard to reach, the first gardens too easy, and the way in still a break:
+The fifth round, again five agents in parallel. Two strict judges had found the last scene too hard to reach, the first gardens too easy, and the way in still a break:
 
 | Branch | What it built | Last commit |
 | --- | --- | --- |
@@ -79,19 +79,31 @@ The latest round, again five agents in parallel. Two strict judges had found the
 | `v5-puzzles` | Gardens 2 and 4 that ask for two moves, hints in two steps, dates that can be changed at full size | `f40baaf` |
 | `v5-chair` | The father's chair, which the player sits in and moves out of the sun | `74e5171` |
 
+The sixth round was small, two agents from commit `21b48d9`. A judge who read the code had found that a trembling hand could not tap: `v6-touch` (`05fb456`) and `v6-shadow` (`fad3e33`), which gives the player a shadow.
+
+The seventh round, three agents in parallel, all from commit `c9f01ed`:
+
+| Branch | What it built | Last commit |
+| --- | --- | --- |
+| `v7-truth` | From the place of a bed, the sun goes when the signs say it goes. A solved garden offers that place on its page | `337ddb7` |
+| `v7-speed` | Less work in every frame, and a headset that stays slow is spared small shadows, then some birds | `e6eb9ee` |
+| `v7-variety` | Two gardens with a rule of their own: a shed that moves only while he sleeps, and a day without numbers | `e13250b` |
+
+A review of the merged code (`a2e190b` to `e16f051`) found that a garden without numbers could open as solved before its day had passed. The builds of these two rounds have not been looked at in the emulator yet.
+
 Smaller rounds before and after these fixed what reviews and the emulator had shown.
-The branch names are local. The commits of the first two tables are in the history of `main`, those of the later two on the branch `v2`.
+The branch names are local. The commits of the first two tables are in the history of `main`, those of the later ones on the branch `v2`.
 
 **4. Checks.** `tools/check.sh` runs what a machine can decide:
 
-- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`, 358 after the review of the fourth round, 440 now.
+- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`, 358 after the review of the fourth round, 440 after the fifth, 499 now.
 - **The solver.** Every garden must be solvable in the number of moves we promise, and not clearly easier than the one before.
 - **The build.**
 - **The models.** `models/check.py` compares the shadow of each house, shed, fence and tree with the shadow the rules count. Above the limit, the check fails. Faces that may flicker only give a warning, and some models still have a few.
 
-**5. Merge.** The lead agent brings the branches together and connects the parts. First round: `2de123d` (sound), `f1c7cd5` (levels), `20266f4` (touch), `c2490da` (inside) and `744c561` (panel, and the wiring between all six). The models went straight onto `v2`. Later round: `268af31` to `2e83669`. The round after: `586128d` (sky), `09b018e` (sense), `0aa7593` (lesson) and `d2c53bb` (places). `v3-keep` came first and needed no merge. Latest round: `cc761e9` (light), `93e73c7` (pages), `df7be5f` (window) and `6dd6d99` (alive), after `v4-swift`.
+**5. Merge.** The lead agent brings the branches together and connects the parts. First round: `2de123d` (sound), `f1c7cd5` (levels), `20266f4` (touch), `c2490da` (inside) and `744c561` (panel, and the wiring between all six). The models went straight onto `v2`. Later round: `268af31` to `2e83669`. The round after: `586128d` (sky), `09b018e` (sense), `0aa7593` (lesson) and `d2c53bb` (places). `v3-keep` came first and needed no merge. Fourth round: `cc761e9` (light), `93e73c7` (pages), `df7be5f` (window) and `6dd6d99` (alive), after `v4-swift`.
 
-**6. Review.** Another agent reads the code and ranks its findings. It says how sure it is of each: read in the code, read in the SDK, or a guess for the emulator to settle. One finding in the version 2 base: plants would stop reacting from the fourth garden on, because the game looked them up by a name that two beds shared. A second review read the merged game, and `5c27b1a` holds its fixes. After the round from `c428b2e` a review mended four things: waits that could have had no end (`a1309ca`), two tables that both wanted the hand of light (`6851ff1`), too much loading for the tour (`9813312`), and sounds that did not follow a player into a bed (`d9fd0b0`). The review of the latest round looked above all at where two branches meet. It found, among others, that a bed left its dark foot on the lawn when it was moved, and that somebody on a chair would have sat too low in the last scene.
+**6. Review.** Another agent reads the code and ranks its findings. It says how sure it is of each: read in the code, read in the SDK, or a guess for the emulator to settle. One finding in the version 2 base: plants would stop reacting from the fourth garden on, because the game looked them up by a name that two beds shared. A second review read the merged game, and `5c27b1a` holds its fixes. After the round from `c428b2e` a review mended four things: waits that could have had no end (`a1309ca`), two tables that both wanted the hand of light (`6851ff1`), too much loading for the tour (`9813312`), and sounds that did not follow a player into a bed (`d9fd0b0`). The review of the fourth round looked above all at where two branches meet. It found, among others, that a bed left its dark foot on the lawn when it was moved, and that somebody on a chair would have sat too low in the last scene.
 
 **7. Look.** The app is installed in the official PICO emulator, played and photographed. The agent looks at the pictures and reads the log. What it sees goes into the next round.
 
