@@ -37,6 +37,12 @@ private const val MEADOW_LOW = -0.02
 private const val MOST_POINTS = 30_000
 
 /**
+ * A lane with fewer points than this, at an end of the lawn, goes with the next one. Each lane is a mesh to make, to draw
+ * and to move with every frame, and a handful of blades does not show that they sway with their neighbours.
+ */
+private const val FEW_POINTS = 700
+
+/**
  * How the grass grows at one distance: blades on a square of [CELL], half their width, and whether they are
  * whole: bent, and there from behind too. Further away the player only ever sees the side that faces them.
  */
@@ -95,6 +101,13 @@ fun lawnModels(garden: Garden, spot: Spot, wind: Wind): List<Blades> {
             }
         }
     }
+    for ((lane, turf) in lanes.toList().sortedBy { it.second.positions.size }) {
+        if (turf.positions.size >= FEW_POINTS) continue
+        val next = listOf(1, -1, 2, -2).firstNotNullOfOrNull { lanes[lane.first + it to lane.second] } ?: continue
+        if (next.positions.size + turf.positions.size > MOST_POINTS) continue
+        next.take(turf)
+        lanes -= lane
+    }
     lanes.forEach { (lane, turf) -> done += turf.model(lane.second) }
     return done
 }
@@ -151,6 +164,16 @@ private class Turf(wind: Wind, along: Double, private val low: Double) {
             normals += if (it < 2) foot else tip
             uv += colour
         }
+    }
+
+    /** All blades of [other], each where it stands. */
+    fun take(other: Turf) {
+        val first = positions.size
+        val aside = (other.at - at).metres()
+        other.positions.mapTo(positions) { it + aside }
+        normals += other.normals
+        uv += other.uv
+        other.triangles.mapTo(triangles) { it + first }
     }
 
     private fun point(x: Double, y: Double, z: Double) {

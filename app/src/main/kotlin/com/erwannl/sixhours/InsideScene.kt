@@ -354,12 +354,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val calm = Dimming()
     private val blinkers = Blinkers(root)
 
-    /** Whether the garden is on its way between small and large now. */
-    private var growing = false
-    private var size = 0.0
     /** Where the head was in this frame: the system is asked once. */
     private var headNow: Head? = null
 
+    /** Whether the garden is on its way between small and large now. */
+    private var growing = false
+    private var size = 0.0
 
     /** How far the garden has gone along with the player over the floor, and how far it had before they took a bed's place. */
     private var gone = Vec(0.0, 0.0, 0.0)
@@ -374,10 +374,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      */
     private fun walk(seconds: Float) {
         val now = head.now
+        headNow = now
         val before = root.position
         now?.let { follow(it, seconds) }
         // Before that it is a seed that finds the player's height.
-        headNow = now
         val moved = if (atRest) (root.position - before).length() / seconds.coerceAtLeast(0.001f) else 0f
         val grows = if (growing && size > 0) abs(ln(land.scale.x / size)) / seconds.coerceAtLeast(0.001f) else 0.0
         size = land.scale.x.toDouble()
@@ -658,11 +658,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         countryAim = comes
         val next = comes * late
         if (next == seen) return
+        val before = seen
         seen = next
         for (it in country) it.rises(before)
         outside.rises(before)
     }
-        val before = seen
 
     /** Only what has changed since so much was seen [before], if that is known. */
     private fun Entity.rises(before: Double? = null) = riseFromGround(seen, ground = this in fields, before)
@@ -743,7 +743,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     suspend fun addCountry() {
         whileItRests()
         if (closed) return
-        val around = listOf(models.make(MEADOW), models.make(place.country))
+        // Each copy takes the main thread a moment. The grass that spreads meanwhile goes on after each.
+        val field = models.make(MEADOW)
+        breathe()
+        val around = listOf(field, models.make(place.country))
         if (closed) return around.forEach { it.destroy(true) }
         for (it in around) {
             it.shadows(casts = false)
@@ -760,6 +763,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         breathe()
         if (closed) return
         plantBorder()
+        if (closed) return
         around.forEach { it.enabled = true }
         if (atRest && entered) late = 0.0
         // As it comes from the file, all of it is seen. Now it is as far as the rest.
@@ -788,11 +792,15 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val plants = (if (models.has(listOf(place.border))) models.find(place.border) else null) ?: return
         val turned = place.land.turned(place.latitude)
         val greenery = Greenery(plants, breeze, turned)
+        breathe()
+        val feet = garden.things.mapNotNull { thing -> greenery.footOf(thing.kind)?.let { thing.id to it } }
+        breathe()
+        if (closed) return (feet.map { it.second } + plants).forEach { it.destroy(true) }
+        // All of it in one frame: none of it stands about alone.
         land.addChild(plants)
         country += plants
-        for (thing in garden.things) {
-            val foot = greenery.footOf(thing.kind) ?: continue
-            things[thing.id]?.let {
+        for ((id, foot) in feet) {
+            things[id]?.let {
                 it.entity.addChild(foot)
                 it.foot = foot
             }
@@ -867,7 +875,11 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             catTurn = bench.turn.toFloat() + 15f
             animals.sleepAt(cushion, catTurn)
         }
-        animals.load()
+        // Nobody is seen before all of them are there.
+        animals.entity.enabled = false
+        animals.load(::breathe)
+        if (closed) return
+        animals.entity.enabled = true
         val late = atRest && entered
         if (late) newcomers.fadeIn(animals.entity)
         for (at in props) {

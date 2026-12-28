@@ -38,20 +38,25 @@ class Animals(private val models: Models, private val sizes: Sizes) {
     private var cat: Entity? = null
     private var hedgehog: Hedgehog? = null
 
+    /** So many bees come. The others fly home. */
+    var most = BEES
+
     private var blooming = listOf<Thing>()
     private var dusk = false
     private var bed: Pair<Vec, Float>? = null
     private var walk: Pair<Vec, Vec>? = null
     private var time = 0f
 
-    /** Comes after the garden itself, and leaves out who cannot be loaded. The robin first: it has things to do. */
-    suspend fun load() {
+    /** Comes after the garden itself, and leaves out who cannot be loaded. The robin first: it has things to do. Lets others work [between] two halves of it. */
+    suspend fun load(between: suspend () -> Unit = {}) {
         // In the air or on a roof: a shadow of theirs on the lawn would be one that the rules do not know.
         robin = models.find("robin")?.let { Robin(it, sizes.robin) }?.also { entity.addChild(it.entity.shadows(casts = false)) }
         bees =
             List(BEES) { models.find("bee") }.filterNotNull().mapIndexed { i, model ->
                 Bee(model, sizes.bee, i).also { entity.addChild(it.entity.shadows(casts = false)) }
             }
+        between()
+        if (!entity.valid) return
         cat = models.find("cat")?.also { entity.addChild(it.shadows().apply { enabled = false }) }
         hedgehog = models.find("hedgehog")?.let { Hedgehog(it, sizes.hedgehog) }?.also { entity.addChild(it.entity.shadows()) }
         bed?.let { (at, turn) -> sleepAt(at, turn) }
@@ -87,7 +92,7 @@ class Animals(private val models: Models, private val sizes: Sizes) {
         time += seconds
         robin?.tick(seconds, time)
         // Bees are home before the dew falls.
-        for (it in bees) it.tick(seconds, time, if (dusk) emptyList() else blooming)
+        bees.forEachIndexed { i, it -> it.tick(seconds, time, if (dusk || i >= most) emptyList() else blooming) }
         hedgehog?.tick(seconds, time, dusk)
         // Asleep: only the breath moves it.
         cat?.takeIf { bed != null }?.scale = Vector3(1f, 1f + 0.02f * sin(time * 1.5f), 1f) * sizes.cat
@@ -273,6 +278,7 @@ class Bee(model: Entity, private val size: Float, private val seed: Int) {
     private val right = model.part("wing_right")
     private var at = Vector3(0f, 0f, 0f)
     private var here = 0f
+    private var drawn = -1f
     private var shown = true
     private var flower = -1f
     private var aim = Vector3(0f, 0f, 0f)
@@ -304,7 +310,8 @@ class Bee(model: Entity, private val size: Float, private val seed: Int) {
         val wobble = 0.012f * size
         entity.position = at + Vector3(wobble * sin(time * 5.3f + seed), wobble * sin(time * 7.1f + seed * 2), wobble * sin(time * 4.1f + seed * 3))
         entity.quaternion = aboutY(yaw)
-        entity.scale = Vector3(1f, 1f, 1f) * (size * here)
+        if (here != was || drawn != here) entity.scale = Vector3(1f, 1f, 1f) * (size * here)
+        drawn = here
         // Too fast for the eye, so it only has to blur.
         val beat = 38f * sin(time * 97f + seed)
         left?.quaternion = aboutZ(-beat)
