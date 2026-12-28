@@ -315,6 +315,8 @@ class LaunchActivity : SpatialLaunchActivity() {
         Visit.tour.tidyUp()
         val level = intent.getIntExtra("level", 0)
         if (level > 0) (level - 1).coerceIn(LEVELS.indices).let { Visit.game.open(it, if (intent.getBooleanExtra("solved", false)) LEVELS[it].solvedOnce() else LEVELS[it].garden) }
+        // Without numbers a garden is only solved once its day has passed.
+        if (level > 0 && intent.getBooleanExtra("solved", false)) Visit.game.run { dayPassed(garden) }
         Visit.tour.wanted = intent.getBooleanExtra("tour", false)
         val window = intent.getBooleanExtra("window", false)
         Visit.turnToWindow(window)
