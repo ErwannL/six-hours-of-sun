@@ -67,7 +67,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
         if (playTheDay(game)) {
             steps.sawTheDay()
             game.dayPassed(whole)
-        }
+        } else if (game.placing) game.dayBroken()
         playing = false
     }
 
@@ -211,6 +211,7 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
                 val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else if (game.uncounted) hint.clueByEye(game.garden, game.days) else hint.clue(game.garden, game.days)
                 Words(words + game.whenToMove(hint.thingId), 22, weight = FontWeight.SemiBold, lines = 3)
             }
+        game.dayLost -> Words("A bed was moved, so that day does not count. Press Play again.", 22, color = Rust, weight = FontWeight.Bold, lines = 3)
         game.nothingToMove -> Words("Leave everything where it is, and press Play.", 22, color = Leaf, weight = FontWeight.Bold, lines = 3)
         steps.showing -> FirstStepsCard(steps, game.solved)
         else ->

@@ -125,11 +125,24 @@ class Game {
 
     /** The day of [whole], from sunrise to sunset, has gone by before the player. Nothing if the garden is another one by now. */
     fun dayPassed(whole: Garden) {
-        if (!level.byEye || whole != garden || placing) return
+        if (!level.byEye) return
+        if (whole != garden || placing) return dayBroken()
+        broken = false
         val counts = uncounted && garden != level.garden
         dayCount = dayCount.passed(garden, level.garden)
         if (counts && solved) done = done.solvedIn(level, level.scoreOf(dayCount.days))
     }
+
+    /** A bed was taken or turned while the day went by. */
+    fun dayBroken() {
+        broken = level.byEye
+    }
+
+    private var broken by mutableStateOf(false)
+
+    /** Whether the last day did not count for that reason. The page says so until the next change, or the next day. */
+    val dayLost
+        get() = uncounted && broken
 
     /** Whether somebody guards the thing [id] at this hour: it cannot be moved now. */
     fun guarded(id: String?) = level.nap?.guards(id, hour) == true
@@ -245,6 +258,7 @@ class Game {
         solver = null
         dayCount = DayCount()
         putAway = null
+        broken = false
         season = level.seasons[0]
         history = History(garden, if (own) 0 else level.leastMoves(garden))
         // The nearest of all the turns that look the same, or the table spins to unwind.
@@ -262,6 +276,7 @@ class Game {
         val season: Season,
         val history: History,
         val dayCount: DayCount,
+        val putAway: Pair<Garden, DayCount>?,
         val hint: Hint?,
         val placeShown: Boolean,
         val reading: Boolean,
@@ -298,7 +313,7 @@ class Game {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, dayCount, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, dayCount, putAway, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress())
         // It waits with the rest of the player's game.
         putLetterAway()
     }
@@ -314,6 +329,7 @@ class Game {
         season = before.season
         history = before.history
         dayCount = before.dayCount
+        putAway = before.putAway
         hint = before.hint
         placeShown = before.placeShown
         reading = before.reading
@@ -451,6 +467,7 @@ class Game {
     private fun changed(change: (History) -> History) {
         putLetterAway()
         val before = garden
+        broken = false
         dayCount = dayCount.lookedAt(garden)
         history = change(history)
         forgetHint(before)
@@ -504,6 +521,7 @@ class Game {
     /** Everything that moves between [grab] and [release] is taken back in one go. [id] is the thing in hand. */
     fun grab(placing: Boolean, id: String? = null) {
         if (placing && guarded(id)) return
+        if (placing) broken = false
         dayCount = dayCount.lookedAt(garden)
         this.placing = placing
         carried = id

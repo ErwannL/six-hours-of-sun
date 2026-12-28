@@ -461,8 +461,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         onDragStart = { at, value ->
                             if (tour.on) return@detectSpatialDragGesture tour.stop()
                             if (!scene.atRest || leaving || !seat.still) return@detectSpatialDragGesture
+                            val dayWent = playing
                             playing = false
                             holding = hand.grab(value.targetEntity, at, value.interactionKind)
+                            if (dayWent && game.placing) game.dayBroken()
                         },
                         onDragEnd = {
                             hand.release()

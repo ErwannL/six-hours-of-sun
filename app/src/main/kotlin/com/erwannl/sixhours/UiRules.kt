@@ -43,8 +43,9 @@ fun Brief(game: Game, modifier: Modifier) {
 fun Game.whenToMove(id: String) = if (guarded(id)) " " + level.nap!!.refusal else ""
 
 /** What the rule of the garden asks for next, in two short lines, for the strip at full size. */
-internal fun ruleOnStrip(nap: Nap?, hour: Double, uncounted: Boolean): String? =
+internal fun ruleOnStrip(nap: Nap?, hour: Double, uncounted: Boolean, lost: Boolean = false): String? =
     when {
+        lost -> "A bed moved. Play the day again"
         uncounted -> "Read the shadows, then press Play"
         nap == null -> null
         hour < nap.hours.start -> "He is awake. Pull the sun to ${nap.from}"

@@ -128,6 +128,30 @@ class RulesPlayTest {
     }
 
     @Test
+    fun `a bed that was moved or turned while the day went by is told, until the next day or change`() {
+        val game = Game().apply { open(byEye) }
+        val whole = game.garden
+        game.turn("mint")
+        assertFalse(game.dayLost)
+        game.dayPassed(whole)
+        assertTrue(game.dayLost && game.uncounted && game.dayCount.days == 0)
+        game.dayPassed(game.garden)
+        assertFalse(game.dayLost)
+        // Taken in the hand, the day stops at once.
+        game.grab(placing = true, "mint")
+        game.dayBroken()
+        game.move("mint", 2.0, -4.0)
+        game.release()
+        assertTrue(game.dayLost)
+        game.turn("mint")
+        assertFalse(game.dayLost)
+        // Nobody says so where the numbers are there anyway.
+        game.open(0)
+        game.dayBroken()
+        assertFalse(game.dayLost)
+    }
+
+    @Test
     fun `the days are saved, and what is known stays known`() {
         val game = Game().apply { open(byEye) }
         game.drag("mint", 2.0, -4.0)
@@ -182,6 +206,8 @@ class RulesPlayTest {
         val game = Game().apply { open(byEye) }
         game.drag("mint", 2.0, -4.0)
         game.dayPassed(game.garden)
+        val known = game.garden
+        game.restart()
         val (count, text) = game.dayCount to game.progress()
         game.startTour()
         game.open(0)
@@ -189,7 +215,10 @@ class RulesPlayTest {
         game.endTour()
         assertEquals(count, game.dayCount)
         assertEquals(text, game.progress())
-        assertFalse(game.uncounted)
+        // What a reset had put away waits too.
+        game.undo()
+        assertEquals(known, game.garden)
+        assertTrue(!game.uncounted && game.dayCount.days == 1)
     }
 
     @Test
