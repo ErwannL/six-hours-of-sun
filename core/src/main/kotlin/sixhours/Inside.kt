@@ -538,20 +538,20 @@ private const val WELL_BELOW = 0.5
 /**
  * Carries a thing over the ground for a hand that points at it from afar: what was taken stays under the hand. A roof
  * is no cloth on a table, though. A look at it hardly meets its height, or never, so a hand that goes up or down there
- * pushes and pulls as if it had the [foot] of the thing. All places are around the player's feet.
+ * pushes and pulls as if it had the [foot] of the thing. All places are around the player's own place. Their [eyes] are
+ * over it, unless they have walked.
  */
-class GroundAim(private val foot: Vec, private val grabbed: Vec) {
+class GroundAim(private val foot: Vec, private val grabbed: Vec, private val eyes: Vec = Vec(0.0, EYE_HEIGHT, 0.0)) {
     private val up = upOf(foot)
-    private val below = EYE_HEIGHT - grabbed.y
+    private val below = eyes.y - grabbed.y
 
     /** Where the foot of the thing goes when the hand points at [now]. */
     fun at(now: Vec): Vec {
         if (below > WELL_BELOW) return foot + level(now) - level(grabbed)
-        val down = Math.toRadians(Math.toDegrees(-(up + upOf(now) - upOf(grabbed))).coerceIn(FLATTEST, STEEPEST))
-        val farther = EYE_HEIGHT / tan(down) / hypot(foot.x, foot.z)
+        val farther = groundAt(up + upOf(now) - upOf(grabbed)) / groundAt(up)
         val to = sideOf(now)
-        val far = hypot(grabbed.x, grabbed.z) * farther
-        return foot + Vec(sin(to) * far - grabbed.x, 0.0, -cos(to) * far - grabbed.z)
+        val far = flat(grabbed) * farther
+        return foot + Vec(sin(to) * far - (grabbed.x - eyes.x), 0.0, -cos(to) * far - (grabbed.z - eyes.z))
     }
 
     /** Where the look to [v] meets the height at which the thing was taken. */
@@ -561,9 +561,15 @@ class GroundAim(private val foot: Vec, private val grabbed: Vec) {
         return Vec(sin(sideOf(v)) * far, 0.0, -cos(sideOf(v)) * far)
     }
 
-    private fun sideOf(v: Vec) = atan2(v.x, -v.z)
+    private fun sideOf(v: Vec) = atan2(v.x - eyes.x, -(v.z - eyes.z))
 
-    private fun upOf(v: Vec) = atan2(v.y - EYE_HEIGHT, hypot(v.x, v.z))
+    private fun upOf(v: Vec) = atan2(v.y - eyes.y, flat(v))
+
+    /** How far away a look [up], or rather down, meets the ground. */
+    private fun groundAt(up: Double) = eyes.y / tan((-up).coerceIn(Math.toRadians(FLATTEST), Math.toRadians(STEEPEST)))
+
+    /** How far away this is over the ground. */
+    private fun flat(v: Vec) = hypot(v.x - eyes.x, v.z - eyes.z)
 }
 
 /**

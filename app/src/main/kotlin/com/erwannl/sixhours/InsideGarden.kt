@@ -560,6 +560,9 @@ internal const val TWICE = 450L
 private val TRUE_DISTANCE = 0.3..30.0
 private const val USUAL_DISTANCE = 3.0
 
+/** The player's eyes when the garden comes, and as long as nobody tells of them. */
+private val ON_ARRIVAL = Vec(0.0, EYE_HEIGHT, 0.0)
+
 /** The cosine of 15 degrees. */
 private const val NEAR_THE_SUN = 0.966
 
@@ -577,7 +580,9 @@ private class InsideHand(
 ) {
     var content: SpatialViewContent? = null
     private val spot = scene.spot
-    private val eyes = Vec(0.0, EYE_HEIGHT, 0.0)
+
+    /** From where the player points at what they hold. They may have walked, but not far while they hold it. */
+    private var eyes = ON_ARRIVAL
     private var busy = false
 
     /** The thing in hand, or none when it is the sun. */
@@ -613,6 +618,8 @@ private class InsideHand(
         // Nobody carries a shed that is three times as large: from the place of a bed only the sun can be moved.
         val his = scene.view === spot && entity != null && chair.feels(entity)
         val thing = if (scene.view === spot) entity?.let(scene::movableAt) else null
+        // The sun is as far away from everywhere.
+        eyes = scene.eyes?.takeIf { his || thing != null } ?: ON_ARRIVAL
         val place = convert(start) ?: eyes
         val far = (place - eyes).length()
         val clear = far in TRUE_DISTANCE
@@ -632,7 +639,7 @@ private class InsideHand(
         foot = thing?.foot() ?: chair.foot
         val aside = spot.around(foot)
         at = if (clear) place else aside
-        aim = GroundAim(aside, at)
+        aim = GroundAim(aside, at, eyes)
         if (thing != null) {
             game.grab(placing = true, thing.id)
             scene.lift(thing)

@@ -417,6 +417,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         return solids.none { it.out(there.x, there.z) != null }
     }
 
+    /** Where the player's eyes are now, around their own place. None if the system does not tell. */
+    val eyes get() = head.now?.takeIf { it.isTrue() }?.let { inRoot(it).at }
+
     /** Where the player's head is on the stage. Until the system tells: where it is on arrival. */
     private var eyesNow = Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), 0.0)
 

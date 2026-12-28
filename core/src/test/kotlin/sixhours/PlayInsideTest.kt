@@ -61,6 +61,33 @@ class PlayInsideTest {
         near(aim.at(Vec(-1.0, 0.8, -1.5)), Vec(-2.0, 0.0, -3.0))
     }
 
+    /** Where the look from [eyes] through [at] meets the ground. */
+    private fun ground(eyes: Vec, at: Vec) = eyes + (at - eyes) * (eyes.y / (eyes.y - at.y))
+
+    @Test
+    fun `whoever has walked two metres still has the bed under the hand`() {
+        val foot = Vec(1.0, 0.0, -4.0)
+        for (eyes in listOf(Vec(2.0, EYE_HEIGHT, 0.0), Vec(-2.0, EYE_HEIGHT, -1.0), Vec(1.0, 1.2, -6.0))) {
+            val aim = GroundAim(foot, foot, eyes)
+            near(aim.at(foot), foot)
+            for (now in listOf(Vec(0.0, 0.0, -3.0), Vec(2.5, 0.3, -3.5), Vec(-1.0, 0.0, -4.5))) near(aim.at(now), ground(eyes, now))
+        }
+        // From the place of arrival, the same hand would have it elsewhere.
+        val now = Vec(2.5, 0.3, -3.5)
+        val wrong = GroundAim(foot, foot).at(now) - ground(Vec(2.0, EYE_HEIGHT, 0.0), now)
+        assertTrue(wrong dot wrong > 0.04, "$wrong")
+    }
+
+    @Test
+    fun `it makes no difference where the place of arrival was`() {
+        val walked = Vec(2.0, 0.0, 1.0)
+        val foot = Vec(0.0, 0.0, -3.0)
+        for (grabbed in listOf(foot, Vec(0.3, 0.6, -2.6), Vec(0.0, 2.2, -2.4))) for (now in listOf(Vec(0.5, 0.2, -2.5), Vec(-1.0, 2.4, -3.0))) {
+            val here = GroundAim(foot, grabbed).at(now)
+            near(GroundAim(foot + walked, grabbed + walked, Vec(0.0, EYE_HEIGHT, 0.0) + walked).at(now + walked), here + walked)
+        }
+    }
+
     @Test
     fun `a shed taken by its roof goes no farther than the hand`() {
         val roof = Vec(0.0, 2.2, -1.6)
