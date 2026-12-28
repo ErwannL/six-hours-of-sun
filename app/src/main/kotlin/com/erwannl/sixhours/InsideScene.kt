@@ -30,6 +30,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BED_LARGER
+import sixhours.BEES_SPARED
 import sixhours.CONTROL_LARGER
 import sixhours.CROWN_LEANS
 import sixhours.DOTS_PER_METRE
@@ -38,6 +39,7 @@ import sixhours.EYES_IN_BED
 import sixhours.EYE_HEIGHT
 import sixhours.Dimming
 import sixhours.EyeLevel
+import sixhours.FLOCK_SPARED
 import sixhours.GLIMMER
 import sixhours.GRASS_LEANS
 import sixhours.Garden
@@ -49,6 +51,7 @@ import sixhours.Walked
 import sixhours.Kind
 import sixhours.Landing
 import sixhours.Led
+import sixhours.MOST_SPARED
 import sixhours.PLOT
 import sixhours.Place
 import sixhours.Pose
@@ -182,7 +185,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     /** One model of a thing, in [slot]. Its [file] is the twin from the table until the one with the fine pictures is here. */
-    private class Piece(val name: String, val slot: Entity, val dress: (Entity) -> Unit) {
+    private class Piece(val name: String, val of: String, val slot: Entity, val dress: (Entity) -> Unit) {
         var file: String? = null
         var shown: Entity? = null
     }
@@ -840,7 +843,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val model = models.make(file)
         if (closed) return model.destroy(true).let {}
         piece.dress(model)
-        piece.slot.addChild(model.shadows())
+        piece.slot.addChild(model.shadowsOf(piece.name))
         if (file.isTwin) models.keep(file)
         piece.file = file
         piece.shown = model
@@ -890,7 +893,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             model.part("glass")?.paint(window)
             model.position = (Vec(at.x, 0.0, at.z) + PATH).metres()
             model.quaternion = aboutY(at.turn.toFloat())
-            outside.addChild(model.shadows())
+            outside.addChild(model.shadowsOf(at.prop.model))
             if (late) newcomers.fadeIn(model)
             this.props += at to model
         }
@@ -986,7 +989,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val holder = Entity()
         val standing = Standing(holder)
         suspend fun add(name: String, slot: Entity = holder, dress: (Entity) -> Unit = {}) {
-            val piece = Piece(name, slot, dress)
+            val piece = Piece(name, thing.id, slot, dress)
             pieces += piece
             put(piece)
         }
@@ -1282,6 +1285,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     fun moveSun(direction: Vec) {
+        stirred = true
         sky.moveSun(direction)
         mist.moveSun(direction)
         sunNow = direction
@@ -1299,6 +1303,37 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun tick(seconds: Float) = meter.frame { live(seconds) }
 
     private val meter = FrameMeter("stage", root)
+
+    /** Whether all that comes after the player's arrival has come. */
+    var settled = false
+
+    /** Whether the sun has moved in this frame. */
+    private var stirred = false
+    private val sparing = Sparing(::casters).also { spareLives() }
+
+    /** What of the garden throws no shadow any more from [step] on. */
+    private fun casters(step: Int): List<Caster> {
+        val here = pieces.mapNotNull { piece -> piece.shown?.let { model -> garden.things.firstOrNull { it.id == piece.of }?.let { Triple(piece.name, Vec(it.x, 0.0, it.z), model) } } }
+        return (here + props.map { (at, model) -> Triple(at.prop.model, Vec(at.x, 0.0, at.z), model) }).flatMap { (name, at, model) ->
+            NO_SHADOW.filter { it.file == name && it.from == step }.map { Caster(at, model, it.part) }
+        }
+    }
+
+    /** From the second step on fewer bees and birds come by. */
+    private fun spareLives() {
+        if (Spared.step < MOST_SPARED) return
+        animals.most = BEES_SPARED
+        visitors.most = FLOCK_SPARED
+    }
+
+    /** A headset that is too slow for this garden, long after it has come and while nothing happens, is spared a little of it. */
+    private fun spare(seconds: Float) {
+        val calm = atRest && settled && !stirred && held == null && !sunMoves && seat == null && !indoors && party == 0f && !models.busy
+        stirred = false
+        val before = Spared.step
+        eyesInGarden().let { (eyes, ahead) -> sparing.tick(seconds, calm, eyes ?: return, ahead) }
+        if (Spared.step != before) spareLives()
+    }
 
     private fun live(seconds: Float) {
         time += seconds
@@ -1330,6 +1365,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sky.tick(time, seconds)
         path?.tick(seconds)
         pools.tick(seconds)
+        spare(seconds)
     }
 
     /** Somebody may come by, where the player looks. Not while they hold a thing or lie in a bed. */

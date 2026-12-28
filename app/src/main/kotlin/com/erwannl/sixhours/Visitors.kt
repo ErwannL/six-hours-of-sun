@@ -31,6 +31,10 @@ class Visitors(private val models: Models, private val place: Place) {
     private var time = 0.0
     private var last: Vec? = null
 
+    /** So many of a flock come. Whoever is in the air already goes on. */
+    var most = Int.MAX_VALUE
+    private var coming = listOf<Bird>()
+
     /** A model with wings, in a holder that carries it along. */
     private class Bird(model: Entity) {
         val holder = Entity().apply { addChild(model) }
@@ -61,6 +65,8 @@ class Visitors(private val models: Models, private val place: Place) {
             if (birds.isEmpty() || !quiet.tick(seconds.toDouble(), moved, stands && may)) return
             flight = Flight(place.land, garden, eyes, ahead)
             time = 0.0
+            coming = birds.take(most)
+            birds.drop(most).forEach { it.holder.enabled = false }
             entity.enabled = true
             return
         }
@@ -70,7 +76,7 @@ class Visitors(private val models: Models, private val place: Place) {
             entity.enabled = false
             return
         }
-        birds.forEachIndexed { i, bird ->
+        coming.forEachIndexed { i, bird ->
             val it = now.at(i, time)
             bird.holder.position = it.at.metres()
             bird.holder.quaternion = aboutY(it.turn.toFloat()) * aboutX(-it.nose.toFloat()) * aboutZ(it.bank.toFloat())

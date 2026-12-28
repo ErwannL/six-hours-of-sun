@@ -289,6 +289,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             } catch (e: Exception) {
                 Log.w(TAG, "the garden keeps its small pictures", e)
             }
+            scene.settled = true
         }
         Visit.steps.done("inside the garden, at $spot")
     }
