@@ -300,7 +300,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         Visit.toBed = null
         delay(LOOKS_ROUND)
         snapshotFlow { holding || game.placing }.first { !it }
-        sitDown(asked)
+        // Whoever has sat down by themselves meanwhile keeps their day.
+        if (seat.bed == null) sitDown(asked)
     }
     LaunchedEffect(Unit) {
         followSun({ (dawn.on || seat.bed != null) to game.sun }, { dawn.sun ?: game.sun.direction(game.hour) }, scene::moveSun)
