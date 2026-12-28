@@ -64,6 +64,7 @@ import sixhours.PANEL_YAW
 import sixhours.TapOrDrag
 import sixhours.Thing
 import sixhours.Vec
+import sixhours.fixedUnder
 import sixhours.landing
 import sixhours.swing
 import sixhours.turning
@@ -574,12 +575,16 @@ private class Hand(
     fun grab(entity: Entity?, start: Offset3D) {
         // A second hand does not take the first one's thing away unfinished.
         if (held != null) release()
-        haptics.take()
-        held = entity
-        page = game.page
         way.begin()
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
+        // Nothing there: only the golden day ends, as with any touch. The letter and the page stay as they are.
+        if (entity == null || thing == null && !sun && !scene.isEdge(entity)) return moment.skip()
+        // The lawn behind a house moves the sun, also for whoever wanted the house.
+        if (sun) fixedAt(entity, start)?.let(scene::nod)
+        haptics.take()
+        held = entity
+        page = game.page
         // Out of the hand of light, from where that had it.
         val shown = lesson?.touched(thing?.id)
         moment.skip(takesSun = sun)
@@ -597,7 +602,7 @@ private class Hand(
                 at = scene.sunPosition
                 scene.grabSun(true)
             }
-            entity != null && scene.isEdge(entity) -> at = onEdge(start)
+            else -> at = onEdge(start)
         }
     }
 
@@ -611,7 +616,13 @@ private class Hand(
         moment.skip()
         haptics.tap()
         lesson?.touched()
-        val id = thingOf(entity)?.id ?: return if (scene.isSun(entity)) thieves.tappedLawn(inRoom(spot)) else Unit
+        val id = thingOf(entity)?.id
+        if (id == null) {
+            if (scene.isSun(entity) && thieves.tappedLawn(inRoom(spot))) return
+            val fixed = fixedAt(entity, spot) ?: return
+            scene.nod(fixed)
+            return sounds.play(Sound.PICK, fixed.spot())
+        }
         if (!thieves.tapTurns(id)) return sounds.play(Sound.PICK, scene.positionOf(entity))
         val landing = game.garden.turning(id)
         val before = game.garden
@@ -673,6 +684,16 @@ private class Hand(
     private fun thingOf(entity: Entity): Thing? {
         val id = scene.thingAt(entity) ?: return null
         return game.garden.things.firstOrNull { it.id == id }
+    }
+
+    /**
+     * What cannot be moved and was pinched or tapped at [spot]. It has nothing to take hold of, so that no hand is stopped by
+     * it on its way to a bed or to the sun: the pinch goes on to the lawn, and the look there tells what is in between.
+     */
+    private fun fixedAt(entity: Entity, spot: Offset3D): Thing? {
+        if (scene.isBall(entity) || scene.building) return null
+        val at = inRoom(spot) ?: return null
+        return game.garden.fixedUnder(scene.fromMiddleOfTable(at).inGarden(), scene.stand)
     }
 
     /** Where the hand took the edge. If that is unclear, it took the side in front of the player. */

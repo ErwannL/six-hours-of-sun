@@ -54,6 +54,7 @@ import sixhours.Thing
 import sixhours.Vec
 import sixhours.facing
 import sixhours.fromMeeting
+import sixhours.nods
 import sixhours.tableThere
 import sixhours.nearestRest
 
@@ -68,6 +69,9 @@ private const val ARC = SUN_PATH.toFloat()
 private const val ARC_STEPS = 72
 private const val ARC_SIDES = 6
 private const val HOURS = 24
+
+/** How far the ends of a thing that stands fast move when somebody wants to take it, in metres of garden. */
+private const val NODS = 0.06
 
 /** How far the garden is tipped towards the player, in degrees. */
 const val TIP = TIPPED
@@ -322,6 +326,9 @@ class Scene(private val models: Models) {
     /** A place in the volume, measured from the middle of the plot. */
     fun fromMiddle(at: Vector3) = ontoEasel(at - EASEL, pointing = false)
 
+    /** The same on the table, however it is turned. */
+    fun fromMiddleOfTable(at: Vector3) = ontoTable(at - EASEL, pointing = false)
+
     private fun onto(stand: Stand, v: Vector3, pointing: Boolean): Vector3 {
         val inRoom = Vec(v.x.toDouble(), v.y.toDouble(), v.z.toDouble())
         val moved = if (pointing) stand.followPointer(inRoom) else stand.toGarden(inRoom)
@@ -373,6 +380,9 @@ class Scene(private val models: Models) {
     /** The lawn moves the sun too: pinching anywhere on it is easier than reaching for the sun. */
     fun isSun(entity: Entity) = entity.id == sunBall.id || entity.id == ground.id
 
+    /** The sun itself, which hangs before the garden: whoever points at it does not mean what is behind it. */
+    fun isBall(entity: Entity) = entity.id == sunBall.id
+
     fun isEdge(entity: Entity) = entity.id == rim.id
 
     /** The id of the thing [entity] stands for, if it stands for one. */
@@ -387,7 +397,8 @@ class Scene(private val models: Models) {
         get() = sunBall.position
 
     /** What stands on the table is still from the last garden, and must not be mistaken for this one's. */
-    private var building = false
+    var building = false
+        private set
 
     /** Puts the models of a new garden on the table. */
     suspend fun build(all: List<Thing>, place: Place) {
@@ -574,6 +585,11 @@ class Scene(private val models: Models) {
             mover.shake()
             marks.refuseFor(0.9f, landing.thing)
         }
+    }
+
+    /** [thing] stands fast, and says that it was meant. */
+    fun nod(thing: Thing) {
+        if (!building) things[thing.id]?.mover?.nod(thing.nods(NODS))
     }
 
     /** Shows a move worth trying: the thing calls out, and its new place glows. */

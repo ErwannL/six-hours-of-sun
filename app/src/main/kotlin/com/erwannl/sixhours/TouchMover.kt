@@ -14,6 +14,9 @@ const val LIFT = 0.014f * DRAWN
 private const val GRAVITY = 0.45f * DRAWN
 private const val BOUNCE = 0.42f
 
+/** How far a thing turns that has no room to turn, in degrees. */
+private const val REFUSES = 7f
+
 /** The most a thing leans, in degrees. */
 private const val LEAN = 9f
 
@@ -33,6 +36,9 @@ class Mover(private val entity: Entity, private val lift: Float = LIFT) {
     private var leanX = 0f
     private var leanZ = 0f
     private var shake = 0f
+
+    /** How far it turns when it shakes, in degrees. */
+    private var swing = REFUSES
     private var bob = 0f
     private var bobbing = false
     private var held = false
@@ -78,6 +84,15 @@ class Mover(private val entity: Entity, private val lift: Float = LIFT) {
     /** Refuses to turn. */
     fun shake() {
         shake = 1f
+        swing = REFUSES
+        awake = true
+    }
+
+    /** It was meant, but it stands fast: turns by a hair, so many [degrees], and back. A pinch that trembles asks twice. */
+    fun nod(degrees: Double) {
+        if (shake > 0f || held) return
+        shake = 1f
+        swing = degrees.toFloat()
         awake = true
     }
 
@@ -116,10 +131,10 @@ class Mover(private val entity: Entity, private val lift: Float = LIFT) {
         }
 
         // The top lags behind the foot. A thing at rest in the hand still hangs a little askew.
-        val swing = 1 - exp(-seconds * 9f)
+        val lag = 1 - exp(-seconds * 9f)
         val askew = if (held) 2.5f else 0f
-        leanX += ((-stepZ / seconds * 40f / DRAWN).coerceIn(-LEAN, LEAN) - leanX) * swing
-        leanZ += ((stepX / seconds * 40f / DRAWN + askew).coerceIn(-LEAN, LEAN) - leanZ) * swing
+        leanX += ((-stepZ / seconds * 40f / DRAWN).coerceIn(-LEAN, LEAN) - leanX) * lag
+        leanZ += ((stepX / seconds * 40f / DRAWN + askew).coerceIn(-LEAN, LEAN) - leanZ) * lag
 
         shake = (shake - seconds / 0.45f).coerceAtLeast(0f)
         bob += ((if (bobbing) 1f else 0f) - bob) * (1 - exp(-seconds * 5f))
@@ -136,6 +151,6 @@ class Mover(private val entity: Entity, private val lift: Float = LIFT) {
             return
         }
         entity.position = Vector3(x, rise, z)
-        entity.quaternion = aboutX(leanX) * aboutZ(leanZ) * aboutY(turn + 7f * shake * sin(shake * 28f))
+        entity.quaternion = aboutX(leanX) * aboutZ(leanZ) * aboutY(turn + swing * shake * sin(shake * 28f))
     }
 }

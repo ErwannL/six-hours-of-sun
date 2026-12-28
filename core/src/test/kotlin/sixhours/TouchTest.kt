@@ -55,4 +55,47 @@ class TouchTest {
         assertTrue(TapOrDrag(0.009).apply { add(Vec(0.035, 0.0, 0.0), 3 / 0.9) }.isDrag)
         assertFalse(TapOrDrag(0.009).apply { add(Vec(0.008, 0.0, 0.0), 0.5) }.isDrag)
     }
+
+    private val house = Thing("house", Kind.HOUSE, 0.0, 0.0)
+    private val shed = Thing("shed", Kind.SHED, 0.0, 3.5, movable = true)
+    private val stands = listOf(0.0, 90.0, 180.0, 270.0, 30.0).map { Stand(TIPPED, it) }
+
+    /** Where a look at [at] that nothing stops ends on the lawn, from halfway between [EYES]. */
+    private fun lawnBehind(at: Vec, stand: Stand): Vec {
+        val eye = stand.eye * (1 / METRE_ON_TABLE)
+        return eye + (at - eye) * (eye.y / (eye.y - at.y))
+    }
+
+    @Test
+    fun `whoever points at the wall of a house means the house, from every side`() {
+        for (stand in stands) {
+            val garden = Garden(listOf(house))
+            assertEquals(house, garden.fixedUnder(lawnBehind(Vec(0.0, 1.0, 0.0), stand), stand))
+            // The lawn before it and far beside it is only the lawn.
+            val before = stand.eye.let { Vec(it.x, 0.0, it.z).unit() * 4.2 }
+            assertEquals(null, garden.fixedUnder(before, stand), "$stand")
+        }
+    }
+
+    @Test
+    fun `the lawn behind a thing that can be moved means nothing`() {
+        for (stand in stands) assertEquals(null, Garden(listOf(shed)).fixedUnder(lawnBehind(Vec(0.0, 1.0, 3.5), stand), stand))
+    }
+
+    @Test
+    fun `the nearer of two things is meant, and a bed that is dug in too`() {
+        val stand = Stand(TIPPED, 0.0)
+        val bed = Thing("bed", Kind.BED, 0.0, 3.0, crop = Crop.TOMATO)
+        val garden = Garden(listOf(house, bed))
+        assertEquals(bed, garden.fixedUnder(Vec(0.0, 0.0, 3.0), stand))
+        assertEquals(house, garden.fixedUnder(lawnBehind(Vec(0.0, 2.0, 0.0), stand), stand))
+        val tree = Thing("tree", Kind.TREE, 0.0, 0.0)
+        assertEquals(tree, Garden(listOf(tree)).fixedUnder(lawnBehind(Vec(0.0, Thing.CROWN_HEIGHT, 0.0), stand), stand))
+    }
+
+    @Test
+    fun `a house turns less than a bed when it nods`() {
+        assertEquals(1.5, house.nods(0.08), 0.1)
+        assertTrue(Thing("bed", Kind.BED, 0.0, 0.0).nods(0.08) in 5.0..7.0)
+    }
 }

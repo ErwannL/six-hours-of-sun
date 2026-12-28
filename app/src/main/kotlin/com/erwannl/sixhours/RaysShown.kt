@@ -5,7 +5,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import com.pico.spatial.core.math.Vector3
-import sixhours.EASEL_AT
 import sixhours.TIPPED
 import sixhours.Stand
 import sixhours.bedUnder
@@ -44,11 +43,12 @@ class SunThieves(private val game: Game, private val scene: Scene) {
     /** A short pinch on a thing. True if it turns: a bed first shows its light, and anything else what it takes. */
     fun tapTurns(id: String) = if (isBed(id)) watch.tapTurns(id) else watch.tapTurnsThing(id)
 
-    /** A short pinch on the lawn, at [spot] in the volume. A bed that is dug in cannot be taken, but it can be asked. */
-    fun tappedLawn(spot: Vector3?) {
-        val at = spot?.let { scene.ontoTable(it - EASEL_AT.metres(), pointing = false).inGarden() }
+    /** A short pinch on the lawn, at [spot] in the volume. A bed that is dug in cannot be taken, but it can be asked: then this is true. */
+    fun tappedLawn(spot: Vector3?): Boolean {
+        val at = spot?.let { scene.fromMiddleOfTable(it).inGarden() }
         val bed = at?.let { game.garden.bedUnder(it, scene.stand.sight) }
         if (bed == null) watch.dismiss() else watch.toggle(bed.id)
+        return bed != null
     }
 
     fun tick(seconds: Float) {

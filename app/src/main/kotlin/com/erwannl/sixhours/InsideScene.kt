@@ -86,6 +86,7 @@ import sixhours.sitting
 import sixhours.mistReach
 import sixhours.pageHidesSign
 import sixhours.sizeAfterWaiting
+import sixhours.nods
 import sixhours.softly
 import sixhours.solids
 import sixhours.spoiledBy
@@ -996,6 +997,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         return garden.things.firstOrNull { it.id == id }?.takeIf { it.movable }
     }
 
+    /** What [entity] stands for, if it cannot be moved. */
+    private fun fixedAt(entity: Entity) = garden.things.firstOrNull { !it.movable && things[it.id]?.entity?.id == entity.id }
+
+    /** Whoever taps on what stands fast sees that it was meant. Tells what it is, if it is such a thing. */
+    fun nod(entity: Entity): Thing? = fixedAt(entity)?.also { things[it.id]?.mover?.nod(it.nods(NODS)) }
+
     /** The bed that [entity] stands for, if it is one. */
     fun bedAt(entity: Entity): Thing? = garden.beds.firstOrNull { things[it.id]?.entity?.id == entity.id }
 
@@ -1365,6 +1372,9 @@ internal suspend fun breathe() = delay(1)
 /** The file of a prop in models/. */
 val Prop.model
     get() = name.lowercase()
+
+/** How far the ends of a thing that stands fast move when it is tapped, in metres: less than on the table, for a house is large here. */
+private const val NODS = 0.03
 
 /** Where a pinch can take this, in garden metres around its foot. */
 /** What cannot be moved can be pinched too, and then moves the sun: a hand never reaches through a wall. */

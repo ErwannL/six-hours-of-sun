@@ -728,7 +728,11 @@ private class InsideHand(
             thieves.watch.bed?.let { sounds.play(Sound.PICK, game.garden[it].foot().metres()) }
             return
         }
-        val thing = scene.movableAt(entity) ?: return
+        val thing = scene.movableAt(entity)
+        if (thing == null) {
+            scene.nod(entity)?.let { sounds.play(Sound.PICK, it.foot().metres()) }
+            return
+        }
         val landing = game.garden.turningBeside(spot, thing.id)
         if (landing.free) game.turn(thing.id)
         scene.showTurnOf(thing.id, landing)

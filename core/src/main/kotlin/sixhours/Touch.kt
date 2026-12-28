@@ -31,3 +31,24 @@ class TapOrDrag(private val trembles: Double) {
         if (far > trembles * maxOf(larger, 1.0)) isDrag = true
     }
 }
+
+/**
+ * What the player means who pinches the garden at [spot], if that cannot be moved: the first such thing between their eyes and
+ * [spot]. Nobody knows exactly where they sit, so it has to be the same one from both of [EYES].
+ */
+fun Garden.fixedUnder(spot: Vec, stand: Stand): Thing? =
+    EYES.map { place ->
+        val eye = stand.toGarden(place) * (1 / METRE_ON_TABLE)
+        val way = spot - eye
+        val far = sqrt(way dot way)
+        things.filter { !it.movable }.map { it to it.seenAt(eye, way * (1 / far)) }.filter { it.second < far }.minByOrNull { it.second }?.first
+    }
+        .distinct()
+        .singleOrNull()
+
+/** How far a look goes from [eye] along [ray] before it meets this. For a bed, that is its plants. */
+private fun Thing.seenAt(eye: Vec, ray: Vec) =
+    if (kind == Kind.BED) reach(eye, ray, halfX, halfZ, crop?.tall ?: 0.3) else crossed(eye, ray)?.start ?: Double.MAX_VALUE
+
+/** By how many degrees this turns when its ends move by [far], in metres of the garden: a house by less than a bed. */
+fun Thing.nods(far: Double) = Math.toDegrees(far / maxOf(halfX, halfZ))
