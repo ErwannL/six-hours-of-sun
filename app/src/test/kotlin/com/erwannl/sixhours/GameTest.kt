@@ -39,6 +39,20 @@ class GameTest {
     }
 
     @Test
+    fun `the place of a bed is offered once a garden is solved, until the player has been in one`() {
+        val game = Game()
+        assertNull(game.bedToOffer)
+        game.solve()
+        assertEquals("tomato", game.bedToOffer?.id)
+        game.open(1)
+        assertNull(game.bedToOffer)
+        game.solve()
+        assertNotNull(game.bedToOffer)
+        game.satInBed = true
+        assertNull(game.bedToOffer)
+    }
+
+    @Test
     fun `another date is shown without letting go of the bed in hand`() {
         val game = Game().apply { open(LEVELS.indexOfFirst { it.title == "Home for the winter" }) }
         val (first, second) = game.level.seasons

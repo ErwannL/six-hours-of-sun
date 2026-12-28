@@ -54,7 +54,7 @@ val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, onTour: (() -> Unit)? = null, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, onTour: (() -> Unit)? = null, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
@@ -99,7 +99,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                     SeasonTabs(game)
                     // The first garden waits for its last step, and nobody is hurried while something is in hand.
                     if (game.solved && !game.placing && !steps.showing) {
-                        Solved(game) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
+                        Solved(game, onSeeAs = { if (!opening) onSeeAs(it) }) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
                     } else {
                         Message(game, steps, chosen)
                         Beds(game)

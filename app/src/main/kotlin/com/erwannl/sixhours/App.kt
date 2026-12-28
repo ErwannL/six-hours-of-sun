@@ -59,6 +59,7 @@ class SixHoursApp : Application() {
         Visit.game.resume(saved.getString(LAST_GARDEN, null))
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
         Visit.game.soundOn = saved.getBoolean(SOUND, true)
+        Visit.game.satInBed = saved.getBoolean(SAT_IN_BED, false)
         launch(::sixHours)
     }
 }
@@ -263,6 +264,9 @@ object Visit {
      */
     var teaching by mutableStateOf(false)
 
+    /** The bed that the way in leads to, for whoever asked for its place at the table. None for everybody else. */
+    var toBed: String? = null
+
     /** Asked for on the command line, to look at the full-size garden without a hand on the button. */
     var stepInAtOnce = false
 
@@ -277,6 +281,7 @@ private const val GAME = "game"
 private const val LAST_GARDEN = "last garden"
 private const val PROGRESS = "progress"
 private const val SOUND = "sound"
+private const val SAT_IN_BED = "sat in bed"
 private const val TAG = "SixHours"
 
 /** Writes down where the player is and what they have done so far. */
@@ -287,6 +292,7 @@ fun saveGame(context: Context, game: Game) =
         .putString(LAST_GARDEN, game.saved())
         .putString(PROGRESS, game.progress())
         .putBoolean(SOUND, game.soundOn)
+        .putBoolean(SAT_IN_BED, game.satInBed)
         .apply()
 
 class LaunchActivity : SpatialLaunchActivity() {
@@ -385,9 +391,10 @@ private fun Table() {
     val activity = LocalContext.current.activity()
     val me = remember { TableShown() }
     var opening by remember { mutableStateOf(false) }
-    fun stepInside() {
+    fun stepInside(toBed: String? = null) {
         if (opening) return
         opening = true
+        Visit.toBed = toBed
         me.again = null
         // By the time it has failed, nobody may know any more where it led.
         val toWindow = Visit.atWindow != null
@@ -421,7 +428,7 @@ private fun Table() {
             val missed = Visit.table === me && !Visit.arrived && !Visit.game.touring && !Visit.tour.calledOff
             Visit.tour.steppedBack()
             opening = false
-            if (missed) me.again = WayAgain(toWindow) { if (toWindow) Visit.lookOut() else stepInside() }
+            if (missed) me.again = WayAgain(toWindow) { if (toWindow) Visit.lookOut() else stepInside(toBed) }
         }
     }
     fun goes() {
@@ -510,7 +517,7 @@ private fun Table() {
             stepInside()
         }
     }
-    GardenTable(Visit.game, opening, onStands = { me.stands = true }, onStepInside = ::stepInside)
+    GardenTable(Visit.game, opening, onStands = { me.stands = true }, onSeeAs = { stepInside(it.id) }) { stepInside() }
 }
 
 /** The garden of the game around the player, or the last scene, which comes and goes in the same way. */

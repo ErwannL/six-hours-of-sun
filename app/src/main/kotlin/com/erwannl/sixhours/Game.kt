@@ -143,6 +143,13 @@ class Game {
 
     var soundOn by mutableStateOf(true)
 
+    /** Whether the player has ever been in the place of a bed. Until then a solved garden offers it: see [bedToOffer]. */
+    var satInBed by mutableStateOf(false)
+
+    /** The bed whose place the page offers when all are happy, once. With two dates there is no room for it. */
+    val bedToOffer: Thing?
+        get() = if (satInBed || touring || own || !solved || level.seasons.size > 1 || sun.dayLength == 0.0) null else garden.beds.firstOrNull { it.crop != null }
+
     /** The letter that came with the garden. The player's own garden has none on its page. */
     val letter: Letter?
         get() = if (own) null else letterOf(level)

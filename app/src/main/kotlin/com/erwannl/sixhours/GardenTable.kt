@@ -71,7 +71,7 @@ import sixhours.turning
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
-fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {}, onStepInside: (() -> Unit)? = null) {
+fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {}, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
     val steps = remember { Steps("table") }
     val scene = remember { Scene(Visit.models).also { steps.done("scene") } }
@@ -382,7 +382,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             AttachmentPanel(PANEL) {
                 Box(Modifier.fades { pageAside.seen }.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
                     if (game.touring) TourPage(tour, game, opening)
-                    else Panel(game, firstSteps, opening, thieves.watch.chosen, onTour = { tour.start() }.takeIf { !opening }, onStepInside = onStepInside)
+                    else Panel(game, firstSteps, opening, thieves.watch.chosen, onTour = { tour.start() }.takeIf { !opening }, onSeeAs = onSeeAs, onStepInside = onStepInside)
                 }
             }
             if (lesson != null) AttachmentPanel(NOTE) {

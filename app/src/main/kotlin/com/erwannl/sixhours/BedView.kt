@@ -96,6 +96,7 @@ class BedView(private val game: Game, private val scene: InsideScene, private va
         scene.sitIn(next)
         thieves.seated = next?.id
         bed = next?.id
+        if (next != null && !game.touring) game.satInBed = true
         // The day begins with the sunrise. Back in the garden it is as late as it was.
         // Not if the garden went away meanwhile: see [giveBackHour].
         if (before != null) game.showHour(hourAt(next?.id))

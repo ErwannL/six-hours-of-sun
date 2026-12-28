@@ -37,6 +37,8 @@ import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
 import sixhours.Sun
+import sixhours.Thing
+import sixhours.invitation
 
 /** Three stars, the won ones full and the others empty. */
 @Composable
@@ -47,7 +49,7 @@ fun Stars(won: Int, size: Dp, modifier: Modifier = Modifier) =
 
 /** What takes the place of the brief when everybody is happy: the stars, something true about the sun, and the way on. */
 @Composable
-fun ColumnScope.Solved(game: Game, onNext: () -> Unit) {
+fun ColumnScope.Solved(game: Game, onSeeAs: (Thing) -> Unit = {}, onNext: () -> Unit) {
     val dawn = remember(game.levelIndex) { Animatable(0f) }
     LaunchedEffect(game.levelIndex) { dawn.animateTo(1f, tween(2200, easing = FastOutSlowInEasing)) }
     Column(
@@ -79,7 +81,11 @@ fun ColumnScope.Solved(game: Game, onNext: () -> Unit) {
         }
         // The picture takes the room that is left, if there is enough of it.
         val note = chairNote(game)
+        val bed = game.bedToOffer
         if (note != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Note(note, 100) }
+        else if (bed != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN) { onSeeAs(bed) }
+        }
         else Canvas(
             Modifier.weight(1f).fillMaxWidth().drawWithContent { if (size.height > 44.dp.toPx()) drawContent() }
         ) {

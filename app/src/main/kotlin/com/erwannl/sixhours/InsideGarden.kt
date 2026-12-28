@@ -110,6 +110,9 @@ private const val EYES_COME_DOWN = 1500L
 private const val RAYS_WAIT = 1500L
 private const val PICTURES_WAIT = 5000L
 
+/** How long the player sees the garden from their own place before they get that of a bed, if they asked for it at the table. In milliseconds. */
+private const val LOOKS_ROUND = 2500L
+
 /**
  * The garden from inside, exactly as it was left on the table. Everything that moves there can be moved here too.
  * [made] was made ready while the table was on show. [onShow] is told that it can be seen, and says whether it is
@@ -291,6 +294,12 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
         }
         Visit.steps.done("inside the garden, at $spot")
+        // Whoever asked at the table for the place of a bed sees the garden for a moment, and then as that bed does.
+        val asked = Visit.toBed ?: return@LaunchedEffect
+        Visit.toBed = null
+        delay(LOOKS_ROUND)
+        snapshotFlow { holding || game.placing }.first { !it }
+        sitDown(asked)
     }
     LaunchedEffect(Unit) {
         followSun({ (dawn.on || seat.bed != null) to game.sun }, { dawn.sun ?: game.sun.direction(game.hour) }, scene::moveSun)
@@ -387,7 +396,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     }
     LaunchedEffect(Unit) {
         // The table, which writes the game down otherwise, is not there.
-        snapshotFlow { game.saved() to game.progress() }
+        snapshotFlow { Triple(game.saved(), game.progress(), game.satInBed) }
             .drop(1)
             .collectLatest {
                 delay(300)
