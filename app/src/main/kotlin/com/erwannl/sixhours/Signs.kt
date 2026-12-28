@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
@@ -177,12 +178,15 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
         val wish = bed.crop?.hours ?: return@Box
         if (!sign.shows) return@Box
         val happy = day.hours in wish
+        val secret = game.uncounted
         Canvas(Modifier.fillMaxSize().clip(CircleShape).clickable(onClickLabel = "Show its light") { onPress(bed.id) }) {
             val w = size.width
             drawCircle(Rim)
             drawCircle(Enamel, w * 0.475f)
             arc(Wish, wish.start.toFloat(), wish.endInclusive.toFloat(), 0.435f, 0.045f)
             arc(Track, 0f, ROUND, 0.36f, 0.085f)
+            // Nobody has counted yet: only what it wishes for is known.
+            if (secret) return@Canvas
             arc(Coming, 0f, day.hours.toFloat(), 0.36f, 0.085f)
             // Read while drawing: a sun on the move then only redraws, and lays out nothing.
             arc(Sunny, 0f, day.until(game.hour, game.sun).toFloat(), 0.36f, 0.085f)
@@ -191,10 +195,10 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
             if (happy) tick() else droop()
         }
         Text(
-            "%.1f h".format(Locale.ROOT, day.hours),
-            modifier = Modifier.offset(y = width * 0.10f),
+            if (secret) "?" else "%.1f h".format(Locale.ROOT, day.hours),
+            modifier = Modifier.offset(y = if (secret) 0.dp else width * 0.10f),
             color = Print,
-            fontSize = (width.value * 0.205f).sp,
+            fontSize = (width.value * if (secret) 0.42f else 0.205f).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )

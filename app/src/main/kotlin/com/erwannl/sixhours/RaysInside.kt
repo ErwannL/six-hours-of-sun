@@ -54,7 +54,7 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
 
     /** Follows the game until the garden closes. */
     suspend fun follow() = coroutineScope {
-        launch { snapshotFlow { watch.thieves to game.garden }.collect { (_, garden) -> show(garden) } }
+        launch { snapshotFlow { Triple(watch.thieves, game.garden, game.uncounted) }.collect { (_, garden) -> show(garden) } }
         launch { snapshotFlow { game.hour }.collect { if (rays.isInitialized()) rays.value.showHour(it) } }
         // The tour, or a garden that is solved and has its party.
         launch { snapshotFlow { game.page }.drop(1).collect { watch.dismiss() } }
@@ -86,7 +86,7 @@ class InsideThieves(private val game: Game, private val scene: InsideScene) {
         if (closed) return
         scene.drawPath(game.sun)
         val bed = seated?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
-        scene.path?.ask(bed?.let { game.garden.seenFrom(it, game.sun) } ?: watch.thieves?.spans)
+        scene.path?.ask(bed?.takeIf { !game.uncounted }?.let { game.garden.seenFrom(it, game.sun) } ?: watch.thieves?.spans)
     }
 
     /**

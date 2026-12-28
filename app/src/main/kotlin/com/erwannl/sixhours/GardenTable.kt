@@ -247,7 +247,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         snapshotFlow { hinted(game) to game.levelIndex }
             .collect { (there, _) -> scene.showHint(there) }
     }
-    LaunchedEffect(Unit) { snapshotFlow { game.sun }.collect { scene.drawArc(it) } }
+    LaunchedEffect(Unit) { snapshotFlow { game.sun to game.level.nap }.collect { (sun, nap) -> scene.drawArc(sun, nap) } }
     LaunchedEffect(Unit) {
         // The sun comes up over a table that is still empty, and the shadows are there when the things come.
         val sun = game.sun
@@ -281,6 +281,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     PlaySounds(game, scene, sounds)
     LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = SCALE) }
     LaunchedEffect(Unit) { haptics.feelHappy(game) }
+    LaunchedEffect(Unit) { showNap(game, scene, sounds) }
     LaunchedEffect(Unit) {
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
@@ -292,7 +293,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             .conflate()
             .collect { (garden, sun, placing) ->
                 val map = withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }
-                if (placing) scene.pools.show(lawn.grass, garden, map, game.carried) else scene.pools.hide()
+                if (placing && !game.level.byEye) scene.pools.show(lawn.grass, garden, map, game.carried) else scene.pools.hide()
                 // A bed changes nothing about it.
                 if (map !== shown) scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map) })
                 shown = map
@@ -580,6 +581,7 @@ private class Hand(
         val sun = entity != null && scene.isSun(entity)
         // Nothing there: only the golden day ends, as with any touch. The letter and the page stay as they are.
         if (entity == null || thing == null && !sun && !scene.isEdge(entity)) return moment.skip()
+        if (thing != null && game.guarded(thing.id)) return refuse(thing)
         // The lawn behind a house moves the sun, also for whoever wanted the house.
         haptics.take()
         held = entity
@@ -622,12 +624,24 @@ private class Hand(
             scene.nod(fixed)
             return sounds.play(Sound.PICK, fixed.spot())
         }
+        if (game.guarded(id)) return refuse(game.garden[id])
         if (!thieves.tapTurns(id)) return sounds.play(Sound.PICK, scene.positionOf(entity))
         val landing = game.garden.turning(id)
         val before = game.garden
         game.turn(id)
         scene.showTurnOf(id, landing)
         if (game.garden != before) sounds.play(Sound.TURN, scene.positionOf(entity))
+    }
+
+    /** Somebody guards [thing] at this hour. The page says until when, beside what it takes. */
+    private fun refuse(thing: Thing) {
+        // A pinch that trembles comes as a drag and then as a tap, and is refused once.
+        tappedAt = SystemClock.uptimeMillis()
+        moment.skip()
+        scene.nod(thing)
+        thieves.watch.choose(thing.id)
+        game.putLetterAway()
+        sounds.play(Sound.PICK, thing.spot())
     }
 
     fun drag(step: Offset3D, kind: InteractionKind) {
