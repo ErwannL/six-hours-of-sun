@@ -61,6 +61,7 @@ import sixhours.PANEL_AT
 import sixhours.PANEL_LARGER
 import sixhours.PANEL_PITCH
 import sixhours.PANEL_YAW
+import sixhours.TapOrDrag
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.landing
@@ -541,8 +542,8 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
 
 private fun Thing.spot() = Vec(x, 0.0, z).onTable()
 
-/** A drag shorter than this, in metres, is a tap that trembled. */
-private const val TREMBLE = 0.006f
+/** A hand that stays this near to where it began, in metres, trembles and drags nothing. */
+private const val TREMBLE = 0.006
 
 /** How long after a drag a tap still belongs to it, in milliseconds. */
 private const val AFTER_DRAG = 300L
@@ -566,7 +567,7 @@ private class Hand(
         get() = held != null
     private var page = 0
     private var at = Vector3.ZERO
-    private var travel = 0f
+    private val way = TapOrDrag(TREMBLE)
     private var releasedAt = 0L
     private var tappedAt = 0L
 
@@ -576,7 +577,7 @@ private class Hand(
         haptics.take()
         held = entity
         page = game.page
-        travel = 0f
+        way.begin()
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
         // Out of the hand of light, from where that had it.
@@ -602,7 +603,7 @@ private class Hand(
 
     fun tap(entity: Entity, spot: Offset3D) {
         // The end of a drag can look like a tap, and must not turn what was just put down.
-        if (travel > TREMBLE && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
+        if (way.isDrag && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
         // One pinch that trembles is not two, and must not cost two moves.
         val now = SystemClock.uptimeMillis()
         if (now - tappedAt < TWICE) return
@@ -627,7 +628,7 @@ private class Hand(
         // A thing held in the fingers goes where they go; one held by a glance or a ray follows the aim.
         val pointing = !sun && kind != InteractionKind.DirectPinch && kind != InteractionKind.Poke
         val moved = inVolume(step) ?: return
-        travel += moved.length()
+        way.add(moved.asVec())
         if (scene.isEdge(entity)) {
             val next = at + scene.ontoEasel(moved, pointing)
             scene.swingTable(swing(at.asVec(), next.asVec(), TOO_CLOSE))
@@ -639,7 +640,7 @@ private class Hand(
             val before = game.hour
             game.dragSun(at.onSunPath(), scene.eyeOnSunPath)
             haptics.sunWent(before, game.hour)
-            if (travel > TREMBLE) onSunMoved()
+            if (way.isDrag) onSunMoved()
         } else {
             val id = thingOf(entity)?.id ?: return
             val spot = at.inGarden()

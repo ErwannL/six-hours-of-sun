@@ -63,6 +63,7 @@ import sixhours.GroundAim
 import sixhours.Season
 import sixhours.Spot
 import sixhours.Stretched
+import sixhours.TapOrDrag
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.bedToTry
@@ -546,8 +547,8 @@ private fun BedSign(game: Game, id: String, spot: Spot) {
 
 private fun Thing.foot() = Vec(x, 0.0, z)
 
-/** A drag shorter than this, in metres, is a tap that trembled. */
-private const val TREMBLE = 0.03
+/** A hand that stays this near to where it began, in metres, trembles and drags nothing. */
+private const val TREMBLE = 0.009
 
 /** How long after a drag a tap still belongs to it, in milliseconds. */
 private const val AFTER_DRAG = 300L
@@ -597,7 +598,7 @@ private class InsideHand(
     private var pull = 1.0
     private var stretched = Stretched()
     private var lastHand: Vec? = null
-    private var travel = 0.0
+    private val way = TapOrDrag(TREMBLE)
     private var releasedAt = 0L
     private var tappedAt = 0L
 
@@ -607,7 +608,7 @@ private class InsideHand(
         release()
         busy = true
         haptics.take()
-        travel = 0.0
+        way.begin()
         this.kind = kind
         // Nobody carries a shed that is three times as large: from the place of a bed only the sun can be moved.
         val his = scene.view === spot && entity != null && chair.feels(entity)
@@ -645,13 +646,13 @@ private class InsideHand(
         if (!busy) return
         val given = (convert(step) ?: return) - (convert(Offset3D(0f, 0f, 0f)) ?: return)
         val moved = if (kind == InteractionKind.GazePinch) scene.head.pinched(given) else given
-        travel += moved.length()
         if (kind == InteractionKind.GazePinch) stretched.add(moved.length(), wayOfHand(by))
-        // The rays are for looking. Not sooner: a tap that trembles begins as a drag, and it may be the second one.
-        if (travel > TREMBLE) thieves.watch.dismiss()
-        val id = held
         // A system that tells only of the hand itself: it swings what it holds from the lap.
         val swing = if (kind == InteractionKind.GazePinch && !stretched.isSo) ARM.toDouble() else reach
+        way.add(moved, larger = swing / ARM)
+        // The rays are for looking. Not sooner: a tap that trembles begins as a drag, and it may be the second one.
+        if (way.isDrag) thieves.watch.dismiss()
+        val id = held
         if (id == null) {
             val before = game.hour
             game.pushSun(scene.view.toGarden(moved * (pull / swing)), scene.view.toGarden(scene.head.ahead), scene.view.toGarden(Vec(0.0, 0.0, -1.0)))
@@ -688,7 +689,7 @@ private class InsideHand(
         busy = false
         haptics.letGo()
         releasedAt = SystemClock.uptimeMillis()
-        Log.i(TAG, "inside: let go of ${held ?: "the sun"} after $travel m, reach $reach, ${if (stretched.isSo) "stretched" else "as the hand"}, at ${game.hour} h")
+        Log.i(TAG, "inside: let go of ${held ?: "the sun"} after ${way.farthest} m, reach $reach, ${if (stretched.isSo) "stretched" else "as the hand"}, at ${game.hour} h")
         val id = held ?: return
         held = null
         if (id == CHAIR) {
@@ -704,13 +705,13 @@ private class InsideHand(
 
     /** Whether a tap now is one, and not the end of a drag. */
     val steady
-        get() = travel <= TREMBLE || !busy && SystemClock.uptimeMillis() - releasedAt >= AFTER_DRAG
+        get() = !way.isDrag || !busy && SystemClock.uptimeMillis() - releasedAt >= AFTER_DRAG
 
     /** A bed first shows its light. Then a quarter turn, for as much as there is room. */
     fun tap(entity: Entity) {
         // The end of a drag can look like a tap.
         val now = SystemClock.uptimeMillis()
-        if (travel > TREMBLE && (busy || now - releasedAt < AFTER_DRAG)) return
+        if (way.isDrag && (busy || now - releasedAt < AFTER_DRAG)) return
         // One pinch that trembles is not two: the second would turn what the first has asked about.
         if (now - tappedAt < TWICE) return
         tappedAt = now
