@@ -345,7 +345,8 @@ class Game {
     fun progress(): String =
         kept?.progress ?: done.copy(
                 playing = if (own) null else level.title to moves,
-                days = if (dayCount == DayCount()) null else dayCount.days to !uncounted,
+                // Always, where there are no numbers: only an older version left them out, see [recount].
+                days = if (level.byEye) dayCount.days to !uncounted else null,
                 // One that was never opened is not worth writing down.
                 own = (if (own) mine.copy(garden = garden) else mine).takeIf { it != OwnGarden() },
             )

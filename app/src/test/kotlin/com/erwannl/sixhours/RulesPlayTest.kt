@@ -167,6 +167,17 @@ class RulesPlayTest {
     }
 
     @Test
+    fun `a garden solved before, and right again, still waits for its day when the app was closed`() {
+        val game = Game().apply { open(byEye) }
+        game.arrange(game.level.solvedOnce())
+        game.dayPassed(game.garden)
+        game.open(0)
+        game.open(byEye)
+        game.arrange(game.level.solvedOnce())
+        for (first in listOf(false, true)) again(game, first).let { assertTrue(it.uncounted && !it.solved) }
+    }
+
+    @Test
     fun `the tour leaves the days alone`() {
         val game = Game().apply { open(byEye) }
         game.drag("mint", 2.0, -4.0)
