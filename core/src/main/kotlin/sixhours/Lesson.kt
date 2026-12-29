@@ -104,13 +104,14 @@ const val PATIENCE = 20.0
 /** Before the bed is shown the sun goes to an hour at which its two places differ most. */
 const val TO_MORNING = 1.3
 
-private const val COMES = 1.0
-private const val TAKES = 0.4
-private const val GOES = 3.0
+// Slow enough to be followed while it shows something, and quick when it only tidies up: the player waits for their turn.
+private const val COMES = 0.8
+private const val TAKES = 0.3
+private const val GOES = 2.4
 private const val STAYS = 1.5
-private const val RETURNS = 2.0
-private const val LETS_GO = 0.4
-private const val LEAVES = 0.6
+private const val RETURNS = 1.4
+private const val LETS_GO = 0.3
+private const val LEAVES = 0.4
 
 /** How long the ghost hand takes to show one thing, from coming to being gone. */
 const val GHOST_TAKES = COMES + TAKES + GOES + STAYS + RETURNS + LETS_GO + LEAVES

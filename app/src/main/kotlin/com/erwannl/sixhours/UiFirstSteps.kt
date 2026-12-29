@@ -162,11 +162,11 @@ private val NOTE_HEIGHT = (NOTE_HIGH * DOTS_PER_METRE / PANEL_LARGER).dp
 internal fun wordsOf(part: LessonPart, tried: Boolean, lost: Boolean = false): Pair<String, String> =
     when (part) {
         LessonPart.WAITS -> "Good morning" to "The garden is waking up."
-        LessonPart.SHOWS_SUN -> "Watch the hand" to "It pulls the sun to the morning, and light reaches the bed."
+        LessonPart.SHOWS_SUN -> "Watch, or take the sun yourself" to "The hand pulls the sun back, and light reaches the bed."
         LessonPart.SUN_IS_YOURS ->
             if (lost) "Too far to reach?" to "Point at the sun, hold a pinch or the trigger, and pull."
             else "Your turn" to "Take the sun, and pull it along its path."
-        LessonPart.SHOWS_BED -> "Watch the hand" to "It carries the bed out of the shade."
+        LessonPart.SHOWS_BED -> "Watch, or take the bed yourself" to "The hand carries the bed out of the shade."
         LessonPart.BED_IS_YOURS ->
             if (tried) "Almost" to "Tomatoes ask for six hours of sun. Try another place."
             else if (lost) "Too far to reach?" to "Point at the bed, hold a pinch or the trigger, and pull."

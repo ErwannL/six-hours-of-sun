@@ -144,6 +144,15 @@ class LessonTest {
     }
 
     @Test
+    fun `nobody waits long for their turn`() {
+        val lesson = Lesson()
+        // From the garden that stands to the sun, and from the sun to the bed.
+        assertTrue(lesson.play(quiet) + lesson.play(quiet) < 10)
+        assertTrue(lesson.play(quiet.copy(sunMoved = true)) + lesson.play(quiet.copy(sunMoved = true)) < 10)
+        assertEquals(LessonPart.BED_IS_YOURS, lesson.part)
+    }
+
+    @Test
     fun `what it shows is true`() {
         fun lit(garden: Garden, hour: Double) = garden["tomato"].bedPoints().count { garden.isLit(it, sun.direction(hour)) }
         // The shadow leaves the bed when the sun is pulled, and is back at the end.

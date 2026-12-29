@@ -11,7 +11,7 @@ class LessonWordsTest {
         for (part in LessonPart.entries - LessonPart.OVER) for (tried in listOf(false, true)) {
             val (who, what) = wordsOf(part, tried)
             assertTrue(what.length in 1..62, what)
-            assertEquals(part == LessonPart.SHOWS_SUN || part == LessonPart.SHOWS_BED, who == "Watch the hand", "$part")
+            assertEquals(part == LessonPart.SHOWS_SUN || part == LessonPart.SHOWS_BED, who.startsWith("Watch, or take the "), "$part")
             if (part == LessonPart.SUN_IS_YOURS || part == LessonPart.BED_IS_YOURS && !tried) assertEquals("Your turn", who)
         }
     }
@@ -24,7 +24,7 @@ class LessonWordsTest {
             assertTrue("pinch" in what && "trigger" in what && what.length <= 62, what)
         }
         assertEquals("Almost", wordsOf(LessonPart.BED_IS_YOURS, tried = true, lost = true).first)
-        assertEquals("Watch the hand", wordsOf(LessonPart.SHOWS_BED, tried = false, lost = true).first)
+        assertEquals("Watch, or take the bed yourself", wordsOf(LessonPart.SHOWS_BED, tried = false, lost = true).first)
     }
 
     @Test

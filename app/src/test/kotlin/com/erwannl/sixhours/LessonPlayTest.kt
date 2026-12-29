@@ -304,7 +304,7 @@ class LessonPlayTest {
 
     @Test
     fun `the bed can be taken out of the hand of light, and then it is the player's`() {
-        for (tenth in 0..95 step 3) {
+        for (tenth in 0..80 step 3) {
             val play = Play()
             var shown = 0
             var taken = false
