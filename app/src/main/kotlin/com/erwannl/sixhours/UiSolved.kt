@@ -115,7 +115,8 @@ private fun DrawScope.noon(sun: Sun, part: Float) {
     val ground = size.height - 6.dp.toPx()
     val middle = Offset(size.width / 2, ground)
     val reach = minOf(size.width * 0.38f, 190.dp.toPx())
-    val high = (ground - 18.dp.toPx()) * sin(noonHeight(sun)).toFloat()
+    // A sun that is straight above keeps its glow below the words over it.
+    val high = minOf((ground - 18.dp.toPx()) * sin(noonHeight(sun)).toFloat(), ground - 28.dp.toPx())
     // From the horizon on the left to straight above the middle.
     fun at(p: Float): Offset {
         val angle = p * PI.toFloat() / 2

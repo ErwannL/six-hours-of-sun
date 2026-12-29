@@ -93,7 +93,7 @@ internal fun Strip(gap: Int = ONE_DATE.gap, lines: @Composable ColumnScope.() ->
 /** One line to read on the strip. It has room for two of 17 letters. */
 @Composable
 internal fun StripLine(words: String, color: Color) =
-    Sentence(words, Modifier.fillMaxWidth(), color = color, weight = FontWeight.Bold, lines = 2, largest = 24, smallest = 20, align = TextAlign.Center)
+    Sentence(words, Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = color, weight = FontWeight.Bold, lines = 2, largest = 24, smallest = 20, align = TextAlign.Center)
 
 /** The hour, which is also what lets the day go by. On its own, so that nothing else is drawn again for every step of the sun. */
 @Composable

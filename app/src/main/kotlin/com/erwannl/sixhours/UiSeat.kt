@@ -87,11 +87,11 @@ fun SeatCard(shaded: Boolean, modifier: Modifier) =
         Box(Modifier.width(68.dp), contentAlignment = Alignment.Center) { Sketch(CHAIR_DRAWN, Modifier.size(50.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words("You, in your chair", 24, weight = FontWeight.Bold, book = true)
-            Words("ask for shade at noon", 20, color = InkSoft)
+            Words("ask for shade at noon", 22, color = InkSoft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Sketch(if (shaded) CHECK else SUN, Modifier.size(24.dp), if (shaded) Leaf else Rust)
-            Words(if (shaded) "in the shade" else "in the sun", 20, color = if (shaded) Leaf else Rust, weight = FontWeight.Bold)
+            Words(if (shaded) "in the shade" else "in the sun", 22, color = if (shaded) Leaf else Rust, weight = FontWeight.Bold)
         }
     }
 

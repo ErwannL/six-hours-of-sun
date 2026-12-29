@@ -110,9 +110,10 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: () -> Double, detail: Detai
             Box(Modifier.width(MARGIN), contentAlignment = Alignment.Center) {
                 Sketch(drawingOf(crop), Modifier.size(if (detail == Detail.FULL) 66.dp else 50.dp))
             }
-            Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.FULL) 4.dp else 3.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Words(crop.label, 24, weight = FontWeight.Bold, book = true)
+            Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.FULL) 4.dp else 0.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Strawberries leave less room for what they ask for.
+                    Words(crop.label, if (crop.label.length > 10) 22 else 24, weight = FontWeight.Bold, book = true)
                     Words(crop.wish, 22, Modifier.weight(1f), color = InkSoft)
                     Words(hours(day), 24, color = mood.color, weight = FontWeight.Bold)
                     MoodWords(mood, 22)
@@ -175,7 +176,7 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
             val to = at(room.endInclusive)
             val sides = if (now in from..to) listOf(from to now - 3.dp.toPx(), now + 3.dp.toPx() to to).sortedByDescending { (a, b) -> b - a } else listOf(from to to)
             val (left, right) = sides.first()
-            val fits = words.firstOrNull { it.size.width + 4.dp.toPx() <= right - left } ?: continue
+            val fits = words.firstOrNull { it.size.width + 8.dp.toPx() <= right - left } ?: continue
             drawText(fits, topLeft = Offset(left + (right - left - fits.size.width) / 2, (size.height - fits.size.height) / 2))
         }
         night(0f, rise)

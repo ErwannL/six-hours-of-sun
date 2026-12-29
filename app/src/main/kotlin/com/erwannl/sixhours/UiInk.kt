@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,7 +90,7 @@ fun Words(
     align: TextAlign = TextAlign.Start,
 ) =
     Text(
-        text,
+        if (lines > 1) text.together() else text,
         modifier = modifier,
         color = color,
         fontSize = size.sp,
@@ -99,7 +100,11 @@ fun Words(
         maxLines = lines,
         overflow = TextOverflow.Ellipsis,
         textAlign = align,
+        style = if (lines > 1) LocalTextStyle.current.merge(EVEN) else LocalTextStyle.current,
     )
+
+/** Lines of about the same length, so that no word is left alone on the last one. */
+internal val EVEN = TextStyle(lineBreak = LineBreak.Heading)
 
 /** Something to be read in peace: as large as fits into so many [lines], from [largest] down to [smallest]. */
 @Composable
@@ -112,24 +117,27 @@ fun Sentence(
     largest: Int = BODY,
     smallest: Int = 22,
     align: TextAlign = TextAlign.Start,
+    book: Boolean = false,
 ) {
-    val whole = remember(text) { text.replace(NUMBER, "$1\u00A0") }
+    val whole = remember(text) { text.together() }
     BoxWithConstraints(modifier, contentAlignment = if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart) {
         val measurer = rememberTextMeasurer()
-        val style = LocalTextStyle.current
+        val style = LocalTextStyle.current.merge(EVEN)
         val size =
-            remember(whole, constraints, largest, smallest, lines, weight) {
+            remember(whole, constraints, largest, smallest, lines, weight, book) {
                 val room = Constraints(maxWidth = constraints.maxWidth)
                 (largest downTo smallest).firstOrNull { size ->
-                    val drawn = measurer.measure(whole, style.merge(TextStyle(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.26f).sp)), constraints = room)
+                    val drawn = measurer.measure(whole, style.merge(TextStyle(fontSize = size.sp, fontWeight = weight, fontFamily = if (book) FontFamily.Serif else null, lineHeight = (size * 1.26f).sp)), constraints = room)
                     drawn.lineCount <= lines && drawn.size.height <= constraints.maxHeight
                 } ?: smallest
             }
-        Words(whole, size, color = color, weight = weight, lines = lines + 1, align = align)
+        Words(whole, size, color = color, weight = weight, book = book, lines = lines + 1, align = align)
     }
 }
 
 /** A number and what it counts stay on one line. */
+private fun String.together() = replace(NUMBER, "$1\u00A0")
+
 private val NUMBER = Regex("([0-9]) ")
 
 /** The size of a sentence on a page: 20 thousandths of the distance it is read from. Labels have 22, which leaves their capitals two thirds of a degree. */

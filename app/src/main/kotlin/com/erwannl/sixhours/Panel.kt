@@ -166,8 +166,7 @@ private fun Header(
             val number = if (game.own) "" else "${game.levelIndex + 1}. "
             Words("$number$where$date", 22, color = BrassInk, weight = FontWeight.SemiBold)
             // A long title is written smaller rather than cut.
-            val size = if (level.title.length <= 18) 32 else if (onStepInside == null) 29 else 26
-            Words(level.title, size, weight = FontWeight.Bold, book = true)
+            Sentence(level.title, weight = FontWeight.Bold, lines = 1, largest = 32, smallest = 24, book = true)
         }
         if (bare) {
             // At the very first start, beside the first lesson: whoever wants to play just goes on.
@@ -187,7 +186,7 @@ private fun StepInside(opening: Boolean, quiet: Boolean, onClick: () -> Unit) =
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Words(
-            if (opening) "Opening the\ngarden..." else "Step into\nthe garden",
+            if (opening) "Opening\nthe garden" else "Step into\nthe garden",
             22,
             Modifier.weight(1f),
             color = if (opening || quiet) Leaf else PaperLight,
@@ -206,7 +205,7 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
         chosen != null && chosen.id != hint?.thingId -> Sentence(chosen.inWords(game.days.getValue(game.season), game.level.nap?.refusal?.takeIf { game.guarded(chosen.id) }), weight = FontWeight.SemiBold)
         hint != null ->
             Row(
-                Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = if (game.fewLines < 3) 3.dp else 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -294,7 +293,7 @@ fun ColumnScope.Beds(game: Game) =
 private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> Unit) {
     val scope = rememberCoroutineScope()
     var thinking by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         val even = Modifier.weight(1f)
         Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, enabled = game.sun.dayLength > 0, wanted = wanted, onClick = onPlay)
         Tool(UNDO, "Undo", even, enabled = game.canUndo) { game.undo() }
