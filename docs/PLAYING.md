@@ -7,6 +7,9 @@ Everything the game does, for whoever wants to know more than the [README](../RE
 - **The box.** The garden on the table stands in an old seed box. When the game starts, its lid opens and the garden comes up while the sun
   rises: about two and a half seconds the first time, one second later on. Take anything, and it is open at once.
 - **The sun.** Drag it along its rail of brass, which has a mark for each hour. It carries the hour.
+- **Your room.** At noon it is as it is. Towards evening amber light spreads behind the table, and when the sun touches the horizon that part of your room
+  sinks into blue dusk: stars come out, the windows of the house shine on the grass, and fireflies are about. Pull the sun back, and the room is clear again. The armchair
+  at the foot of the page turns this off. It is also off if animations are turned off for the whole headset.
 - **The letter.** Each garden comes with one, which opens beside the model. Take the sun or anything else and it folds
   itself away. It stands there to be read again, and opens once more with an answer when the garden is solved.
 - **The garden.** Drag what can be moved. While you hold it, the grass sinks into dusk, and gold light lies

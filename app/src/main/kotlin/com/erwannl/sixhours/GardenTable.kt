@@ -262,6 +262,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             }
     }
     LaunchedEffect(Unit) { thieves.follow() }
+    LaunchedEffect(Unit) { roomTakesHour(context, game, scene, { snapshotFlow { standing >= 0 && painted && dawn == null }.first { it } }) { openingNow || Visit.rising || Visit.shrinking || Visit.inside } }
     PlaySounds(game, scene, sounds)
     LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = SCALE) }
     LaunchedEffect(Unit) { haptics.feelHappy(game) }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -332,7 +333,12 @@ private fun Tools(game: Game) {
         }
         // Without a goal there is nothing to give a hint about.
         if (!game.own && !game.solved) HintTool(game)
-        SmallTool(if (game.soundOn) SOUND_ON else SOUND_OFF, if (game.soundOn) "Sound" else "Muted", bare = true) { game.soundOn = !game.soundOn }
+        // Close together: with "Undo", "Reset" and "Where?" beside them there is not a hair to spare.
+        Row {
+            val context = LocalContext.current
+            SmallTool(if (RoomDusk.on) ROOM_ON else ROOM_OFF, if (RoomDusk.on) "The room follows the sun" else "The room stays bright", bare = true) { RoomDusk.turn(context) }
+            SmallTool(if (game.soundOn) SOUND_ON else SOUND_OFF, if (game.soundOn) "Sound" else "Muted", bare = true) { game.soundOn = !game.soundOn }
+        }
     }
 }
 

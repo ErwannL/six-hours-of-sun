@@ -1,0 +1,123 @@
+package sixhours
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class RoomDuskTest {
+    private val days = LEVELS.flatMap { level -> level.seasons.map { Sun(level.place.latitude, it.dayOfYear) } }
+
+    private fun Sun.eveningAt(hour: Double) = evening(direction(hour).y, direction(12.0).y)
+
+    @Test
+    fun `at noon the room is left alone, in every garden and on every date`() {
+        for (sun in days) for (hour in listOf(11.0, 11.5, 12.0, 12.5, 13.0)) {
+            val look = roomLook(sun.eveningAt(hour))
+            assertEquals(0.0, look.solid + look.ember + look.night, "${sun.latitude} at $hour")
+        }
+        for (latitude in -80..80) assertEquals(0.0, Sun(latitude.toDouble(), 355).eveningAt(12.0), 1e-9)
+    }
+
+    @Test
+    fun `where the sun sets it ends in blue dusk, and never darker`() {
+        for (sun in days.filter { !it.neverSets }) {
+            val look = roomLook(sun.eveningAt(sun.sunset))
+            assertEquals(DARKEST, look.solid, 1e-6)
+            assertEquals(1.0, look.night, 1e-6)
+            assertTrue(look.veil.b > 2 * look.veil.r)
+        }
+        for (i in 0..1000) assertTrue(roomLook(i / 1000.0).solid <= 0.6 + 1e-9)
+    }
+
+    @Test
+    fun `half past five in the first garden is amber, without stars`() {
+        val look = roomLook(days[0].eveningAt(17.5))
+        assertTrue(look.solid in 0.25..0.45 && look.veil.r > 2 * look.veil.b && look.ember > 0.5 && look.night == 0.0, "${look.solid} ${look.veil} ${look.ember} ${look.night}")
+    }
+
+    @Test
+    fun `it grows with the evening and has no steps`() {
+        val looks = (0..1000).map { roomLook(it / 1000.0) }
+        for ((a, b) in looks.zipWithNext()) {
+            assertTrue(b.solid >= a.solid && b.night >= a.night)
+            assertTrue(b.solid - a.solid < 0.004 && abs(b.ember - a.ember) < 0.007 && b.night - a.night < 0.015)
+            for (c in 0..2) assertTrue(abs(b.veil[c] - a.veil[c]) < 0.007)
+        }
+    }
+
+    @Test
+    fun `however fast the sun goes, the room follows softly, never swings back, and comes to rest`() {
+        for (frame in listOf(1 / 90.0, 1 / 60.0, 1 / 30.0, 0.1)) {
+            val room = RoomEvening()
+            var last = 0.0
+            var speed = 0.0
+            var time = 0.0
+            while (room.now < 1.0) {
+                val now = room.tick(1.0, frame)
+                val next = (now - last) / frame
+                assertTrue(now >= last && next <= EVENING_FALLS + 1e-9)
+                if (now < 1.0) assertTrue(abs(next - speed) <= EVENING_FALLS * (1 - Math.exp(-10 * frame)) + 1e-9, "$frame: from $speed to $next")
+                speed = next
+                last = now
+                time += frame
+                assertTrue(time < 8)
+            }
+            assertTrue(time > 3)
+            while (room.now > 0) assertTrue(room.tick(0.0, frame) <= last).also { last = room.now }
+            repeat(10) { assertEquals(0.0, room.tick(0.0, frame)) }
+        }
+    }
+
+    @Test
+    fun `the dusk is whole in the volume, and gone at its rim`() {
+        for (i in 0 until 72) for (part in listOf(0.0, 0.25, 0.5, 0.75, 1.0)) {
+            val angle = 2 * PI * i / 72
+            val (right, up) = part * cos(angle) to part * sin(angle)
+            val at = bowl(right, up)
+            assertTrue(roomAround(at) > 0.005, "$at")
+            // It really ends in that direction, and lies on the bowl rather than where the search began.
+            assertTrue(roomAround(at) < 0.3, "$right $up: $at")
+            if (part == 1.0) assertEquals(0.0, veilAt(right, up) + emberAt(right, up), 1e-6)
+        }
+        assertEquals(1.0, veilAt(0.0, 0.0))
+    }
+
+    @Test
+    fun `the garden stands before the dusk, whichever way it is turned`() {
+        for (turn in 0 until 360 step 5) for (x in listOf(-5.0, 0.0, 5.0)) for (z in listOf(-5.0, 0.0, 5.0)) for (y in listOf(0.0, 3.0)) {
+            val at = EASEL_AT + Stand(TIPPED, turn.toDouble()).toRoom(Vec(x, y, z) * METRE_ON_TABLE)
+            val away = at - BOWL_EYE
+            val right = away.x / -away.z / 0.88
+            val up = away.y / -away.z / 0.535
+            if (hypot(right, up) > 1) continue
+            assertTrue(at.z > bowl(right, up).z, "turned $turn, $x $y $z")
+        }
+    }
+
+    @Test
+    fun `stars and fireflies are whole, also while they drift`() {
+        assertEquals(46, STARS.size)
+        for (it in STARS) assertTrue(roomAround(it.at) > 3 * it.size, "${it.at}")
+        for (it in FIREFLIES) assertTrue(roomAround(it.at) > 3 * it.size + DRIFTS, "${it.at}")
+    }
+
+    @Test
+    fun `the light of the windows lies on the lawn`() {
+        val houses =
+            LEVELS.flatMap { it.garden.things }.filter { it.kind == Kind.HOUSE } +
+                listOf(false, true).flatMap { turned -> listOf(-2.0, 0.0, 2.0).flatMap { x -> listOf(-2.0, 0.0, 2.0).map { Thing("h", Kind.HOUSE, x, it, turned) } } }
+        for (house in houses.filter { it.fits() }) for (it in house.windowLight()) {
+            val turn = Math.toRadians(it.turn)
+            val end = it.at + Vec(sin(turn), 0.0, cos(turn)) * it.deep
+            assertTrue(abs(end.x) <= PLOT / 2 && abs(end.z) <= PLOT / 2, "$house: $end")
+            // It goes away from the house.
+            assertTrue(hypot(end.x - house.x, end.z - house.z) > hypot(it.at.x - house.x, it.at.z - house.z))
+        }
+        for (i in -10..10) assertEquals(0.0, windowLightAt(i / 10.0, 0.0) + windowLightAt(i / 10.0, 1.0) + windowLightAt(1.0, 0.5), 1e-9)
+    }
+}

@@ -195,6 +195,9 @@ class Scene(private val models: Models) {
     private var loose: String? = null
     private var label: Entity? = null
     private var sunNow = Vec(0.0, 1.0, 0.0)
+    val sunAt
+        get() = sunNow
+
     private val trail = SunTrail(paint.spark)
 
     /** What the garden stands in, and the lid of it. */
