@@ -134,6 +134,29 @@ class ShortVisitTest {
     }
 
     @Test
+    fun `left while the garden opens, the table has the player at once, but not on the way back`() {
+        val visit = Visit.short
+        try {
+            visit.start()
+            assertEquals(Visit.game.level.garden to LEVELS[0].place, Visit.game.waiting)
+            visit.steppingInside()
+            Visit.inside = true
+            assertFalse(Visit.inVain)
+            visit.stop()
+            assertTrue(Visit.inVain)
+            assertFalse(Visit.arrive())
+            Visit.shrinking = true
+            assertFalse(Visit.inVain)
+        } finally {
+            Visit.inside = false
+            Visit.shrinking = false
+            visit.tidyUp()
+            visit.steppedBack()
+        }
+        assertNull(Visit.game.waiting)
+    }
+
+    @Test
     fun `whoever leaves after a garden did not open calls off nothing`() {
         val visit = ShortVisit(Game())
         visit.start()

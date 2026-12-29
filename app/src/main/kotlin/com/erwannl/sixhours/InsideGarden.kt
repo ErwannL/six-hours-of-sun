@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -169,17 +170,23 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val perMetre = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else 84.dp } / SIGN_WIDTH
 
     val tour = Visit.tour
+    /** How far the garden has grown, and what makes it grow. */
+    var grown by remember { mutableDoubleStateOf(0.0) }
+    var wayIn: Job? by remember { mutableStateOf(null) }
     fun leave() {
         if (leaving) return
         leaving = true
+        // Whoever leaves while the garden still grows has seen enough: it gets small again from there.
+        if (!scene.atRest) {
+            wayIn?.cancel()
+            Visit.onTheWay = false
+        }
         playing = false
         hand.release()
         // Nobody could read it here, whatever was taken in hand since.
         if (answered) game.answerComes()
         thieves.watch.dismiss()
         scope.launch {
-            // Whoever leaves while the garden still grows sees it to its end first.
-            while (!scene.atRest) withFrameNanos {}
             // From the place of a bed the way back leads through their own.
             val satInBed = seat.bed != null
             seat.standUp()
@@ -199,7 +206,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 if (satInBed) delay(EYES_COME_DOWN)
                 onLeave()
             }
-            animate(SHRINK) { scene.grow(1 - it) }
+            animate(SHRINK * grown.coerceAtLeast(0.1)) { scene.grow(grown * (1 - it)) }
             animate(LIE_BACK) { scene.straighten(1 - it) }
             Visit.steps.done("the garden is small again")
             // The table may take another second. The garden goes on getting smaller meanwhile, more and more slowly.
@@ -251,6 +258,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         }
     }
     LaunchedEffect(Unit) {
+        wayIn = coroutineContext[Job]
         snapshotFlow { entered }.first { it }
         Visit.steps.done("the stage is open")
         // The first frame that shows everything takes longer than the others.
@@ -283,7 +291,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             Visit.steps.done(if (scene.landed) "the land is there" else "the land comes later")
         }
         met.cancelAndJoin()
-        animate(GROW, scene::grow)
+        animate(GROW) {
+            grown = it
+            scene.grow(it)
+        }
         Visit.steps.done("the garden has grown")
         if (!shown.await()) return@LaunchedEffect
         scene.arrive()

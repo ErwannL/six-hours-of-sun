@@ -77,7 +77,7 @@ fun TourInside(tour: TourGuide, game: Game, scene: InsideScene, seat: BedView, d
         // Until then the table is still there, and this place cannot be left yet.
         snapshotFlow { Visit.arrived }.first { it }
         // Its words hang in the garden, and are not there while it grows.
-        while (!scene.atRest) withFrameNanos {}
+        while (!scene.atRest && tour.on) withFrameNanos {}
         launch { hand.light.load() }
         launch { dawn.fetch() }
         snapshotFlow { tour.on }

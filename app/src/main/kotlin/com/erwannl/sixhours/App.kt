@@ -94,6 +94,13 @@ object Visit {
     /** Whether the player stands in the garden. The table closes when this turns true, the garden when false. */
     var inside by mutableStateOf(false)
 
+    /** Whether a stage with a garden is still there. It may take some time to close, and another one opens only after that. */
+    var stage by mutableStateOf(false)
+
+    /** Whether the garden that is on its way is for nobody any more, while the table still stands. */
+    val inVain
+        get() = inside && !arrived && !shrinking && calledOff
+
     /** Whether the garden can be seen. Until then the table stays, or the player has nothing but an empty room. */
     var arrived by mutableStateOf(false)
 
@@ -376,6 +383,9 @@ private const val GARDEN = "inside"
 /** How long the table has the headset for itself, in milliseconds. */
 private const val IDLE = 3000L
 
+/** The same for a table that comes after a trip: its own sounds and animals still have to come, and the way in is not wanted again so soon. */
+private const val AFTER_A_TRIP = 8000L
+
 /** How long after that its animals and tools wait, so that the garden itself is made first, in milliseconds. */
 private const val GUESTS_LATER = 2500L
 
@@ -434,6 +444,8 @@ private fun Table() {
     val app = LocalContext.current.applicationContext
     val activity = LocalContext.current.activity()
     val me = remember { TableShown() }
+    // Whoever comes from the full-size garden has just been there. On a short visit they go on at once.
+    val back = remember { Visit.shrinking && !Visit.game.visiting }
     var opening by remember { mutableStateOf(false) }
     fun stepInside(toBed: String? = null) {
         if (opening) return
@@ -453,6 +465,8 @@ private fun Table() {
                 withTimeoutOrNull(FIRST_ANSWER) { repeat(2) { withFrameNanos {} } }
                 Visit.steps.done("the table has answered")
                 Visit.prepare(app)
+                // The last one may have been called off, and the system takes its time to close a stage.
+                withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.stage }.first { !it } }
                 if (!Visit.calledOff) {
                     RoomStage.close(navigator)
                     val answer = navigator.openStage(GARDEN, Visit.style)
@@ -497,7 +511,7 @@ private fun Table() {
     }
     LaunchedEffect(Unit) {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
-        delay(IDLE)
+        delay(if (back) AFTER_A_TRIP else IDLE)
         val game = Visit.game
         // Nothing big before the garden stands, however long that takes. Just after the headset was switched on it
         // takes long because memory is short, and with all this on top Android closed the app.
@@ -569,7 +583,8 @@ private fun Table() {
         navigator.closeWindowContainer()
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { me.stands }.first { it }
+        // On the way back the garden's own stage has to go first: there is only one at a time.
+        snapshotFlow { me.stands && !Visit.stage }.first { it }
         if (!Visit.stepInAtOnce) RoomStage.open(navigator)
     }
     LaunchedEffect(Unit) {
@@ -604,8 +619,10 @@ private fun Inside() {
     val atWindow = remember { Visit.atWindow }
     DisposableEffect(Unit) {
         Visit.inside = true
+        Visit.stage = true
         Visit.steps.done("the stage is built")
         onDispose {
+            Visit.stage = false
             Visit.onTheWay = false
             if (Visit.atWindow === atWindow) Visit.turnToWindow(false)
             Visit.arrived = false
@@ -628,6 +645,17 @@ private fun Inside() {
         // The app can also be opened again while the player stands in the garden. Then its table takes a moment.
         withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
         navigator.closeStage()
+    }
+    LaunchedEffect(Unit) {
+        // Whoever left the visit or the tour meanwhile has the table at once, however long the stage takes to close.
+        snapshotFlow { Visit.inVain }.first { it }
+        // The table has to have seen that somebody was on the way.
+        repeat(2) { withFrameNanos {} }
+        if (!Visit.inVain) return@LaunchedEffect
+        scene?.root?.enabled = false
+        Visit.rising = false
+        Visit.inside = false
+        Visit.steps.done("called off, and the table is back")
     }
     LaunchedEffect(Unit) {
         // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
