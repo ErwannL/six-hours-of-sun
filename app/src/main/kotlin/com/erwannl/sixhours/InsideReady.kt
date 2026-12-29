@@ -6,7 +6,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BEHIND_THE_HOUSE
@@ -35,6 +37,8 @@ const val MEADOW = "meadow"
 suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
     while (wanted()) {
         models.leaveOthers(game.level.place)
+        // Whoever comes before it is here has the meadow on its way while all the rest is worked out.
+        if (mayComeEarly(game, models)) models.start(listOf(MEADOW))
         val spot = if (game === Visit.atWindow) BEHIND_THE_HOUSE else withContext(Dispatchers.Default) { game.level.arrival(game.garden, game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
@@ -60,17 +64,32 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
     return null
 }
 
+/**
+ * Whether the land may be on its way before the small garden is made. Its things must stand on the table already, or they would
+ * wait behind it. While memory is short everything comes one by one, and in the order in which it is seen.
+ */
+private fun mayComeEarly(game: Game, models: Models) =
+    models.has(game.garden.things.flatMap { modelsOf(it, game.level.place) }.map(models::onTable)) && !Memory.short && !Memory.justStarted
+
 /** Whether this is still the garden of [game]. */
 fun InsideScene.shows(game: Game) = garden == game.garden && place == game.level.place && ready === game.sun
 
 /** How long the finer lawn waits once the player has arrived, in milliseconds. */
 private const val LAWN_WAITS = 5000L
 
+/** Nothing, unless the player is on the way into the garden: then until some time after that. */
+private suspend fun untilArrived() {
+    currentCoroutineContext().ensureActive()
+    if (!Visit.onTheWay) return
+    while (Visit.onTheWay) delay(200)
+    delay(LAWN_WAITS)
+}
+
 /** The lawn blade by blade, in place of the quick picture that is there before. False if that came too late: the garden or its date has changed. */
 suspend fun InsideScene.refine(context: Context, game: Game): Boolean {
     val painted = game.garden
     val day = game.sun
-    val lawn = Visit.lawn.paint(context, painted, day, if (entered) FINE else FINEST)
+    val lawn = Visit.lawn.paint(context, painted, day, wide = { if (entered) FINE else FINEST }, rest = ::untilArrived)
     if (closed || game.garden.casting != painted.casting || game.sun !== day) return false
     showLawn(lawn)
     return true
@@ -142,6 +161,8 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             if (fine != null) showLawn(fine)
             else showGround(coarse ?: withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) })
             steps.done("sky and ground")
+            // What the way in waits for longest. The pictures that were needed first are done, so it holds up none of them.
+            if (mayComeEarly(game, models)) models.start(listOf(MEADOW, place.country, place.border))
             loaded.await()
             steps.done("models")
             build()
