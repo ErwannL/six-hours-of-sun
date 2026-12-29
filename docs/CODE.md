@@ -49,3 +49,5 @@ It can be started in one place, after `adb shell am force-stop com.erwannl.sixho
 | `--ez window true` | The last scene, "Four was enough", which is also on the "Gardens" page |
 
 To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.
+After each pull of the sun one line, "the sun was pulled", holds its frames against those at rest before it. What takes turns
+while the sun moves is in `Smooth.kt` in core.
