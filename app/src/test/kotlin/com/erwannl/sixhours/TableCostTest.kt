@@ -31,7 +31,9 @@ class TableCostTest {
             val shadows = things + plot + small
             // The hand of light is only there in the first garden, in one shape at a time.
             val hand = if (level == LEVELS[0]) file("hand").parts.take(1) else emptyList()
-            val drawn = things + animals + lawn + plot + hand
+            // The pale shape of a hint: at most the heaviest of what can be moved.
+            val pale = level.garden.things.filter { it.movable }.map { palePartsOf(it, plants = true, ::file) }.maxBy { all -> all.sumOf { it.triangles } }
+            val drawn = things + animals + lawn + plot + hand + pale
             val triangles = drawn.sumOf { it.triangles }
             println(
                 "${level.title}: ${drawn.size} meshes and ${shadows.size} again for shadows, $triangles triangles " +

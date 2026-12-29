@@ -39,7 +39,10 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   the crown of the tree does. The garden can be solved from the table as well.
 - **The ear.** Each place has its own voices, and they follow the sun: cicadas only in the heat of a summer's day, crickets and
   a small owl after sunset in Toulon, gulls in Tromsø, a robin where it is autumn. The wind is heard as it bends the grass.
-- **Help.** "Hint" names one thing and what is wrong with the light there. Press it again to see where the thing can go. "Undo" takes back one step, and also a "Reset".
+- **The table.** Pull its edge to turn it.
+- **The page.** One number for each bed, and one bar: its day from sunrise to sunset, gold where it has sun, and in the shade the name of what takes it.
+- **Help.** "Hint" names one thing and what is wrong with the light there. Press it again, and the thing appears in pale light where it can go, on the table and,
+  if you step in, at full size. The page says the same by what stands there: "Put the ferns right behind the house, on its shady side." "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the
 bed, puts everything back and leaves the rest to you. Take something yourself and it lets go at once. The game saves itself and
@@ -54,7 +57,6 @@ Each comes with a letter from Odile, who plans gardens, and an answer when it is
 tell one story, and a last one closes it. The story includes the death of a parent. In the last letter, "Look out of the window"
 leads to a scene at full size, almost without words, that shows what it tells. The card "The last scene" on the "Gardens"
 page opens it at any time. It gives the ending away, so it asks for a second press until all twelve are solved.
-Gardens 2 to 4 offer it too once they are solved, to whoever is short of time and has not seen it yet.
 
 | Crop | Direct sun it asks for |
 | --- | --- |

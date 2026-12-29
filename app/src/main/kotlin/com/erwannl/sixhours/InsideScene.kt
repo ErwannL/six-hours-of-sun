@@ -205,6 +205,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     private val red = shining(0xE2402C)
     private val marks = Marks(brass, red, brass)
 
+    /** Where a hint wants its thing, without the plants: around the player there is no room for more triangles. */
+    private val pale = PaleThing(table, plants = false)
+
     /** The page with the hour, and the sign of each bed by its id. */
     private var control = 0.0 to 0.0
     private val signs = mutableMapOf<String, Entity>()
@@ -1166,6 +1169,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
     }
 
+    /** Shows where a hint wants [thing], or with null no longer. It waits until the player has arrived. */
+    suspend fun showHint(thing: Thing?) {
+        marks.hint(null)
+        while (thing != null && !atRest) delay(200)
+        marks.hint(thing)
+        pale.show(thing)
+    }
+
     private fun faceMarks(thing: Thing) = marks.face(aboutY(facing(spot.x - thing.x, spot.z - thing.z).toFloat()))
 
     /** From where the signs are read, around the player's own place, where each is and where it belongs. */
@@ -1420,6 +1431,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         }
         held?.let { things[it] }?.let { under.follow(it.entity) }
         marks.tick(seconds, time)
+        pale.tick(time)
         party = (party - seconds).coerceAtLeast(0f)
         // Guests come while there is a party, but fly from bed to bed like the others.
         butterflies.forEach { it.tick(seconds, time, happy, dance = if (party > 0f) 0.01f else 0f) }
@@ -1456,6 +1468,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (closed) return
         closed = true
         head.leave()
+        pale.close()
         if (root.valid) root.destroy(true)
         sky.close()
         blinkers.close()

@@ -145,7 +145,7 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 WayOn("Watch the tour", Modifier.weight(1.6f), PLAY, onClick = onTour)
-                Row(Modifier.weight(1f).height(60.dp).press("Skip the first steps", onClick = onSkip), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).height(TARGET).press("Skip the first steps", onClick = onSkip), verticalAlignment = Alignment.CenterVertically) {
                     Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
                 }
             }
@@ -228,7 +228,7 @@ private fun StepMarks(step: Int) =
 @Composable
 private fun Skip(steps: FirstSteps) =
     Row(
-        Modifier.width(76.dp).height(60.dp).press("Skip the first steps", onClick = steps::skip),
+        Modifier.width(76.dp).height(TARGET).press("Skip the first steps", onClick = steps::skip),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.SemiBold, align = TextAlign.Center)

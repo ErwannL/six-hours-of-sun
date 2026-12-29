@@ -80,11 +80,11 @@ suspend fun chairBehindPlayer(game: Game, scene: InsideScene) {
 @Composable
 fun SeatCard(shaded: Boolean, modifier: Modifier) =
     Row(
-        modifier.fillMaxWidth().card(edge = if (shaded) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (shaded) 2.dp else 1.dp).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().bedCard(shaded).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(68.dp), contentAlignment = Alignment.Center) { Sketch(CHAIR_DRAWN, Modifier.size(50.dp)) }
+        Box(Modifier.width(84.dp), contentAlignment = Alignment.Center) { Sketch(CHAIR_DRAWN, Modifier.size(50.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words("You, in your chair", 24, weight = FontWeight.Bold, book = true)
             Words("ask for shade at noon", 22, color = InkSoft)

@@ -48,6 +48,7 @@ class StripTest {
         for (level in LEVELS) for (hour in listOf(9.0, 14.0, 16.0)) for (uncounted in listOf(true, false))
             ruleOnStrip(level.nap, hour, uncounted)?.let { assertTrue(lines(it) <= 2, it) }
         assertTrue(lines(ruleOnStrip(null, 9.0, uncounted = true, lost = true)!!) <= 2)
+        assertTrue(lines(stripWords(false, null, LEVELS[0].garden.things, null, hinted = true)) <= 2)
         val things = LEVELS[0].garden.things
         known()()
         assertEquals("Pull anywhere to move the sun", stripWords(false, null, things, null))

@@ -82,16 +82,11 @@ fun ColumnScope.Solved(game: Game, onSeeAs: (Thing) -> Unit = {}, onNext: () -> 
         val note = chairNote(game)
         val bed = game.bedToOffer
         if (note != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Note(note, 100) }
-        else if (bed != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN, quiet = true) { onSeeAs(bed) }
-        }
-        else if (game.endingToOffer) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            LastSceneOffer(Modifier.fillMaxWidth(), onOpen = Visit::lookOut)
-        }
-        else Canvas(
-            Modifier.weight(1f).fillMaxWidth().drawWithContent { if (size.height > 44.dp.toPx()) drawContent() }
-        ) {
-            noon(Sun(game.level.place.latitude, game.season.dayOfYear), dawn.value)
+        else {
+            Canvas(Modifier.weight(1f).fillMaxWidth().drawWithContent { if (size.height > 44.dp.toPx()) drawContent() }) {
+                noon(Sun(game.level.place.latitude, game.season.dayOfYear), dawn.value)
+            }
+            if (bed != null) WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN, quiet = true) { onSeeAs(bed) }
         }
         Sentence(game.level.fact, Modifier.fillMaxWidth())
     }

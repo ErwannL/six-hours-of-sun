@@ -58,32 +58,6 @@ class GameTest {
     }
 
     @Test
-    fun `the last scene is offered after the bed, in a few gardens, until it was seen`() {
-        val game = Game()
-        game.solve()
-        assertFalse(game.endingToOffer, "the bed first")
-        game.satInBed = true
-        assertFalse(game.endingToOffer, "the first garden has only its bed")
-        val offers = LEVELS.indices.filter {
-            game.open(it)
-            assertFalse(game.endingToOffer, "not before garden ${it + 1} is solved")
-            game.solve()
-            game.endingToOffer
-        }
-        assertEquals(listOf(1, 2, 3), offers)
-        val other = Game().apply {
-            open(1)
-            solve()
-        }
-        assertNotNull(other.bedToOffer)
-        assertFalse(other.endingToOffer)
-        other.satInBed = true
-        assertTrue(other.endingToOffer)
-        other.sawEnding = true
-        assertFalse(other.endingToOffer)
-    }
-
-    @Test
     fun `another date is shown without letting go of the bed in hand`() {
         val game = Game().apply { open(LEVELS.indexOfFirst { it.title == "Home for the winter" }) }
         val (first, second) = game.level.seasons
@@ -419,15 +393,6 @@ class GameTest {
     }
 
     @Test
-    fun `a hint says how to turn a thing`() {
-        val garden = LEVELS[2].garden
-        val shed = garden["shed"]
-        assertEquals("Tap the shed to turn it.", hintInWords(garden, "shed", shed.x, shed.z, !shed.turned))
-        assertEquals("Move the shed 2 m north, and tap to turn it.", hintInWords(garden, "shed", shed.x, shed.z - 2, !shed.turned))
-        assertEquals("Move the shed 1.5 m east.", hintInWords(garden, "shed", shed.x + 1.5, shed.z, shed.turned))
-    }
-
-    @Test
     fun `the lesson waits for a bed that moves, not for one that turns`() {
         val start = LEVELS[0].garden
         assertFalse(start.turn("tomato").isMovedFrom(start))
@@ -442,9 +407,13 @@ class GameTest {
         runBlocking { game.hint() }
         assertNotNull(game.hint)
         assertFalse(game.placeShown)
+        assertNull(game.hintPlace)
         game.showPlace()
         assertTrue(game.placeShown)
+        val hint = game.hint!!
+        assertEquals(game.garden[hint.thingId].copy(x = hint.x, z = hint.z, turned = hint.turned), game.hintPlace)
         game.clearHint()
+        assertNull(game.hintPlace)
         assertFalse(game.placeShown)
         // The next one begins at the beginning again, whatever became of the last.
         runBlocking { game.hint() }

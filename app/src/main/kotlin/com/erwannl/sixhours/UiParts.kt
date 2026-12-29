@@ -122,7 +122,7 @@ fun Tool(
 @Composable
 fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, quiet: Boolean = false, onClick: () -> Unit) =
     Row(
-        modifier.height(60.dp).press(name, paper = if (quiet) PaperLight else Leaf, edge = Leaf, edgeWidth = 2.dp, onClick = onClick).padding(horizontal = 18.dp),
+        modifier.height(TARGET).press(name, paper = if (quiet) PaperLight else Leaf, edge = Leaf, edgeWidth = 2.dp, onClick = onClick).padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -136,7 +136,7 @@ fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, 
 /** The other way, for a place where something else is the way on. */
 @Composable
 fun Quietly(name: String, onClick: () -> Unit) =
-    Row(Modifier.height(60.dp).press(name, onClick = onClick).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.height(TARGET).press(name, onClick = onClick).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Words(name, 22, weight = FontWeight.Bold)
     }
 
