@@ -18,9 +18,11 @@ TONES = {
     "straw": ("#B08D3E", "#F0D994"), "grape": ("#3A1D4E", "#7E4C96"), "red": ("#6E1F2C", "#B4473F"),
     "hedge": ("#2F6130", "#6FA548"), "vine": ("#33601F", "#87A846"), "dead": ("#4B3622", "#9A784A"),
     "oak": ("#7A1F2E", "#C2564A"), "disc": ("#24130A", "#C98A2B"), "grass": ("#3F6426", "#9DBB55"),
+    # A leaf that has seen too little sun.
+    "pale": ("#8E9C42", "#D2D883"),
 }
 COLUMNS = list(TONES)
-GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge", "vine", "dead")
+GREEN = ("tree", "tomato", "lettuce", "fern", "sad", "red", "hedge", "vine", "dead", "pale")
 ROWS, CELL = 4, 128
 
 
@@ -467,17 +469,24 @@ def flat(a, rise=0.0):
     return Vector((math.cos(a), math.sin(a), rise))
 
 
-def wilted(green, alive=0.15, dead=0.25):
-    """No plant wilts all at once: some leaves are still green and some are brown already."""
+# A bed that is not well shows why. With too little sun it is [PALE]: long, limp and nearly without colour. With too much it
+# is [DRY]: small and brown, its leaves rolled up. No crop knows both but lettuce, strawberries and mint.
+PALE, DRY = "pale", "dry"
+
+
+def ailing(green, mood, alive=0.15, dead=0.3):
+    """No plant fades all at once: some leaves are still green. And no plant dries up all at once: some are brown already."""
     x = random.random()
-    return green if x < alive else "dead" if x > 1 - dead else "sad"
+    if x < alive:
+        return green
+    return "pale" if mood == PALE else "dead" if x > 1 - dead else "sad"
 
 
 def tomatoes(image, sad):
     p = bedding()
-    green = "sad" if sad else "tomato"
+    green = "tomato"
     for x, y in SPOTS:
-        lean = 0.12 if sad else 0.02
+        lean = 0.20 if sad else 0.02
         tall = random.uniform(0.62, 0.72) if sad else random.uniform(0.95, 1.1)
         p.stem([(x + 0.03, y, GROUND - 0.05), (x + 0.03, y, GROUND + 1.18)], [0.014, 0.012], "straw", 0.6)
         a0 = random.uniform(0, 6)
@@ -493,10 +502,9 @@ def tomatoes(image, sad):
             tip = base + out.normalized() * long + Vector((0, 0, -0.12 if sad else -0.03))
             p.stem([base, base.lerp(tip, 0.5) + Vector((0, 0, 0.03)), tip], [0.006, 0.005, 0.003], "stem", 0.5, 4)
             light = 0.35 + 0.6 * t
-            droop = 1.1 if sad else 0.35
-            # A thirsty plant gives up its lower leaves first.
+            droop = 1.25 if sad else 0.35
             if sad:
-                green = wilted("tomato", 0.55 * t, 0.35 * (1 - t))
+                green = ailing("tomato", sad, 0.22 * (1 - t))
             for k in (0.4, 0.7):
                 at = base.lerp(tip, k)
                 cross = out.cross(Vector((0, 0, 1))).normalized()
@@ -522,20 +530,24 @@ def lettuces(image, sad):
     # From the outside in: (leaves, how steep they start, how they bend, length, light). The heart closes over itself.
     rings = [(7, 0.5, -0.45, 0.25, 0.55), (6, 0.85, -0.25, 0.225, 0.78), (6, 1.15, 0.25, 0.19, 0.9), (5, 1.25, 0.95, 0.16, 1.0)]
     for n, (x, y) in enumerate(SPOTS):
-        size = (0.8 if sad else 0.96) * random.uniform(0.92, 1.06)
+        size = (0.86 if sad == DRY else 0.96) * random.uniform(0.92, 1.06)
         turn = random.uniform(0, 6)
         head = "oak" if (n % 4) in (1, 2) else "lettuce"
         for ring, (count, rise, curl, long, light) in enumerate(rings):
             for i in range(count):
                 a = turn + ring * 0.4 + i * 2 * math.pi / count + random.uniform(-0.14, 0.14)
-                kind = wilted(head, 0.25 + 0.15 * ring, 0.22 - 0.1 * ring) if sad and ring < 3 else head
+                kind = ailing(head, sad, 0.14 * ring, 0.55 - 0.12 * ring) if sad else head
                 size_ = long * size * random.uniform(0.88, 1.1)
-                if sad:
-                    rise_, curl_ = rise * 0.55 + random.uniform(-0.1, 0.2), -0.9 if ring < 3 else 0.6
+                if sad == PALE:
+                    # It lies flat on the soil, and has no heart.
+                    rise_, curl_ = rise * 0.42 + random.uniform(-0.1, 0.15), -0.95
+                elif sad:
+                    # It rolls up like paper.
+                    rise_, curl_ = rise * 0.8 + random.uniform(-0.1, 0.2), random.uniform(0.7, 1.5)
                 else:
                     rise_, curl_ = rise + random.uniform(-0.1, 0.1), curl + random.uniform(-0.12, 0.12)
                 foot = Vector((x, y, GROUND + 0.012 + 0.012 * ring)) + flat(a) * 0.03
-                p.ruffle(foot, a, rise_, curl_, size_, size_ * (0.8 if sad else 1.1), kind, light - random.uniform(0, 0.12), 0.06 if sad else 0.07, 0.8 if sad else 0.45)
+                p.ruffle(foot, a, rise_, curl_, size_, size_ * (0.62 if sad == PALE else 0.8 if sad else 1.1), kind, light - random.uniform(0, 0.12), 0.03 if sad == PALE else 0.07, 0.25 if sad == PALE else 0.9 if sad else 0.45)
     return [p.done("plants", image, 0.8)]
 
 
@@ -547,17 +559,17 @@ def ferns(image, sad):
             a = i * 2.4 + random.uniform(-0.2, 0.2)
             long = random.uniform(0.34, 0.45) if sad else random.uniform(0.4, 0.54)
             rise = random.uniform(0.8, 1.6) * (1.15 if sad else 1.0) * (1.5 if i > fronds - 5 else 1)
-            frond = wilted("fern", 0.38, 0.10)
+            frond = ailing("fern", sad, 0.14, 0.40)
             way = flat(a, rise).normalized()
             cross = way.cross(Vector((0, 0, 1))).normalized()
-            hang = random.uniform(0.8, 1.25) if sad else 0.45
+            hang = random.uniform(0.5, 1.0) if sad else 0.45
             # Old fronds are dark and lie low, the young ones in the middle are nearly yellow.
             age = random.uniform(-0.12, 0.14) + (0.26 if i > fronds - 5 else -0.05)
             n = 17
             pts = [p.rest(Vector((x, y, GROUND)) + way * long * t + Vector((0, 0, -1)) * hang * long * t * t) for t in np.linspace(0, 1, n + 1)]
             if sad:
                 # A dry frond rolls up to one side.
-                pts = [q + cross * (0.10 * long * math.sin(5 * t + i)) * t for q, t in zip(pts, np.linspace(0, 1, n + 1))]
+                pts = [q + cross * (0.16 * long * math.sin(5 * t + i)) * t + Vector((0, 0, 0.42 * long * t**3)) for q, t in zip(pts, np.linspace(0, 1, n + 1))]
             p.stem(pts[::4] + pts[-1:], [0.006, 0.005, 0.004, 0.003, 0.002, 0.001][: len(pts[::4]) + 1], "stem", 0.6, 3)
             for k in range(1, n + 1):
                 t = k / n
@@ -587,19 +599,22 @@ def strawberries(image, sad):
         a0 = random.uniform(0, 6)
         for i in range(13 if sad else 15):
             a = a0 + i * 2.4
-            tall = random.uniform(0.07, 0.15) if sad else 0.1 + 0.012 * i
-            out = random.uniform(0.1, 0.19) * (1.25 - i / 22)
+            tall = random.uniform(0.05, 0.12) if sad == DRY else random.uniform(0.03, 0.12) if sad else 0.1 + 0.012 * i
+            out = random.uniform(0.1, 0.19) * (1.25 - i / 22) * (1.2 if sad == PALE else 0.85 if sad else 1)
             tip = Vector((x, y, GROUND + tall)) + flat(a) * out
             p.stem([(x, y, GROUND), (x + math.cos(a) * out * 0.4, y + math.sin(a) * out * 0.4, GROUND + tall * 0.8), tip], [0.006, 0.005, 0.004], "stem", 0.5, 3)
             light = 0.45 + 0.035 * i + random.uniform(-0.1, 0.1)
-            kind = wilted("tomato", 0.45, 0.12) if sad else "tomato"
+            kind = ailing("tomato", sad, 0.12, 0.5) if sad else "tomato"
             for s in (-1.15, 0, 1.15):
-                if sad:
+                if sad == DRY:
+                    # Folded along the rib, with its end rolled up.
+                    p.leaf(tip, flat(a + s * 0.8, random.uniform(0.1, 0.7)), (random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), 1), random.uniform(0.07, 0.10), 0.062, kind, light * random.uniform(0.7, 1.05), random.uniform(-0.9, -0.3), 0.75, 3, tip=0.1, frill=0.05)
+                elif sad:
                     # Folded along the rib and hanging from a stalk that has given in.
                     p.leaf(tip, flat(a + s * 0.8, random.uniform(-0.3, 0.3)), (random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), 1), random.uniform(0.08, 0.11), 0.075, kind, light * random.uniform(0.7, 1.05), random.uniform(0.6, 1.2), 0.42, 3, tip=0.2, frill=0.05)
                 else:
                     p.leaf(tip, flat(a + s, 0.25), (0, 0, 1), 0.115, 0.1, kind, light, 0.3, 0.14, 3, tip=0.25, frill=0.02)
-        for i in range(2 if sad else 7):
+        for i in range(3 if sad == DRY else 0 if sad else 7):
             a = a0 + 0.7 + i * 0.9
             at = Vector((x, y, GROUND + 0.05)) + flat(a) * random.uniform(0.17, 0.215)
             r = 0.02 if sad else random.uniform(0.032, 0.042)
@@ -642,7 +657,7 @@ def sunflowers(image, sad):
             out = flat(a0 + i * 2.4, -0.7 if sad else 0.45).normalized()
             long = (0.26 if sad else 0.36) * (1 - 0.45 * t)
             p.stem([at, at + out * 0.08], [0.008, 0.006], "stem", 0.6, 4)
-            p.leaf(at + out * 0.08, out, (0, 0, 1), long * 0.85, long * (0.6 if sad else 0.78), wilted("tomato", 0.2, 0.3) if sad else "tomato", 0.45 + 0.5 * t + random.uniform(-0.08, 0.08), 1.3 if sad else 0.45, 0.14, 4, frill=0.02)
+            p.leaf(at + out * 0.08, out, (0, 0, 1), long * 0.85, long * (0.6 if sad else 0.78), ailing("tomato", sad, 0.12) if sad else "tomato", 0.45 + 0.5 * t + random.uniform(-0.08, 0.08), 1.3 if sad else 0.45, 0.14, 4, frill=0.02)
         # The heads look up at the player, who stands where the light comes from.
         face = Vector((0, -0.35, -1) if sad else (random.uniform(-0.3, 0.3), -0.85, 0.75)).normalized()
         hub = spine[-1] + face * 0.02
@@ -667,7 +682,7 @@ def sunflowers(image, sad):
                 way = side * math.cos(a) + other * math.sin(a)
                 if sad and (ring == 2 or random.random() < 0.4):
                     continue
-                p.leaf(hub + way * wide * 0.78 - face * 0.006 * (1 - ring), way + face * ((1.2 if sad else lift) + random.uniform(-0.12, 0.12)), face + way.cross(face) * random.uniform(-0.35, 0.35), wide * long * random.uniform(0.85, 1.12), wide * 0.36, "sad" if sad and ring else "sun", (0.7, 0.95, 0.95)[ring], random.uniform(0.0, 0.22), 0.2, 3)
+                p.leaf(hub + way * wide * 0.78 - face * 0.006 * (1 - ring), way + face * ((1.2 if sad else lift) + random.uniform(-0.12, 0.12)), face + way.cross(face) * random.uniform(-0.35, 0.35), wide * long * random.uniform(0.85, 1.12), wide * 0.36, "straw" if sad else "sun", (0.7, 0.95, 0.95)[ring], random.uniform(0.0, 0.22), 0.2, 3)
         for k in range(10):
             a = k * 0.628
             way = side * math.cos(a) + other * math.sin(a)
@@ -682,14 +697,14 @@ def mints(image, sad):
     for x, y in SPOTS:
         for i in range(13 if sad else 15):
             if sad:
-                green = wilted("fern", 0.42, 0.10)
+                green = ailing("fern", sad, 0.10, 0.45)
             a = i * 2.4 + random.uniform(-0.2, 0.2)
             out = 0.035 + 0.16 * math.sqrt(i / 15)
-            tall = random.uniform(0.17, 0.27) if sad else random.uniform(0.34, 0.44) * (1.1 - 0.35 * i / 15)
+            tall = random.uniform(0.18, 0.30) if sad == DRY else random.uniform(0.10, 0.20) if sad else random.uniform(0.34, 0.44) * (1.1 - 0.35 * i / 15)
             foot = Vector((x, y, GROUND)) + flat(a) * out * 0.6
-            tip = Vector((x, y, GROUND + tall)) + flat(a) * out * (1.9 if sad else 1.25)
+            tip = Vector((x, y, GROUND + tall)) + flat(a) * out * (2.0 if sad == PALE else 1.15 if sad else 1.25)
             p.stem([foot, foot.lerp(tip, 0.5) + Vector((0, 0, 0.04)), tip], [0.006, 0.005, 0.003], "red", 0.8, 3)
-            pairs = 4 if sad else 7
+            pairs = 5 if sad else 7
             for k in range(1, pairs + 1):
                 t = k / pairs
                 at = foot.lerp(tip, t) + Vector((0, 0, 0.16 * t * (1 - t)))
@@ -698,7 +713,7 @@ def mints(image, sad):
                     b = a + k * math.pi / 2 + s * math.pi / 2
                     if s % 2 and k % 2:
                         continue
-                    p.leaf(at, flat(b, -0.5 if sad else 0.35), (0, 0, 1), long, long * 0.62, green, 0.25 + 0.7 * t + random.uniform(-0.1, 0.1), 0.9 if sad else 0.25, 0.12, 2 if k > pairs - 2 else 1)
+                    p.leaf(at, flat(b, -0.5 if sad == PALE else 0.8 if sad else 0.35), (0, 0, 1), long * (0.8 if sad == DRY else 1), long * (0.36 if sad == DRY else 0.62), green, 0.25 + 0.7 * t + random.uniform(-0.1, 0.1), 0.9 if sad == PALE else -0.7 if sad else 0.25, 0.6 if sad == DRY else 0.12, 2 if k > pairs - 2 else 1)
             if not sad and i % 3 == 0:
                 for k in range(4):
                     p.ball(tip + Vector((0, 0, 0.03 + 0.032 * k)), 0.022 - 0.003 * k, "lilac", 0.95 if k % 2 else 0.8, 3, 6)

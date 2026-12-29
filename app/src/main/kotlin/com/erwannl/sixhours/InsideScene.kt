@@ -32,6 +32,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.askingPlace
+import sixhours.bearing
+import sixhours.litPart
+import sixhours.looks
 import sixhours.lookAt
 import sixhours.BED_LARGER
 import sixhours.BEFORE_HIS_WALL
@@ -47,6 +50,7 @@ import sixhours.EyeLevel
 import sixhours.FLOCK_SPARED
 import sixhours.GLIMMER
 import sixhours.GRASS_LEANS
+import sixhours.Fares
 import sixhours.Garden
 import sixhours.Growing
 import sixhours.HEAD_AHEAD
@@ -963,7 +967,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             val at = Stand(0.0, bench.turn).toRoom(Vec(-0.36, 0.53, 0.02))
             cushion = Vec(bench.x, 0.0, bench.z) + PATH + at
             catTurn = bench.turn.toFloat() + 15f
-            animals.sleepAt(cushion, catTurn)
+            animals.cat.sleepAt(cushion, catTurn)
         }
         // Nobody is seen before all of them are there.
         animals.entity.enabled = false
@@ -1008,7 +1012,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             if (model.selfEnabled == here) continue
             model.enabled = here
             // Whoever sleeps on the bench goes on sleeping, in the grass.
-            if (at.prop == Prop.BENCH) animals.sleepAt(if (here) cushion else Vec(cushion.x, 0.0, cushion.z), catTurn)
+            if (at.prop == Prop.BENCH) animals.cat.sleepAt(if (here) cushion else Vec(cushion.x, 0.0, cushion.z), catTurn)
         }
     }
 
@@ -1087,16 +1091,14 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
                     standing.tufts = it.part("tufts")
                     if (held == thing.id) standing.tufts?.enabled = false
                 }
-                val name = thing.crop!!.model
                 // One more entity in between, so that growing does not undo the scale of the model.
-                val (well, sad) = listOf(name, "${name}_sad").map { file -> Entity().also { add(file, it) } }
+                val looks = thing.crop!!.looks.associateWith { look -> Entity().also { add(thing.crop!!.modelOf(look), it) } }
                 val crops = Entity().also(holder::addChild)
                 val inner = Entity().also(crops::addChild)
-                inner.addChild(well)
-                inner.addChild(sad)
+                looks.values.forEach(inner::addChild)
                 breeze.carry(thing.id, crops, inner, thing.crop!!.leans, SOIL_OF_BED) { garden.things.firstOrNull { it.id == thing.id } }
                 standing.crops = crops
-                standing.plants = Plants(well, sad)
+                standing.plants = Plants(looks, SOIL_OF_BED.toFloat())
             }
             Kind.TREE -> add("tree") { standing.crown = it.findEntity("leaves") }
             else -> add(thing.kind.name.lowercase())
@@ -1137,6 +1139,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         placeSigns()
         clearProps()
         showHappy(happyIds)
+        showFares(fares)
         animals.robin?.home = perch()
         if (!atRest || seat != null) return
         feelSolids()
@@ -1345,9 +1348,16 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private var happyIds = setOf<String>()
 
+    private var fares = mapOf<String, Fares>()
+
+    /** How the beds look. */
+    fun showFares(all: Map<String, Fares>) {
+        fares = all
+        things.forEach { (id, it) -> all[id]?.let { fares -> it.plants?.feel(fares.look) } }
+    }
+
     fun showHappy(ids: Set<String>) {
         happyIds = ids
-        things.forEach { (id, it) -> it.plants?.feel(id in ids) }
         // Butterflies and bees would fly through the head of whoever sits in this one.
         blooming = garden.beds.filter { it.id in ids && it.id != seat }
         happy = blooming.map { Vec(it.x, 0.0, it.z).metres() * (1 / BUTTERFLY) }
@@ -1418,6 +1428,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** How strong the wind is where the player is, for the ear to hear what the eye sees. */
     fun gust() = breeze.strength(view.x, view.z)
 
+    /** The cat leaves the bench and lives on the lawn of the [game]. In the scenes that tell a story he goes on sleeping. */
+    fun keepCat(game: Game, sunHeld: Boolean) = animals.cat.live(game, eyesInGarden().first, stands = true, sunHeld)
+
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
     fun tick(seconds: Float) = meter.frame(pulled = sunMoves) { live(seconds) }
 
@@ -1473,7 +1486,10 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         for (thing in garden.things) {
             val it = things[thing.id] ?: continue
             it.mover.tick(seconds, time)
-            it.plants?.tick(seconds, time)
+            it.plants?.apply {
+                fares[thing.id]?.let { fares -> hold(bearing(fares, garden.litPart(thing, sunNow), sunNow)) }
+                tick(seconds, time)
+            }
             it.crown?.let { crown -> breeze.crown(CROWN_LEANS, thing)?.let { lean -> crown.quaternion = lean } }
         }
         held?.let { things[it] }?.let { under.follow(it.entity) }

@@ -23,6 +23,9 @@ class RayWatch(private val game: Game) {
     /** The other thing that was tapped, if any: a shed or a fence. Never together with [asked]. */
     private var thing by mutableStateOf<String?>(null)
 
+    /** Whether a tap or a hint asked, and not only a hand that took the bed: its hours are for whoever wants to know them. */
+    private var tapped by mutableStateOf(false)
+
     /** The garden it is in: the next one may have a bed with the same name, that nobody asked about. So may the tour. */
     private var page = 0
 
@@ -35,6 +38,9 @@ class RayWatch(private val game: Game) {
         asked ?: chosen?.let { one -> game.days[game.season]?.let { robbedMost(one.id, it) }?.first?.id }
     }
 
+    /** The bed whose hours are told in figures, if any. Of all others the plants themselves say how they fare, and one word. */
+    val figures: String? by derivedStateOf { asked?.takeIf { tapped && game.page == page } }
+
     /** Its day as it is now: it changes with every move and every date. Null as soon as the bed is gone. */
     val thieves: Thieves? by derivedStateOf {
         bed?.takeIf { game.page == page && !game.uncounted }?.let { id -> game.days[game.season]?.firstOrNull { it.first.id == id }?.second?.thieves }
@@ -44,8 +50,14 @@ class RayWatch(private val game: Game) {
     private var shown = 0f
     private var hour = 0.0
 
-    fun show(id: String) {
+    fun show(id: String) = ask(id, tapped = true)
+
+    /** The player took this bed: its rays are worth watching, and what was asked about it before stays told. */
+    fun held(id: String) = ask(id, tapped = figures == id)
+
+    private fun ask(id: String, tapped: Boolean) {
         if (id != bed || page != game.page) shown = 0f
+        this.tapped = tapped
         page = game.page
         thing = null
         asked = id
@@ -53,7 +65,7 @@ class RayWatch(private val game: Game) {
     }
 
     /** For a sign, which is pressed to ask and pressed again to be done. */
-    fun toggle(id: String) = if (asked == id) dismiss() else show(id)
+    fun toggle(id: String) = if (figures == id) dismiss() else show(id)
 
     /**
      * A tap on a bed. The first one only asks for its light: whoever wants to know something must not find the

@@ -21,13 +21,14 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `surfaces.py` | render, ashlar, brick and boards that repeat without a seam, for whatever is seen from a step away |
 | `buildings.py` | the three houses, shed, fence and bed |
 | `box.py` | the father's seed box under the garden on the table (`plot`), with its drawers, brass and lanterns, and the painted `lid` |
-| `plants.py` | tree, crops and their `_sad` twins, the fruit trees at the ends of the houses, hedge, lawn with the flowers around it and `turf.png` for the table, `grass.jpg` for the full-size garden |
+| `plants.py` | tree, crops and their `_sad` and `_dry` twins (`_sad` is pale and limp; ferns only ever get too much, so theirs is dry), the fruit trees at the ends of the houses, hedge, lawn with the flowers around it and `turf.png` for the table, `grass.jpg` for the full-size garden |
 | `things.py` | pergola, bench, the father's chair, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, the field around the garden (`meadow`), and the machinery for the country beyond it (`python3 sky.py`) |
 | `lands.py` | what is in that country in each of the six places: `land_toulon` and five more (`python3 sky.py toulon`) |
 | `borders.py` | what is planted around the plot in each place, in the lawn and at the foot of things: `border_toulon` and five more (`python3 borders.py`) |
 | `visitors.py` | who comes by in each place: `visitor_toulon` and five more (`python3 visitors.py`) |
-| `animals.py` | robin, cat, hedgehog, bee |
+| `animals.py` | robin, hedgehog, bee |
+| `cat.py` | the old cat |
 | `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
 | `player.py` | the player, of whom only the shadow is ever seen (`python3 player.py look.png` also draws it under three suns), and `arm.glb`, the piece that its moving arms are made of |
 | `window.py`, `figures.py` | the last scene: who is seen behind the curtain, his shadow, the kitchen with its light, four tomatoes and one in a pot (`python3 window.py`, about fifteen minutes) |
@@ -75,6 +76,7 @@ quarter of an hour. Trees are not measured. On the other half of the earth the g
 | `bed` | `bed`, and `tufts`: the grass along its foot, which moves with it |
 | `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |
 | `robin` | `body`, `head`, `wing_left`, `wing_right`: origins sit in the joints; turn a wing about the game's z to flap |
+| `cat` | `stand`, `sit`, `lie`, `curl`: one of them shows; `leg_fl`, `leg_fr`, `leg_bl`, `leg_br` for `stand`; `head` with `awake` or `asleep`; `tail_1` to `tail_3`, each fixed to the one before, none for `curl`. Origins sit in the joints: `CatPose.kt` |
 | `bee` | `body`, `wing_left`, `wing_right` |
 | `chair` | `chair`, and `hat`: hidden until the father has his shade |
 | `hand` | `open`, and `pinch` while it holds something: its finger tips are at the origin |

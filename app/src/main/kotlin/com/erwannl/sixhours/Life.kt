@@ -12,40 +12,65 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+import sixhours.Bearing
+import sixhours.Leaves
+import sixhours.bearing
 
-/** A bed's plants: upright and green when they get the light they ask for, limp and yellow when not. */
-class Plants(private val well: Entity, private val sad: Entity) {
-    private var happy = false
+/** How fast plants follow the light, as a part of the way that is left in each second. */
+private const val FOLLOWS = 6f
+
+/** The plants look so far from where the light is before they are turned to it, in degrees. */
+private const val ASKEW = 5.0
+
+/**
+ * A bed's plants: one model in [slots] for each way a bed can look, of which one shows. The light moves them too, a little
+ * at a time: see [bearing]. They stand on soil that is [soil] high. [bend] is what lets them lean, where no wind does.
+ */
+class Plants(private val slots: Map<Leaves, Entity>, private val soil: Float, private val bend: Sway? = null, private val seed: Float = 0f) {
+    private var shown = slots.keys.first()
+
+    /** How the bed looks, which can only be shown once the model for it is there: until then there is [only] another one. */
+    private var wanted = shown
+    private var only: Leaves? = null
     private var change = 1f
-    private val poses = listOf(Pose(well), Pose(sad))
+    private val poses = slots.mapValues { Pose(it.value) }
 
-    /** How the bed feels, which can only be shown once the model for it is there. */
-    private var wanted = false
-    private var missing: Boolean? = null
+    /** Where the leaves are, and where the light wants them. */
+    private var aim = Bearing(1.0, 1.0, 0.0, 0.0)
+    private var high = 1f
+    private var wide = 1f
+    private var lean = 0f
 
     init {
         show()
     }
 
-    fun feel(happy: Boolean) {
-        wanted = happy
-        if (happy == this.happy || happy == missing) return
-        this.happy = happy
+    fun feel(look: Leaves) {
+        // Some crops cannot fare badly in both ways.
+        wanted = if (look in slots) look else slots.keys.last()
+        val next = only ?: wanted
+        if (next == shown) return
+        shown = next
         change = 0f
         show()
     }
 
-    /** The model for beds that are happy, or for those that are not, comes later. Until then the other one stays. */
-    fun lacks(mood: Boolean) {
-        missing = mood
-        happy = !mood
-        show()
+    /** The other models come later. Until then this one stays. */
+    fun startAs(look: Leaves) {
+        only = null
+        feel(look)
+        only = shown
     }
 
-    /** Now both models are there. */
+    /** Now all models are there. */
     fun complete() {
-        missing = null
+        only = null
         feel(wanted)
+    }
+
+    /** The bed itself may be [turned] by a quarter, and they with it. */
+    fun hold(bearing: Bearing, turned: Boolean = false) {
+        aim = if (turned) bearing.copy(towards = bearing.towards - 90) else bearing
     }
 
     /** They grow into their new shape with a small overshoot, like something that takes a breath. */
@@ -53,16 +78,23 @@ class Plants(private val well: Entity, private val sad: Entity) {
         change = minOf(change + seconds / 0.7f, 1f)
         val spring = 1 - exp(-5f * change) * cos(9f * change) * (1 - change)
         val size = 0.6f + 0.4f * spring
-        poses[if (happy) 0 else 1].apply {
-            scale = Vector3(size, size, size)
-            quaternion = aboutX(if (happy) 1.2f * sin(time * 1.7f) else 0f)
+        val part = 1 - exp(-seconds * FOLLOWS)
+        fun near(now: Float, goal: Double) = (goal.toFloat() - now).let { if (abs(it) < 2e-4f) goal.toFloat() else now + it * part }
+        high = near(high, aim.high)
+        wide = near(wide, aim.wide)
+        lean = near(lean, aim.lean)
+        // Those that are well move in air that nobody else feels.
+        val sway = if (shown == Leaves.WELL) 1.5f * sin(time * 1.6f + seed) + 0.6f * sin(time * 3.7f + seed * 2) else 0f
+        poses.getValue(shown).apply {
+            scale = Vector3(size * wide, size * high, size * wide)
+            // They get lower, and their feet stay in the soil.
+            position = Vector3(0f, soil * (1 - size * high), 0f)
+            if (bend == null) quaternion = aboutX(if (shown == Leaves.WELL) 1.2f * sin(time * 1.7f) else 0f)
         }
+        bend?.lean((lean + sway).toDouble(), aim.towards, ASKEW)
     }
 
-    private fun show() {
-        well.enabled = happy
-        sad.enabled = !happy
-    }
+    private fun show() = slots.forEach { (look, slot) -> slot.enabled = look == shown }
 }
 
 /** What a swarm of butterflies has in common: each mesh is made on the main thread, while the table is not there yet. */

@@ -27,6 +27,7 @@ import sixhours.GARDENER
 import sixhours.Nap
 import sixhours.Sun
 import sixhours.Thing
+import sixhours.taste
 
 /*
  * The two gardens with a rule of their own: one where somebody has to sleep first, and one that only tells whoever sits in it.
@@ -96,9 +97,9 @@ internal fun EveningInBed(game: Game, mood: Mood) {
     next?.let { Words(it, 21, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center) }
 }
 
-/** A bed without a number: what it asks for, and the way into its place, or what the player has learned there. */
+/** A bed without a number: what it asks for, in figures only when it is [asked], and the way into its place, or what the player has learned there. */
 @Composable
-fun UncountedCard(crop: Crop, fares: Mood?, modifier: Modifier, onSit: () -> Unit) =
+fun UncountedCard(crop: Crop, fares: Mood?, modifier: Modifier, asked: Boolean, onSit: () -> Unit) =
     Row(
         modifier.fillMaxWidth().bedCard(happy = fares == Mood.HAPPY).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -107,7 +108,7 @@ fun UncountedCard(crop: Crop, fares: Mood?, modifier: Modifier, onSit: () -> Uni
         Box(Modifier.width(68.dp), contentAlignment = Alignment.Center) { Sketch(drawingOf(crop), Modifier.size(60.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words(crop.label, 26, weight = FontWeight.Bold, book = true)
-            Words(crop.wants, 22, color = InkSoft)
+            Words(if (asked) crop.wants else crop.taste, 22, color = InkSoft)
         }
         if (fares == null) WayOn("Sit here", drawing = SUN, quiet = true, onClick = onSit)
         else {

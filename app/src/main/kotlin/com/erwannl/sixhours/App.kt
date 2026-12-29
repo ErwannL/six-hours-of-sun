@@ -151,7 +151,7 @@ object Visit {
         warm = true
         // Before all else: the box is seen closed only if its lid is there as early as the box itself.
         if (opensBox) models.start(listOf(LID))
-        models.startTable(game.garden.things, game.level.place, game.happyNow)
+        models.startTable(game.garden.things, game.level.place, game.faresNow)
         val garden = game.garden
         val sun = game.sun
         later { lawn.onTable(context) }

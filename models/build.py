@@ -10,6 +10,7 @@ from PIL import Image
 import animals
 import box
 import buildings
+import cat
 import hand
 import plants
 import table
@@ -35,17 +36,20 @@ MODELS = {
     "lid": box.lid,
     "tree": lambda: plants.tree(plants.foliage_picture()),
     "tomato": crop(plants.tomatoes, False),
-    "tomato_sad": crop(plants.tomatoes, True),
+    "tomato_sad": crop(plants.tomatoes, plants.PALE),
     "lettuce": crop(plants.lettuces, False),
-    "lettuce_sad": crop(plants.lettuces, True),
+    "lettuce_sad": crop(plants.lettuces, plants.PALE),
+    "lettuce_dry": crop(plants.lettuces, plants.DRY),
     "fern": crop(plants.ferns, False),
-    "fern_sad": crop(plants.ferns, True),
+    "fern_sad": crop(plants.ferns, plants.DRY),
     "strawberry": crop(plants.strawberries, False),
-    "strawberry_sad": crop(plants.strawberries, True),
+    "strawberry_sad": crop(plants.strawberries, plants.PALE),
+    "strawberry_dry": crop(plants.strawberries, plants.DRY),
     "sunflower": crop(plants.sunflowers, False),
-    "sunflower_sad": crop(plants.sunflowers, True),
+    "sunflower_sad": crop(plants.sunflowers, plants.PALE),
     "mint": crop(plants.mints, False),
-    "mint_sad": crop(plants.mints, True),
+    "mint_sad": crop(plants.mints, plants.PALE),
+    "mint_dry": crop(plants.mints, plants.DRY),
     "hedge": lambda: plants.hedge(plants.foliage_picture()),
     "cold_frame": things.cold_frame,
     "pergola": things.pergola,
@@ -55,7 +59,7 @@ MODELS = {
     "watering_can": things.watering_can,
     "stepping_stones": things.stepping_stones,
     "robin": animals.robin,
-    "cat": animals.cat,
+    "cat": cat.cat,
     "hedgehog": animals.hedgehog,
     "bee": animals.bee,
     "hand": hand.hand,
@@ -70,7 +74,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     wanted = sys.argv[1:] or [*MODELS, *PICTURES]
     for name in wanted:
-        random.seed(name.removesuffix("_sad"))
+        random.seed(name.removesuffix("_sad").removesuffix("_dry"))
         if name in PICTURES:
             # North is at the top, as in the game.
             Image.fromarray((srgb(PICTURES[name]()) * 255).astype("uint8")).save(os.path.join(OUT, FILES[name]), quality=88)

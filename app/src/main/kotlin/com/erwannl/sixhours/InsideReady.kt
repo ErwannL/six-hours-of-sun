@@ -174,6 +174,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             steps.done("models")
             build()
             chairBehindPlayer(game, this@furnish)
+            showFares(game.faresNow)
             showHappy(game.happyNow)
             guests = around.await()
             steps.done("garden")

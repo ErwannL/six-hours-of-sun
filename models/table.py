@@ -15,7 +15,7 @@ from PIL import Image
 MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../app/src/main/assets/models")
 TWINS = ["house_toulon", "house_edinburgh", "house_melbourne", "shed", "fence", "bed", "tree"] + [
     crop + mood for crop in ("tomato", "lettuce", "fern", "strawberry", "sunflower", "mint") for mood in ("", "_sad")
-]
+] + ["lettuce_dry", "strawberry_dry", "mint_dry"]
 # Stands only on the table, so that it needs no twin.
 ONLY_THERE = ["lawn"]
 

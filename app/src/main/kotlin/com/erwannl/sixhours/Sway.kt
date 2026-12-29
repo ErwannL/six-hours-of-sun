@@ -14,6 +14,7 @@ import sixhours.THIRDS
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Wind
+import sixhours.between
 import sixhours.pressed
 
 /** What cannot be sheared is turned about the middle of its group, but only by so many degrees in the strongest gust: some feet leave the ground. */
@@ -66,6 +67,12 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
 
     fun tick(time: Double, part: Double) = lean(wind.lean(along(), time, most) * part)
 
+    /** The same, but [towards] somewhere else than down the wind, unless they do so within [near] degrees already. */
+    fun lean(degrees: Double, towards: Double, near: Double) {
+        if (abs(between(turn.toDouble(), towards)) > near) held = wind.turn - towards
+        lean(degrees)
+    }
+
     fun lean(degrees: Double) {
         if (askew != shears) {
             hair.forget()
@@ -94,7 +101,7 @@ class Sway(private val outer: Entity, private val inner: Entity, private val win
  * could also keep nothing but one turn and one scale for each thing. Then everything is turned as a whole, by a hair, and pressed down.
  * It works with things that have no shape, and asks the engine where a point of them ends up.
  */
-private class Trial(private val stage: Entity) {
+internal class Trial(private val stage: Entity) {
     private val inner = Entity().apply { quaternion = aboutZ(Lean.BACK.toFloat()) }
     private val outer = Entity().apply { addChild(inner) }
     private var frames = 0

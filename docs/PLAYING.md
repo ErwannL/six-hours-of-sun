@@ -11,6 +11,12 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   itself away. It stands there to be read again, and opens once more with an answer when the garden is solved.
 - **The garden.** Drag what can be moved. While you hold it, the grass sinks into dusk, and gold light lies
   where the sun comes: the more hours, the brighter.
+- **The plants.** They say how their day is before any number does. With too little sun they hang pale and low, with too much
+  they curl up and dry, and happy ones stand up and sway. They lean to the light where it is now, most of all in your hand.
+- **The old cat.** Odile's father's cat walks to the sunniest free place on the lawn, sleeps there, and curls up when the
+  shade takes him. Pull the sun, and he looks up. He shades nothing, is in nobody's way, and no rule counts him.
+- **Hours.** A sign and the page show a plant and a word: "happy", "too little", "too much". Tap the bed, its sign or its card
+  for the hours. They stay for sixteen seconds after you last did something, or until you tap the sign or the card again.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name
   what takes it and when: "The house takes 7:15 to 16:05". The next tap turns the bed, if it can be moved.
   A shed or a fence works the same way: the first tap shows what it takes from which bed, the next one turns it.
@@ -79,7 +85,7 @@ Once the last letter is read, the card "His things" is there too. Pull the sun, 
 | Mint | 3 to 6 hours |
 
 "Your own garden" has no goal and is open from the start. Pick a latitude from 80° south to 80° north and a day of the
-year, put in up to twelve things, and read how many hours each bed gets.
+year, put in up to twelve things, and tap a bed to read how many hours it gets.
 
 ## What is true, and what is simplified
 

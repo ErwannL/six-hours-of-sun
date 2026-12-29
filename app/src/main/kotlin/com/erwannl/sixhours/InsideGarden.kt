@@ -70,6 +70,7 @@ import sixhours.bedToTry
 import sixhours.behind
 import sixhours.landHoldsUp
 import sixhours.leavesRoom
+import sixhours.taste
 
 private const val TAG = "SixHours"
 private const val CONTROL = "control"
@@ -343,6 +344,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             game.readHour(seconds.toDouble(), pages = !holding && !game.holding && !chair.held)
+            scene.keepCat(game, sunHeld = holding)
             scene.tick(seconds)
             thieves.tick(seconds)
             chair.tick(seconds)
@@ -374,6 +376,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         if (seat.bed == CHAIR) scope.launch { chair.satDown { sounds.play(Sound.HAPPY, chair.foot.metres()) } } else playing = true
     }) }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
+    LaunchedEffect(Unit) { snapshotFlow { game.faresNow }.collect { scene.showFares(it) } }
     LaunchedEffect(Unit) {
         // In a garden without numbers, the evening tells whoever sits in a bed how it fares. It does not matter who moved the sun.
         snapshotFlow { seat.bed?.takeIf { seat.still && !leaving && Visit.inside && game.evening } }
@@ -557,7 +560,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
             AttachmentPanel(CAPTION) { Caption(tour, WORDS_WIDTH, LARGE_LETTERS) }
             AttachmentPanel(HOUR) { HourSign { game.hourRead } }
-            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot, hour = { if (aside.hides(bed.id)) game.hourOnPage else game.hourRead }) { hands.bed == bed.id } } } }
+            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot, asked = { thieves.watch.figures == bed.id }, hour = { if (aside.hides(bed.id)) game.hourOnPage else game.hourRead }) { hands.bed == bed.id } } } }
             if (asks) AttachmentPanel(HANDS) { Box(Modifier.fades { aside.seen }) { HandsQuestion(hands::answer) } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
         },
@@ -581,9 +584,9 @@ internal const val VERDICT = 40
 internal const val SIGN_WISH = 26
 internal const val SIGN_NOTE = 24
 
-/** What the bed wants, and in one line what it gets and whether that suits it. More only where it cannot be seen. */
+/** What the bed wants, and in one line whether its day suits it, with its hours for whoever [asked]. More only where it cannot be seen. */
 @Composable
-internal fun BedSign(game: Game, id: String, spot: Spot, hour: () -> Double, underHand: () -> Boolean) {
+internal fun BedSign(game: Game, id: String, spot: Spot, asked: () -> Boolean, hour: () -> Double, underHand: () -> Boolean) {
     val bed = game.garden.things.firstOrNull { it.id == id } ?: return
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
@@ -592,7 +595,7 @@ internal fun BedSign(game: Game, id: String, spot: Spot, hour: () -> Double, und
     val behind = remember(game.garden) { game.garden.behind(spot, bed)?.let { "behind the ${it.label.lowercase()}" } }
     // While something is carried, its shadow is to be read. Without numbers only what the player has learned is known.
     val mood = if (game.placing) null else if (game.uncounted) game.fares(bed) else Mood.of(crop, day.hours)
-    val words = if (game.uncounted) mood?.here ?: "Sit here to know" else mood?.let { "${hours(day)}, ${it.words}" } ?: NOT_NOW_SAID
+    val words = if (game.uncounted) mood?.here ?: "Sit here to know" else mood?.let { if (asked()) "${hours(day)}, ${it.words}" else it.words.replaceFirstChar(Char::uppercase) } ?: NOT_NOW_SAID
     Row(
         Modifier.card(Paper, edge = if (mood == Mood.HAPPY) Leaf else Brass, edgeWidth = 3.dp).padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -600,7 +603,7 @@ internal fun BedSign(game: Game, id: String, spot: Spot, hour: () -> Double, und
     ) {
         Sketch(drawingOf(crop), Modifier.size(72.dp))
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Words("${crop.label}: ${crop.wish}", SIGN_WISH, color = InkSoft, weight = FontWeight.Bold, book = true)
+            Words("${crop.label}: ${if (asked()) crop.wish else crop.taste}", SIGN_WISH, color = InkSoft, weight = FontWeight.Bold, book = true)
             Words(words, VERDICT, color = mood?.color ?: InkSoft, weight = FontWeight.Bold)
             // The hours do not change for a hand: the rules know nothing of it.
             (if (lit && underHand()) "your hand takes it" else behind)?.let { Words(it, SIGN_NOTE, color = Night, weight = FontWeight.SemiBold) }

@@ -26,11 +26,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
+import sixhours.Fares
 import sixhours.Garden
 import sixhours.InTurn
 import sixhours.Kind
 import sixhours.LARGER
 import sixhours.Landing
+import sixhours.Leaves
 import sixhours.MELTS
 import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
@@ -45,8 +47,11 @@ import sixhours.Sun
 import sixhours.TIPPED
 import sixhours.Thing
 import sixhours.Vec
-import sixhours.facing
+import sixhours.Wind
+import sixhours.bearing
 import sixhours.fromMeeting
+import sixhours.litPart
+import sixhours.looks
 import sixhours.nods
 import sixhours.sunRail
 import sixhours.tableThere
@@ -142,6 +147,11 @@ class Scene(private val models: Models) {
     private var garden = Garden(emptyList())
     private var happy = setOf<String>()
 
+    /** How the beds fare, by their ids. */
+    private var fares = mapOf<String, Fares>()
+
+    private fun lookOf(thing: Thing) = fares[thing.id]?.look ?: Leaves.WELL
+
     /** Where the happy beds are in the [air]: what butterflies want to know. */
     private var visits = listOf<Vector3>()
 
@@ -194,6 +204,7 @@ class Scene(private val models: Models) {
     private val rim = Entity()
 
     private val meter = FrameMeter("table", root)
+    private var trial: Trial? = if (Sway.shears) null else Trial(table)
 
     private val butterflies =
         ButterflyShape().let { shape ->
@@ -288,7 +299,7 @@ class Scene(private val models: Models) {
             // No lawn lies about without its box.
             ground.enabled = false
         }
-        models.startTable(first, place, happy)
+        models.startTable(first, place, fares)
         models.fetch(SHARED)
         val wood = model("plot").shadows()
         wood.part("lamps")?.paint(paint.window)
@@ -308,16 +319,13 @@ class Scene(private val models: Models) {
     }
 
     /**
-     * The cat goes to sleep, and the hedgehog has its walk, on the wooden edge in front of the player when the
-     * table is turned by [turn]. Nothing can be put there, and it lies below the lawn: they shade no bed.
+     * The hedgehog has its walk on the wooden edge in front of the player when the table is turned by [turn]. Nothing
+     * can be put there, and it lies below the lawn: it shades no bed.
      */
-    fun giveBeds(turn: Float) {
+    fun giveWalk(turn: Float) {
         val corner = NearCorner.of(turn.toDouble())
         val out = PLOT / 2 + EDGE
         val top = Vec(0.0, WOOD + 0.02, 0.0)
-        val cushion = corner.best(3.6, out)
-        val away = corner.best(0.0, 1.0)
-        animals.sleepAt(cushion + top, facing(away.x, away.z).toFloat())
         // In the north a brass plate is in the way.
         animals.walkAlong(corner.other(4.9, out) + top, corner.other(if (corner.otherIsNorth) 1.0 else -4.9, out) + top)
     }
@@ -433,14 +441,14 @@ class Scene(private val models: Models) {
     private suspend fun change(all: List<Thing>, place: Place) {
         // On an empty table each thing comes as soon as it can. A garden that is there stays until the next is whole.
         val empty = things.isEmpty()
-        if (empty) models.startTable(all, place, happy)
+        if (empty) models.startTable(all, place, fares)
         else models.fetch(all.inOrder().flatMap { modelsOf(it, place) }.map(models::onTable))
         val next = mutableMapOf<String, Standing>()
         val used = mutableSetOf<String>()
         for (thing in if (empty) all.soon(place) else all.inOrder()) {
             // A frame for each: all together they would hold up the headset, and also whatever else is on show.
             breathe()
-            val mood = if (empty && thing.kind == Kind.BED) thing.id in happy else null
+            val mood = if (empty && thing.kind == Kind.BED) lookOf(thing) else null
             if (empty) models.fetch(modelsOf(thing, place, mood).map(models::onTable))
             // A garden with two sheds needs two of them.
             val kind = keyOf(thing, place)
@@ -450,7 +458,7 @@ class Scene(private val models: Models) {
                     if (!empty) return@apply
                     mover.jumpTo(thing)
                     mover.tick(1f, time)
-                    plants?.feel(thing.id in happy)
+                    plants?.feel(lookOf(thing))
                     // On the way back from the full-size garden everything stands where it stood.
                     if (!Visit.shrinking) comeUp()
                     table.addChild(entity)
@@ -465,7 +473,7 @@ class Scene(private val models: Models) {
         things.putAll(next)
         for (thing in all) next.getValue(thing.id).apply {
             mover.jumpTo(thing)
-            plants?.feel(thing.id in happy)
+            plants?.feel(lookOf(thing))
             if (!empty) table.addChild(entity)
         }
         // One house is as heavy as all the rest: only this one and the next stay.
@@ -631,6 +639,11 @@ class Scene(private val models: Models) {
 
     private fun callOut() = things.forEach { (id, it) -> it.mover.callOut(id == hinted || id == loose) }
 
+    /** The cat lives here as the [game] has the garden, once it stands. */
+    fun keepCat(game: Game) {
+        if (!building && things.isNotEmpty()) animals.cat.live(game, stand.eye * (1 / SCALE.toDouble()), stands = false, sunHeld)
+    }
+
     private var sunHeld = false
 
     fun grabSun(held: Boolean) {
@@ -657,9 +670,18 @@ class Scene(private val models: Models) {
     fun showHappy(ids: Set<String>) {
         calling = (ids - happy).firstOrNull() ?: calling
         happy = ids
-        things.forEach { (id, it) -> it.plants?.feel(id in ids) }
         findVisits()
     }
+
+    /** How each bed looks, and by how much its day is off. */
+    fun showFares(all: Map<String, Fares>) {
+        fares = all
+        things.forEach { (id, it) -> all[id]?.let { fares -> it.plants?.feel(fares.look) } }
+    }
+
+    /** Leaves follow the light where it is now, and those in the player's hand most of all. */
+    private fun lightLeaves() =
+        garden.beds.forEach { bed -> fares[bed.id]?.let { things[bed.id]?.plants?.hold(bearing(it, garden.litPart(bed, sunNow), sunNow, inHand = bed.id == held), bed.turned) } }
 
     fun drawArc(sun: Sun, nap: Nap? = null) {
         path?.destroy(true)
@@ -765,6 +787,8 @@ class Scene(private val models: Models) {
             if (abs(aimedTurn - turned) < 0.05) turned = aimedTurn
             showTurn()
         }
+        if (trial?.over() == true) trial = null
+        lightLeaves()
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)
@@ -811,7 +835,7 @@ class Scene(private val models: Models) {
         } + if (thing.movable) " loose" else ""
 
     /** With a [mood], a bed for now only gets the plants that show it: [finish] brings the others. */
-    private suspend fun make(thing: Thing, place: Place, mood: Boolean?): Standing {
+    private suspend fun make(thing: Thing, place: Place, mood: Leaves?): Standing {
         val holder = Entity()
         val made = Standing(holder)
         suspend fun piece(name: String, slot: Entity = made.body, now: Boolean = true, dress: (Entity) -> Unit = {}) =
@@ -823,12 +847,14 @@ class Scene(private val models: Models) {
             Kind.HOUSE -> piece(place.house) { it.part("glass")?.paint(paint.window) }
             Kind.BED -> {
                 piece("bed")
-                val name = thing.crop!!.model
+                val crop = thing.crop!!
+                val leaning = Entity().also(made.body::addChild)
+                val inner = Entity().also(leaning::addChild)
                 // One more entity in between, so that growing does not undo the scale of the model.
-                val (well, sad) = List(2) { Entity().also(made.body::addChild) }
-                made.plants = Plants(well, sad).apply { if (mood != null) lacks(!mood) }
-                piece(name, well, now = mood != false)
-                piece("${name}_sad", sad, now = mood != true)
+                val looks = crop.looks.associateWith { Entity().also(inner::addChild) }
+                val soil = SOIL * SCALE
+                made.plants = Plants(looks, soil, Sway(leaning, inner, STILL_AIR, { 0.0 }, LEAF_LEANS, soil.toDouble()), seed = thing.id.hashCode() % 7f).apply { mood?.let(::startAs) }
+                looks.forEach { (look, slot) -> piece(crop.modelOf(look), slot, now = mood == null || mood == look) }
             }
             Kind.TREE -> piece("tree") { made.crown = it.findEntity("leaves") }
             else -> piece(thing.kind.name.lowercase())
@@ -857,10 +883,17 @@ class Scene(private val models: Models) {
 /** What every garden on the table has. Neither is used anywhere else, so neither has a twin. */
 private val SHARED = listOf("plot", "lawn")
 
-/** Asks for all that an empty table shows first, best before anybody waits for it. Beds in [happy] show it. */
-fun Models.startTable(things: List<Thing>, place: Place, happy: Set<String>) {
-    start(SHARED + things.inOrder().flatMap { modelsOf(it, place, it.id in happy) }.map(::onTable))
+/** Asks for all that an empty table shows first, best before anybody waits for it. Beds come as they [fares]. */
+fun Models.startTable(things: List<Thing>, place: Place, fares: Map<String, Fares>) {
+    start(SHARED + things.inOrder().flatMap { modelsOf(it, place, fares[it.id]?.look) }.map(::onTable))
 }
+
+/** How high the soil of a bed is, in garden metres: models/plants.py. */
+private const val SOIL = 0.215f
+
+/** On the table nothing leans but to the light. Where the headset cannot bend things, they turn by a part of it: see [Sway]. */
+private val STILL_AIR = Wind(270.0, 0.0, 1.0)
+private const val LEAF_LEANS = 4.0
 
 /** The lawn before its picture is there. */
 private const val FRESH = 0x6B7F42

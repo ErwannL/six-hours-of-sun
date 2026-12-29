@@ -64,6 +64,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val steps = remember { Steps("table") }
     val scene = remember { Scene(Visit.models).also { steps.done("scene") } }
     val thieves = remember { SunThieves(game, scene) }
+    val asking = remember { Asking({ thieves.watch.figures }, thieves.watch::toggle) }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
     val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
     val moment = remember { SolvedMoment(game, scene) }
@@ -120,6 +121,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) {
         steps.done("first frame")
         // Which plants come first depends on it.
+        scene.showFares(game.faresNow)
         scene.showHappy(game.happyNow)
         // The very first look: a closed box, which opens while the sun comes up. Later it opens fast.
         val seen = save.getBoolean(SAW_LID, false)
@@ -210,8 +212,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             page.shown(true, 0.7f + 0.3f * part * (2 - part))
         }
     }
-    // Once for each garden: whoever sleeps is not woken because the table turns.
-    LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
+    // Once for each garden: whoever is on its way is not sent back because the table turns.
+    LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveWalk(game.tableTurn) } }
     LaunchedEffect(Unit) {
         // A solved garden: the next one can be on its way while the player looks around.
         snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved && !game.visiting } }
@@ -267,6 +269,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) {
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
+    LaunchedEffect(Unit) { snapshotFlow { game.faresNow }.collect { scene.showFares(it) } }
     LaunchedEffect(Unit) { paintLawn(game, scene, Visit.lawn.onTable(context)) { painted = true } }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
@@ -275,6 +278,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             // After a pause, life goes on from where it stopped.
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             game.readHour(seconds.toDouble(), pages = !game.holding)
+            if (standing == game.levelIndex) scene.keepCat(game)
             scene.tick(seconds)
             thieves.tick(seconds)
             // While the hand of light has something to show, the sparks wait.
@@ -352,7 +356,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 Box(Modifier.fades { pageAside.seen }.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
                     if (game.visiting) VisitPage(Visit.short, game, opening, onSit = onSeeAs)
                     else if (game.touring) TourPage(tour, game, opening)
-                    else Panel(game, firstSteps, opening, thieves.watch.chosen, onTour = { tour.start() }.takeIf { !opening }, onVisit = { Visit.short.start() }.takeIf { !opening }, onSeeAs = onSeeAs, onStepInside = onStepInside)
+                    else Panel(game, firstSteps, opening, thieves.watch.chosen, asking, onTour = { tour.start() }.takeIf { !opening }, onVisit = { Visit.short.start() }.takeIf { !opening }, onSeeAs = onSeeAs, onStepInside = onStepInside)
                 }
             }
             if (lesson != null) AttachmentPanel(NOTE) {
@@ -383,7 +387,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") {
                     Box(Modifier.fades { aside.seen(sign.bed) }) {
-                        SignFace(game, sign, signWidth) {
+                        SignFace(game, sign, signWidth, asks = { sign.bed == thieves.watch.figures }) {
                             // Like any other touch it ends the tour, or the golden day.
                             if (!touch.taps()) {
                                 moment.skip()

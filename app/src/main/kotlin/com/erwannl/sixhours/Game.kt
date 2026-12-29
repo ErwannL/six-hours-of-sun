@@ -15,10 +15,12 @@ import kotlin.math.roundToInt
 import sixhours.BedDay
 import sixhours.Crop
 import sixhours.DayCount
+import sixhours.Fares
 import sixhours.Garden
 import sixhours.Hint
 import sixhours.History
 import sixhours.Kind
+import sixhours.Leaves
 import sixhours.LATITUDES
 import sixhours.LAST_LETTER
 import sixhours.LEVELS
@@ -36,6 +38,7 @@ import sixhours.ToRead
 import sixhours.Vec
 import sixhours.add
 import sixhours.bestTurn
+import sixhours.fares
 import sixhours.found
 import sixhours.has
 import sixhours.Landing
@@ -58,6 +61,9 @@ private val OWN = LEVELS.size
 /** Words that [Game.progress] writes about the days in a garden without numbers: that the hints told, and, in an older version, that all is known. */
 private const val TOLD = "told"
 private const val SEEN = "true"
+
+/** How low a bed hangs that does not tell how much it misses: see [Game.faresNow]. */
+private const val UNKNOWN = 0.4
 
 /** What the player sees and can change. The garden's rules live in the core module. */
 class Game {
@@ -206,6 +212,16 @@ class Game {
                 beds.filter { (bed, day) -> day.hours in bed.crop!!.hours }.map { season to it.first.id }
             }
             .toSet()
+    }
+
+    /** What each bed looks like on the date on show. Without numbers it tells no more than the player knows. */
+    val faresNow: Map<String, Fares> by derivedStateOf {
+        days.getValue(season).associate { (bed, day) ->
+            bed.id to
+                if (!level.byEye) bed.crop!!.fares(day.hours)
+                else if (dayCount.looks(bed)) Fares(Leaves.WELL)
+                else Fares(if (fares(bed) == Mood.TOO_MUCH) Leaves.DRY else Leaves.PALE, UNKNOWN)
+        }
     }
 
     /** The beds that are happy on the date on show. */

@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import sixhours.Crop
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.roomToWrite
+import sixhours.taste
 
 // All the days on the page stand exactly under each other.
 private val MARGIN = 84.dp
@@ -98,15 +100,37 @@ enum class Mood(val words: String, val drawing: Drawing, val color: Color) {
 /** What stands for the hours of a bed while something is carried: the shadow on the lawn is to be read then, not a number. */
 internal const val NOT_NOW_SAID = "..."
 
+/** One bed unasked: what grows there, what it asks for in a word, and in another how it fares. A tap tells its hours. */
+@Composable
+fun QuietCard(crop: Crop, mood: Mood?, detail: Detail, modifier: Modifier = Modifier, onAsk: () -> Unit) =
+    Row(
+        modifier.fillMaxWidth().bedCard(mood == Mood.HAPPY).clickable(onClickLabel = "Show its hours", onClick = onAsk).padding(horizontal = CARD_PAD),
+        horizontalArrangement = Arrangement.spacedBy(GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(MARGIN), contentAlignment = Alignment.Center) { Sketch(drawingOf(crop), Modifier.size(detail.picture)) }
+        Column(Modifier.weight(1f)) {
+            Words(crop.label, detail.title, weight = FontWeight.Bold, book = true)
+            Words(crop.taste, detail.wants, color = InkSoft)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (mood == null) Words(NOT_NOW_SAID, 26, color = InkSoft, weight = FontWeight.Bold) else MoodWords(mood, if (detail == Detail.LARGE) 30 else 26)
+            // Where there is room for it, for whoever wants to know more.
+            if (detail >= Detail.FULL) Words(ASK_HOURS, 22, color = InkSoft)
+        }
+    }
+
+internal const val ASK_HOURS = "Tap for its hours"
+
 /** One bed: what grows there, how many hours of sun it gets and whether it likes that, and below it the same day as a bar. While it [waits], neither is told. */
 @Composable
-fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier, waits: Boolean = false) {
+fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier, waits: Boolean = false, onAsk: () -> Unit = {}) {
     val crop = bed.crop ?: return
     val mood = Mood.of(crop, day.hours)
     val number = if (waits) NOT_NOW_SAID else hours(day)
     val ink = if (waits) InkSoft else mood.color
     Row(
-        modifier.fillMaxWidth().bedCard(mood == Mood.HAPPY && !waits).padding(horizontal = CARD_PAD),
+        modifier.fillMaxWidth().bedCard(mood == Mood.HAPPY && !waits).clickable(onClickLabel = "Hide its hours", onClick = onAsk).padding(horizontal = CARD_PAD),
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {

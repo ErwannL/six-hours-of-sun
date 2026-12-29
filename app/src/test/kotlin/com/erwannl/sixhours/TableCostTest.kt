@@ -1,12 +1,16 @@
 package com.erwannl.sixhours
 
+import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import sixhours.CatBody
+import sixhours.Crop
 import sixhours.Kind
 import sixhours.EASEL_AT
 import sixhours.LEVELS
+import sixhours.Leaves
 import sixhours.LID_BOARDS
 import sixhours.METRE_ON_TABLE
 import sixhours.PLOT
@@ -14,6 +18,7 @@ import sixhours.Stand
 import sixhours.Sun
 import sixhours.TIPPED
 import sixhours.Vec
+import sixhours.looks
 import sixhours.roomAround
 import sixhours.sunRail
 
@@ -30,15 +35,15 @@ class TableCostTest {
                 level.garden.things.flatMap {
                     when (it.kind) {
                         Kind.HOUSE -> file(level.place.house).parts
-                        // The heavier of the two moods: only one of them is ever drawn.
-                        Kind.BED -> file("bed").parts + listOf(file(it.crop!!.model), file("${it.crop!!.model}_sad")).maxBy { f -> f.triangles }.parts
+                        // The heaviest of its moods: only one of them is ever drawn.
+                        Kind.BED -> file("bed").parts + it.crop!!.looks.map { look -> file(it.crop!!.modelOf(look)) }.maxBy { f -> f.triangles }.parts
                         else -> file(it.kind.name.lowercase()).parts
                     }
                 }
-            val animals = file("robin").parts + List(3) { file("bee").parts }.flatten() + file("cat").parts + file("hedgehog").parts
+            val animals = file("robin").parts + List(3) { file("bee").parts }.flatten() + file("cat").shownOfCat() + file("hedgehog").parts
             val lawn = file("lawn").parts
             val plot = file("plot").parts
-            val small = file("cat").parts + file("hedgehog").parts
+            val small = file("cat").shownOfCat() + file("hedgehog").parts
             val shadows = things + plot + small
             // The hand of light is only there in the first garden, in one shape at a time.
             val hand = if (level == LEVELS[0]) file("hand").parts.take(1) else emptyList()
@@ -80,10 +85,28 @@ class TableCostTest {
     }
 
     @Test
+    fun `every look of every crop has a model, and only lettuce, strawberries and mint need three`() {
+        for (crop in Crop.entries) assertEquals(crop.looks.size, crop.looks.map { File("src/main/assets/models/${crop.modelOf(it)}.glb").also { file -> assertTrue(file.exists(), file.name) } }.toSet().size)
+        assertEquals(listOf(Crop.LETTUCE, Crop.STRAWBERRY, Crop.MINT), Crop.entries.filter { it.looks.size == 3 })
+        assertEquals("fern_sad", Crop.FERN.modelOf(Leaves.DRY))
+        assertEquals("mint_dry", Crop.MINT.modelOf(Leaves.DRY))
+        assertEquals("mint_sad", Crop.MINT.modelOf(Leaves.PALE))
+    }
+
+    @Test
+    fun `the cat has every piece that moves, and never more than 3,300 triangles on show`() {
+        val cat = file("cat")
+        val names = CatBody.entries.map { it.name.lowercase() } + listOf("leg_fl", "leg_fr", "leg_bl", "leg_br", "head", "awake", "asleep", "tail_1", "tail_2", "tail_3")
+        assertEquals(names.toSet(), cat.parts.map { it.name }.toSet())
+        println("the cat: ${cat.shownOfCat().sumOf { it.triangles }} triangles on show, ${cat.parts.map { "${it.name} ${it.triangles}" }}")
+        assertTrue(cat.shownOfCat().sumOf { it.triangles } < 3_300)
+    }
+
+    @Test
     fun `a bed first shows its own mood`() {
         val bed = LEVELS[0].garden.beds[0]
-        assertEquals(listOf("bed", "tomato"), modelsOf(bed, LEVELS[0].place, happy = true))
-        assertEquals(listOf("bed", "tomato_sad"), modelsOf(bed, LEVELS[0].place, happy = false))
+        assertEquals(listOf("bed", "tomato"), modelsOf(bed, LEVELS[0].place, look = Leaves.WELL))
+        assertEquals(listOf("bed", "tomato_sad"), modelsOf(bed, LEVELS[0].place, look = Leaves.PALE))
         assertEquals(listOf("bed", "tomato", "tomato_sad"), modelsOf(bed, LEVELS[0].place))
     }
 

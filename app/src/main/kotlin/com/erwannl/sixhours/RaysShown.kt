@@ -38,7 +38,7 @@ class SunThieves(private val game: Game, private val scene: Scene) {
     }
 
     /** The player took hold of something. */
-    fun grabbed(id: String?) = if (id != null && isBed(id)) watch.show(id) else watch.taken(id)
+    fun grabbed(id: String?) = if (id != null && isBed(id)) watch.held(id) else watch.taken(id)
 
     /** A short pinch on a thing. True if it turns: a bed first shows its light, and anything else what it takes. */
     fun tapTurns(id: String) = if (isBed(id)) watch.tapTurns(id) else watch.tapTurnsThing(id)

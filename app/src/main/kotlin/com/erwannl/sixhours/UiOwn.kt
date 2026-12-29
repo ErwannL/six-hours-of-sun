@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -62,12 +63,12 @@ private val GAP = 8.dp
 
 /** Takes the place of the brief and the beds when the garden is the player's own. */
 @Composable
-fun ColumnScope.OwnGardenPages(game: Game, page: OwnPage, onPage: (OwnPage) -> Unit) {
+fun ColumnScope.OwnGardenPages(game: Game, page: OwnPage, asking: Asking, onPage: (OwnPage) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GAP)) {
         OwnPage.entries.forEach { PageTab(it, shown = it == page, Modifier.weight(it.share)) { onPage(it) } }
     }
     when (page) {
-        OwnPage.BEDS -> OwnBeds(game)
+        OwnPage.BEDS -> OwnBeds(game, asking)
         OwnPage.WHERE -> WhereAndWhen(game, Modifier.weight(1f))
         OwnPage.PUT_IN -> Shelf(game, Modifier.weight(1f))
         OwnPage.TAKE_OUT -> Standing(game, Modifier.weight(1f))
@@ -89,17 +90,17 @@ private const val SMALL_ACROSS = 3
 
 /** The hours of every bed: in full while there are few, and in short when there are many. */
 @Composable
-private fun ColumnScope.OwnBeds(game: Game) {
+private fun ColumnScope.OwnBeds(game: Game, asking: Asking) {
     val beds = game.days.getValue(game.season)
     if (beds.size <= 1) Sentence(game.level.brief)
-    if (beds.size in 1..FULL_CARDS) Beds(game)
+    if (beds.size in 1..FULL_CARDS) Beds(game, asking)
     else if (beds.isEmpty()) {
         Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Sketch(drawingOf(Crop.TOMATO), Modifier.size(64.dp))
             Words("No beds yet", 28, weight = FontWeight.Bold, book = true)
             Sentence("Put one in, and read here how much sun it gets.", color = InkSoft, align = TextAlign.Center)
         }
-    } else Grid(beds, Modifier.weight(1f)) { (bed, day), modifier -> SmallBed(bed, day, modifier, waits = game.placing) }
+    } else Grid(beds, Modifier.weight(1f)) { (bed, day), modifier -> SmallBed(bed, day, modifier, waits = game.placing, asked = asking.bed() == bed.id) { asking.toggle(bed.id) } }
 }
 
 /** Three across, and as many rows of the same height as it takes. A short last row keeps its places as wide. */
@@ -117,18 +118,18 @@ private fun <T> Grid(items: List<T>, modifier: Modifier, rows: Int = (items.size
     }
 
 @Composable
-private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier, waits: Boolean) {
+private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier, waits: Boolean, asked: Boolean, onAsk: () -> Unit) {
     val crop = bed.crop ?: return
     val mood = Mood.of(crop, day.hours)
     val happy = mood == Mood.HAPPY && !waits
     Row(
-        modifier.card(edge = if (happy) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (happy) 2.dp else 1.dp).padding(horizontal = 6.dp),
+        modifier.card(edge = if (happy) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (happy) 2.dp else 1.dp).clickable(onClickLabel = "Show its hours", onClick = onAsk).padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Sketch(drawingOf(crop), Modifier.size(32.dp))
         Column {
-            Words(if (waits) NOT_NOW_SAID else hours(day), 22, color = if (waits) InkSoft else mood.color, weight = FontWeight.Bold)
+            Words(if (waits) NOT_NOW_SAID else if (asked) hours(day) else crop.label, 22, color = if (waits) InkSoft else if (!asked) Ink else mood.color, weight = FontWeight.Bold)
             if (!waits) MoodWords(mood, 22)
         }
     }
