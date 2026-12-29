@@ -58,6 +58,32 @@ class GameTest {
     }
 
     @Test
+    fun `the last scene is offered after the bed, in a few gardens, until it was seen`() {
+        val game = Game()
+        game.solve()
+        assertFalse(game.endingToOffer, "the bed first")
+        game.satInBed = true
+        assertFalse(game.endingToOffer, "the first garden has only its bed")
+        val offers = LEVELS.indices.filter {
+            game.open(it)
+            assertFalse(game.endingToOffer, "not before garden ${it + 1} is solved")
+            game.solve()
+            game.endingToOffer
+        }
+        assertEquals(listOf(1, 2, 3), offers)
+        val other = Game().apply {
+            open(1)
+            solve()
+        }
+        assertNotNull(other.bedToOffer)
+        assertFalse(other.endingToOffer)
+        other.satInBed = true
+        assertTrue(other.endingToOffer)
+        other.sawEnding = true
+        assertFalse(other.endingToOffer)
+    }
+
+    @Test
     fun `another date is shown without letting go of the bed in hand`() {
         val game = Game().apply { open(LEVELS.indexOfFirst { it.title == "Home for the winter" }) }
         val (first, second) = game.level.seasons

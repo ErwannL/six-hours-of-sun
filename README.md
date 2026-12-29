@@ -35,7 +35,7 @@ back as you left it.
 - **The place of a bed.** In the full-size garden, "See it as the tomatoes do" makes the garden three times larger and
   sits you down on its soil, where it fares like most of the bed. The day goes by in twelve seconds, and the sun really goes
   behind the house or the tree when the signs say so. "Stand up" brings you back. Until you have been there once, a solved
-  garden offers it on its page too.
+  garden offers it too: on Odile's answer, and on its page.
 - **Step into the garden.** The model stands up and grows until you are in it. Drag beds and other loose things
   there too, or drag anywhere else to move the sun. "To the table" shrinks it again, with your changes.
   Where two dates count, the strip at your side has a button for each.
@@ -64,6 +64,7 @@ Each comes with a letter from Odile, who plans gardens, and an answer when it is
 tell one story, and a last one closes it. The story includes the death of a parent. In the last letter, "Look out of the window"
 leads to a scene at full size, almost without words, that shows what it tells. The card "The last scene" on the "Gardens"
 page opens it at any time. It gives the ending away, so it asks for a second press until all twelve are solved.
+Gardens 2 to 4 offer it too once they are solved, to whoever is short of time and has not seen it yet.
 
 | Crop | Direct sun it asks for |
 | --- | --- |
@@ -128,7 +129,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 501 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 503 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

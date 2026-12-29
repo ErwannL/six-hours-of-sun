@@ -86,6 +86,9 @@ fun ColumnScope.Solved(game: Game, onSeeAs: (Thing) -> Unit = {}, onNext: () -> 
         else if (bed != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN) { onSeeAs(bed) }
         }
+        else if (game.endingToOffer) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            LastSceneOffer(Modifier.fillMaxWidth(), onOpen = Visit::lookOut)
+        }
         else Canvas(
             Modifier.weight(1f).fillMaxWidth().drawWithContent { if (size.height > 44.dp.toPx()) drawContent() }
         ) {

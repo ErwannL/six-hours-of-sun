@@ -47,6 +47,8 @@ import sixhours.LETTER_WIDE
 import sixhours.PANEL_LARGER
 import sixhours.PANEL_PITCH
 import sixhours.PANEL_YAW
+import sixhours.Thing
+import sixhours.invitation
 import sixhours.letterAt
 import sixhours.passages
 
@@ -198,11 +200,11 @@ class LetterOnTable(room: Entity) {
 
 /** The face of the letter: her name while it is folded, and one passage when it is open. */
 @Composable
-fun LetterSheet(letter: LetterOnTable, game: Game) =
+fun LetterSheet(letter: LetterOnTable, game: Game, onSeeAs: (Thing) -> Unit) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Box(Modifier.size(WIDE, HIGH)) {
             // Drawn before it is seen.
-            if (letter.opens || letter.ink > 0f) LetterWriting(letter, game)
+            if (letter.opens || letter.ink > 0f) LetterWriting(letter, game, onSeeAs)
             if (letter.ink == 0f) {
                 // Only the lower half is there, and lies over what is written.
                 Box(
@@ -220,7 +222,7 @@ fun LetterSheet(letter: LetterOnTable, game: Game) =
     }
 
 @Composable
-private fun LetterWriting(letter: LetterOnTable, game: Game) =
+private fun LetterWriting(letter: LetterOnTable, game: Game, onSeeAs: (Thing) -> Unit) =
     Column(
         Modifier.fillMaxSize().graphicsLayer { alpha = letter.ink.coerceAtLeast(UNSEEN) }.paper().padding(start = 40.dp, end = 34.dp, top = 30.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -228,10 +230,19 @@ private fun LetterWriting(letter: LetterOnTable, game: Game) =
         val passage = letter.words.getOrNull(letter.page) ?: return@Column
         val ends = letter.page == letter.words.lastIndex
         Handwriting(passage, LARGE, Modifier.weight(1f).fillMaxWidth().tells { letter.drew(passage) })
+        // The page with the way on is behind this letter: what is best to see next can be pressed right here.
+        val bed = game.bedToOffer?.takeIf { game.answering }
         Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Handwriting(if (ends && !passage.endsWith(GARDENER)) GARDENER else "", 46, Modifier.weight(1f))
-            if (ends) WayOn(if (game.answering) "Thank you" else "To the garden", onClick = game::putLetterAway)
+            if (bed != null) Quietly("Thank you", onClick = game::putLetterAway)
+            else if (ends) WayOn(if (game.answering) "Thank you" else "To the garden", onClick = game::putLetterAway)
             else WayOn("Read on", onClick = letter::readOn)
+        }
+        if (bed != null) WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN) {
+            // The writing is drawn before the sheet has opened. Nobody shall be taken away by what they cannot see.
+            if (letter.ink < 1f) return@WayOn
+            game.putLetterAway()
+            onSeeAs(bed)
         }
     }
 

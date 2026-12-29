@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,24 @@ fun LastSceneCard(knows: Boolean, modifier: Modifier, enabled: Boolean, onOpen: 
         }
         Words("The last scene", 26, weight = FontWeight.Bold, book = true)
         Words(words, 20, color = if (asked == null) InkSoft else Leaf, weight = if (asked == null) FontWeight.Medium else FontWeight.Bold, lines = 2)
+    }
+}
+
+/** On the page of a solved garden, for whoever will not play all twelve: the last scene, and the same question first. */
+@Composable
+fun LastSceneOffer(modifier: Modifier, onOpen: () -> Unit) {
+    var asked by remember { mutableStateOf<Long?>(null) }
+    val words = if (asked == null) "Short of time? See the last scene" else "It gives the ending away. Press again"
+    Row(
+        modifier.height(60.dp).press(words, paper = if (asked == null) PaperLight else LeafPale, edge = if (asked == null) Brass else Leaf, edgeWidth = if (asked == null) 2.dp else 4.dp) {
+            val now = SystemClock.uptimeMillis()
+            if (opensTheEnding(knows = false, asked, now)) onOpen() else if (asked == null) asked = now
+        }.padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sketch(SUN, Modifier.size(26.dp), BrassInk)
+        Words(words, 22, weight = FontWeight.Bold)
     }
 }
 

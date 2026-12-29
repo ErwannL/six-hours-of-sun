@@ -403,7 +403,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 }
             }
             AttachmentPanel(LETTER) {
-                Box(Modifier.onAnyTouch(blocked = { Visit.inside || tour.on }) { if (tour.on) tour.stop() else moment.skip() }) { LetterSheet(letter, game) }
+                Box(Modifier.onAnyTouch(blocked = { Visit.inside || tour.on }) { if (tour.on) tour.stop() else moment.skip() }) { LetterSheet(letter, game, onSeeAs = { if (!opening) onSeeAs(it) }) }
             }
             AttachmentPanel(CAPTION) { TableCaption(tour) }
             AttachmentPanel(HOUR) { HourSign { dawn ?: lesson?.hour ?: game.hour } }

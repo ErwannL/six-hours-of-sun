@@ -126,6 +126,13 @@ fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, 
         Sketch(drawing, Modifier.size(26.dp), PaperLight)
     }
 
+/** The other way, for a place where something else is the way on. */
+@Composable
+fun Quietly(name: String, onClick: () -> Unit) =
+    Row(Modifier.height(60.dp).press(name, onClick = onClick).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Words(name, 22, weight = FontWeight.Bold)
+    }
+
 /** A card lying on the page. */
 fun Modifier.card(paper: Color = PaperLight, edge: Color = Brass.copy(alpha = 0.6f), edgeWidth: Dp = 1.dp) =
     clip(CardShape).background(paper).border(edgeWidth, edge, CardShape)

@@ -190,6 +190,16 @@ class Game {
     val bedToOffer: Thing?
         get() = if (satInBed || touring || own || !solved || level.seasons.size > 1 || sun.dayLength == 0.0) null else garden.beds.firstOrNull { it.crop != null }
 
+    /** Whether the player has seen the last scene, by whatever way: see [endingToOffer]. */
+    var sawEnding by mutableStateOf(false)
+
+    /**
+     * Whether the page of a solved garden also leads to the last scene: in the second, third and fourth garden, once
+     * nothing else is offered there. Whoever plays on is left alone with it, and finds it in the list of gardens.
+     */
+    val endingToOffer: Boolean
+        get() = levelIndex in 1..3 && solved && !touring && bedToOffer == null && !sawEnding && level.seasons.size == 1 && !done.has(LAST_LETTER)
+
     /** The letter that came with the garden. The player's own garden has none on its page. */
     val letter: Letter?
         get() = if (own) null else letterOf(level)
