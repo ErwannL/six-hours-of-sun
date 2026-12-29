@@ -31,6 +31,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.HIS_THINGS_STAND
 import sixhours.askingPlace
 import sixhours.bearing
 import sixhours.litPart
@@ -437,6 +438,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (these == solidsOf) return
         solidsOf = these
         solids = garden.solids(around, setOf(held, seat), if (seat == null) 1.0 else BED_LARGER)
+        if (spot == BEFORE_HIS_WALL) solids += HIS_THINGS_STAND.map { it.solid }
     }
 
     /** As the garden's own stage has it, which has gone along with the player. */
@@ -934,6 +936,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val model = models.make(file)
         if (closed) return model.destroy(true).let {}
         piece.dress(model)
+        // The fruit tree on the end of the house would stand before whoever is on that wall.
+        if (spot == BEFORE_HIS_WALL) model.part("vine")?.enabled = false
         piece.slot.addChild(model.shadowsOf(piece.name))
         if (file.isTwin) models.keep(file)
         piece.file = file

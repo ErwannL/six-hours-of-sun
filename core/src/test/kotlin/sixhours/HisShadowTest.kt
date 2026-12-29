@@ -42,6 +42,39 @@ class HisShadowTest {
     }
 
     @Test
+    fun `his things stand to both sides of the way, and nobody walks through them`() {
+        val solids = HIS_WALL.garden.solids() + HIS_THINGS_STAND.map { it.solid }
+        val here = Vec(BEFORE_HIS_WALL.x, 0.0, BEFORE_HIS_WALL.z)
+        assertTrue(solids.none { it.out(here.x, here.z) != null })
+        // Whoever comes before the things is stopped before they have them in their face, from wherever they come.
+        for (block in HIS_THINGS_STAND) for (goal in listOf(block.west, (block.west + block.east) / 2, block.east)) {
+            val walk = Walk()
+            walk.follow(here, solids, 0.0)
+            val end = (1..80).map { walk.follow(here + (Vec(goal, 0.0, block.north) - here) * (it / 80.0), solids, 0.0) }
+            for (at in end) assertTrue(at.x !in block.west - 0.3..block.east + 0.3 || at.z !in block.north - 0.3..block.south + 0.3, "$at in $block")
+        }
+        // Between them one can go up to the wall.
+        val walk = Walk()
+        walk.follow(here, solids, 0.0)
+        val end = (1..80).map { walk.follow(Vec(0.0, 0.0, here.z - it * 0.045), solids, 0.0) }.last()
+        assertTrue(end.z < FOOT_OF_WALL.z + 0.5, "$end")
+    }
+
+    @Test
+    fun `from where the player arrives none of it stands before the middle of the wall`() {
+        for (high in listOf(1.2, 1.6)) for (step in listOf(-0.2, 0.0, 0.2)) {
+            val eyes = Vec(BEFORE_HIS_WALL.x + step, high, BEFORE_HIS_WALL.z)
+            for ((west, east, north, south) in HIS_THINGS_STAND) {
+                val hidden = listOf(west, east).flatMap { x -> listOf(north, south).map { hiddenOnHisWall(Vec(x, 1.0, it), eyes).first } }
+                assertTrue(hidden.all { it > 0.85 } || hidden.all { it < -0.85 }, "$hidden")
+            }
+        }
+        // What is right before the wall hides the place behind it, and what is half way twice as far out.
+        val eyes = Vec(0.0, 1.6, 5.0)
+        assertEquals(1.0 to 1.6, hiddenOnHisWall(Vec(0.5, 1.6, 3.0), eyes))
+    }
+
+    @Test
     fun `somebody is found when their hour is held for a second, and once`() {
         val finds = FindTheHour()
         repeat(100) { assertNull(finds.tick(NOBODYS_HOUR, 0.1)) }
