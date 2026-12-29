@@ -16,7 +16,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Sway.kt`, `Greenery.kt`, `Visitors.kt`, `Nooks.kt` | What makes it live: wind, borders, birds that come by, and the dark foot of walls |
 | `PlayersShadow.kt`, `PlayersHands.kt`, `HandWatch.kt` | The player's own shadow, and its hands |
 | `BedView.kt` | The same garden from the place of a bed |
-| `Tour*.kt` | The tour |
+| `Guide.kt`, `Tour*.kt`, `ShortVisit.kt` | What leads through some gardens while the player's own game waits: the tour, and the five-minute visit |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |
 | `LetterOnTable.kt`, `FathersChair.kt` | The letter that opens and folds, and what one answer changes |
 | `Aside.kt` | Whatever steps aside while something is in hand |
@@ -46,6 +46,7 @@ It can be started in one place, after `adb shell am force-stop com.erwannl.sixho
 | `--ei level 4 --ez solved true` | Garden 4, solved |
 | `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
 | `--ez tour true` | The tour |
+| `--ez visit true` | The five-minute visit |
 | `--ez window true` | The last scene, "Four was enough", which is also on the "Gardens" page |
 
 To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.

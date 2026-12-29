@@ -97,8 +97,22 @@ read, gardens 8 to 11, the sound, and the picture:
 
 Brought together at `6360322`. A review of the merged code found four things: the finer lawn was painted again for every step of a hand that
 drags a shed (`f9abde0`), a letter that was read again could not be read to its end (`85e2695`), at full size nobody was told before letting go that
-nothing can stand on the chair in Rio (`c5d2726`), and two houses that loaded side by side left a picture in memory (`99e08fb`). After that one agent drew every page and read it for cut words (`df81d14`, merged at `b1b9b17`). This round has not
-been looked at in the emulator yet.
+nothing can stand on the chair in Rio (`c5d2726`), and two houses that loaded side by side left a picture in memory (`99e08fb`). After that one agent drew every page and read it for cut words (`df81d14`, merged at `b1b9b17`). It was played in
+the emulator together with the ninth.
+
+## Ninth round
+
+Three agents, and then two more, on what judges had said: hands that a mouse hides, a slow way in, and too much to read.
+
+| Branch | What it built | Commits |
+| --- | --- | --- |
+| `v9-hands` | The player's shadow lifts its hands with them | `139d715` `1f103e4` |
+| `v9-arrive` | A lighter way in | `80f8d6d` `a3c8af4` `536ff85` |
+| `v9-code` | Code and notes that read faster | `3170d53` `ba01705` `4ee8a61` `2dfd9dc` `81d6269` |
+| `v9-within` | Garden 7 understood from inside, and hints that name a place | `c2aebb0` `6c169da` `aaa89eb` |
+| `v9-trim` | One bar and one number for each bed, half the tools | `e0e6756` |
+
+A review fixed two more hints (`3a85379`, `c8a0686`). The emulator then showed five faults of display and hints, fixed in `27dc03a`, `034fbe3` and `6f9336d`.
 
 ## Between the rounds
 

@@ -15,7 +15,7 @@ flowchart LR
     G -- "what it showed" --> A
 ```
 
-Eight rounds, from 22 to 29 December 2026. The two steps that matter most are the two an agent likes to skip: somebody else
+Nine rounds, from 22 to 29 December 2026. The two steps that matter most are the two an agent likes to skip: somebody else
 reads the code, and somebody looks at the running game.
 
 ## One feature, once round the loop
@@ -61,11 +61,11 @@ Most of these have one cause. The tests knew about each thing, but not about two
 
 | | |
 | --- | --- |
-| Rounds with agents side by side | 8, on 37 branches |
+| Rounds with agents side by side | 9, on 42 branches |
 | Most agents at once | 6 |
 | Kotlin | about 24,000 lines, and 9,600 lines of tests |
 | Python that makes every model and sound | about 8,700 lines |
-| Tests | 265 at `3fe2049`, 440 after the fifth round, 567 now |
+| Tests | 265 at `3fe2049`, 440 after the fifth round, 574 now |
 
 ## Try the checks
 
@@ -80,6 +80,8 @@ tools/check.sh                             # and the models: needs Python with n
 ## What this does not prove
 
 - The game has never run on a real headset. Nobody has felt the ticks of the controller, or judged comfort.
-- The eighth round has passed its tests and its review, but has not been looked at in the emulator yet.
+- The eighth and ninth rounds were played in the emulator on 29 December. All tests were green, and it still found five faults of display and hints: texts
+  cut in garden 12 and on the strip, a trunk before the player's face in Rio, a pale shed that read as a heap of boards, a sign cut to two lines, and a hint
+  that stayed on a happy bed. They were fixed in `27dc03a`, `034fbe3` and `6f9336d`.
 - `tools/check.sh` measures neither frame rate nor comfort.
 - The audits are an agent's opinion. They found real faults, but they are no jury.
