@@ -50,11 +50,11 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, playing: Boolean, asked:
             derivedStateOf {
                 // All signs are green, and yet it is not solved: that is about the other date.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else ruleOnStrip(game.level.nap, game.hour, game.uncounted, game.dayLost))
+                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else ruleOnStrip(game.level.nap, game.hour, game.uncounted, game.dayLost), lost = game.dayLost)
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {
-            StripLine(words, color = if (game.solved) Leaf else BrassInk)
+            StripLine(words, color = if (game.solved) Leaf else if (game.dayLost) Rust else BrassInk)
         }
         if (dates) StripDates(game, high.dates, onDate)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -130,11 +130,13 @@ internal fun WayToSeat(name: String, inTwo: String, enabled: Boolean, high: Int 
 internal fun inTwo(invitation: String) = invitation.replaceFirst(" the ", " the\n")
 
 /** The one thing to read on the strip, in two short lines at most: how it ends, or what to try next, or where the sun is. */
-internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null): String {
+internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null, lost: Boolean = false): String {
     val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
     return when {
         solved -> "All happy! $GARDENER has written"
         otherDate != null -> "Not yet happy on $otherDate"
+        // What has just gone wrong comes before what has not been learned yet.
+        lost && rule != null -> rule
         !known.pulled -> "Pull anywhere to move the sun"
         rule != null -> rule
         !known.moved && loose.isNotEmpty() -> "Take ${loose.singleOrNull()?.let { "the $it" } ?: "anything loose"} to move it"
