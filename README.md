@@ -49,6 +49,8 @@ back as you left it.
   13:00 to 15:00, so the sun has to be pulled there first: that part of its path is thick and bright. In garden 7 there are no numbers.
   Read the shadows, then press "Play": at the end of the day the beds tell their hours. The first right day earns three stars, the second
   or third two. "Undo" and "Reset" are free in both.
+- **The ear.** Each place has its own voices, and they follow the sun: cicadas only in the heat of a summer's day, crickets and
+  a small owl after sunset in Toulon, gulls in Tromsø, a robin where it is autumn. The wind is heard as it bends the grass.
 - **Help.** "Hint" names one thing and what is wrong with the light there. Press it again to see where the thing can go. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the
@@ -96,7 +98,7 @@ year, put in up to twelve things, and read how many hours each bed gets.
 | `core` | Plain Kotlin, no Android: sun, shadows, rules, gardens, letters, the solver behind the hints, the script of the tour, saving |
 | `app` | What the player sees, hears and touches, on the PICO Spatial SDK |
 | `models` | Python scripts that build every model in Blender. See [models/README.md](models/README.md) |
-| `tools` | The script that makes every sound, and `check.sh`, which runs all checks |
+| `tools` | The script that makes every sound, [what to listen for](tools/LISTENING.md), and `check.sh`, which runs all checks |
 
 Inside `app`, `Game.kt` holds the state, and everything else shows it or changes it:
 
@@ -128,7 +130,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 501 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 516 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 
