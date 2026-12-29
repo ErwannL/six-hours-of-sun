@@ -817,12 +817,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (closed) return
         around.forEach { it.enabled = true }
         // The garden has not waited for it. It comes softly then, out of the ground around the player.
-        val behind = entered && (atRest || countryAim > 0)
+        // Behind a closed sky, or in a garden that is not shown yet, nobody sees it come: then it is simply there.
+        val behind = entered && (atRest || countryAim > 0) && land.selfEnabled && !sky.closed
         if (behind) late = 0.0
         // As it comes from the file, all of it is seen. Now it is as far as the rest.
         seen = 1.0
         showCountry(countryAim)
-        // Behind a closed sky nobody sees it come.
         if (!behind || indoors) return
         lateWaits = true
         try {

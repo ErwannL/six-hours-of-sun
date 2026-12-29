@@ -134,6 +134,16 @@ class ShortVisitTest {
     }
 
     @Test
+    fun `whoever leaves after a garden did not open calls off nothing`() {
+        val visit = ShortVisit(Game())
+        visit.start()
+        visit.steppingInside()
+        visit.steppedBack()
+        visit.stop()
+        assertFalse(visit.calledOff)
+    }
+
+    @Test
     fun `what it says fits, and warns of the ending before it comes`() {
         for (step in VisitStep.entries) for (tried in listOf(false, true)) {
             val words = visitWords(step, tried)

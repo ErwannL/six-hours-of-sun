@@ -81,6 +81,11 @@ class ShortVisit(game: Game) : Guide(game) {
         stop()
     }
 
+    /** The way in is over, however it went. Whoever leaves the visit after that calls off nothing. */
+    override fun steppedBack() {
+        entering = false
+    }
+
     /** On from the place of a bed. The next garden comes with the table: see [follow]. */
     fun goOn() {
         step = if (step == VisitStep.DAY) VisitStep.ENDING else if (step < VisitStep.DAY) VisitStep.DAY else step

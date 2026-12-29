@@ -31,7 +31,7 @@ abstract class Guide(protected val game: Game) {
     }
 
     /** To be told when the way in has come to an end: from now on nothing waits for a guide that is over. */
-    fun steppedBack() {
+    open fun steppedBack() {
         if (!on) entering = false
     }
 

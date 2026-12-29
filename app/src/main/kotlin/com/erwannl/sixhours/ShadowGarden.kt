@@ -182,6 +182,10 @@ fun ShadowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         }
     }
     LaunchedEffect(Unit) { snapshotFlow { game.sun.direction(game.hour) }.collect(scene::moveSun) }
+    LaunchedEffect(hand.holds) {
+        scene.sunMoves = hand.holds
+        scene.sunHeld = hand.holds
+    }
     LaunchedEffect(Unit) {
         snapshotFlow { game.sun.direction(game.hour) }
             .conflate()

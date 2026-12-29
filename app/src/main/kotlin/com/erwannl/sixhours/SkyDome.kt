@@ -109,6 +109,10 @@ class SkyDome {
     private var worn: TextureResource? = null
     private var everywhere: StageEnvironmentLightingComponent? = null
 
+    /** Both before the first shadow map is made below: it would cover nothing, and a garden that never changes its size keeps it. */
+    private var fitted = 0f
+    private var beamWidth = LAMP_WIDTH
+
     init {
         entity.addChild(airDome)
         entity.addChild(hazeDome)
@@ -128,9 +132,6 @@ class SkyDome {
         lamp.components.set(sunlight)
         beam.addChild(lamp)
     }
-
-    private var fitted = 0f
-    private var beamWidth = LAMP_WIDTH
 
     /** Where less has to be in the light, the same shadow map covers only [wide] metres, and every shadow is finer. */
     fun narrowShadows(wide: Float) {
@@ -184,6 +185,10 @@ class SkyDome {
     val veil = Entity()
     private val veils = listOf(1.0f, 12f).map { ModelEntity(meshes[1], haze).apply { scale = Vector3(it / SKY, it / SKY, it / SKY) } }
     private var covered = 0f
+
+    /** Whether it hides everything now. */
+    val closed
+        get() = covered >= 1f
 
     /** Light through leaves in place of the plain sky, for a change that takes no longer than a moment. */
     private val leaves = LeafVeil(veil)

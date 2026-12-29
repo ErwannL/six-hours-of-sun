@@ -43,7 +43,7 @@ Everything the game does, for whoever wants to know more than the [README](../RE
 - **The ear.** Each place has its own voices, and they follow the sun: cicadas only in the heat of a summer's day, crickets and
   a small owl after sunset in Toulon, gulls in Tromsø, a robin where it is autumn. The wind is heard as it bends the grass.
 - **The table.** Pull its edge to turn it. The page says so in the first two gardens, until you have done it once.
-- **A 5-minute visit.** For whoever has no more time. Its button is below the first letter, beside the first lesson and on the "Gardens" page.
+- **A 5-minute visit.** For whoever has no more time. Its button is below the first letter, beside the first lesson and, until the last letter is read, on the "Gardens" page.
   You do everything yourself, and one button names the next step: pull the sun and move the bed in garden 1, sit in its place for a day, sit in
   one bed of garden 7, and see the last scene. The page says before that scene that it tells the ending. Your own game waits untouched, and you can
   leave at any time. If the app is closed meanwhile, the visit is over and starts from the beginning.

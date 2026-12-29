@@ -99,7 +99,7 @@ private fun ColumnScope.OwnBeds(game: Game) {
             Words("No beds yet", 28, weight = FontWeight.Bold, book = true)
             Sentence("Put one in, and read here how much sun it gets.", color = InkSoft, align = TextAlign.Center)
         }
-    } else Grid(beds, Modifier.weight(1f)) { (bed, day), modifier -> SmallBed(bed, day, modifier) }
+    } else Grid(beds, Modifier.weight(1f)) { (bed, day), modifier -> SmallBed(bed, day, modifier, waits = game.placing) }
 }
 
 /** Three across, and as many rows of the same height as it takes. A short last row keeps its places as wide. */
@@ -117,10 +117,10 @@ private fun <T> Grid(items: List<T>, modifier: Modifier, rows: Int = (items.size
     }
 
 @Composable
-private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier) {
+private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier, waits: Boolean) {
     val crop = bed.crop ?: return
     val mood = Mood.of(crop, day.hours)
-    val happy = mood == Mood.HAPPY
+    val happy = mood == Mood.HAPPY && !waits
     Row(
         modifier.card(edge = if (happy) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (happy) 2.dp else 1.dp).padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -128,8 +128,8 @@ private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier) {
     ) {
         Sketch(drawingOf(crop), Modifier.size(32.dp))
         Column {
-            Words(hours(day), 22, color = mood.color, weight = FontWeight.Bold)
-            MoodWords(mood, 22)
+            Words(if (waits) NOT_NOW_SAID else hours(day), 22, color = if (waits) InkSoft else mood.color, weight = FontWeight.Bold)
+            if (!waits) MoodWords(mood, 22)
         }
     }
 }

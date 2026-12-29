@@ -63,10 +63,11 @@ fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, o
             if (!game.own) game.openOwn()
             onClose()
         }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+        // Whoever has read them all needs no short visit, and there is no room for a third one.
+        if (LAST_LETTER in game.found) EndingCards(game, Modifier.weight(1f), enabled = !opening, onClose)
+        else Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             WayOn(SHORT_VISIT, Modifier.fillMaxWidth(), quiet = true) { onVisit?.invoke() }
-            if (LAST_LETTER in game.found) EndingCards(game, Modifier.fillMaxWidth(), enabled = !opening, onClose)
-            else LastSceneCard(knows = false, Modifier.fillMaxWidth(), enabled = !opening) {
+            LastSceneCard(knows = false, Modifier.fillMaxWidth(), enabled = !opening) {
                 // The page says that it is on its way. It leaves the garden on the table as it is.
                 Visit.lookOut()
                 onClose()
