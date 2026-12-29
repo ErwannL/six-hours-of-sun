@@ -4,11 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import sixhours.Kind
 import sixhours.LEVELS
+import sixhours.arrival
 import sixhours.Flight
 import sixhours.Sun
 import sixhours.Wind
 import sixhours.propsAround
-import sixhours.standingSpot
 
 /** What one look around the full-size garden costs. A headset draws it twice, 72 times a second. */
 class InsideCostTest {
@@ -19,7 +19,7 @@ class InsideCostTest {
     @Test
     fun `the full-size garden stays under 248,000 triangles`() {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val grass = lawnModels(level.garden, spot, Wind.of(level.place.land)).sumOf { it.model.triangleIndices.size / 3 }
             val things =
                 level.garden.things.sumOf {

@@ -49,7 +49,7 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, playing: Boolean, asked:
             derivedStateOf {
                 // All signs are green, and yet it is not solved: that is about the other date.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = ruleOnStrip(game.level.nap, game.hour, game.uncounted, game.dayLost))
+                chair.words() ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else ruleOnStrip(game.level.nap, game.hour, game.uncounted, game.dayLost))
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {

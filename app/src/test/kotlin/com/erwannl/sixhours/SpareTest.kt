@@ -11,11 +11,11 @@ import sixhours.Flight
 import sixhours.Kind
 import sixhours.LANDMARKS
 import sixhours.LEVELS
+import sixhours.arrival
 import sixhours.Prop
 import sixhours.Sun
 import sixhours.Vec
 import sixhours.Wind
-import sixhours.standingSpot
 
 /** What a headset does not have to draw in the full-size garden: Spare.kt and InsideLawn.kt. */
 class SpareTest {
@@ -71,7 +71,7 @@ class SpareTest {
     @Test
     fun `the lawn keeps every blade, in fewer pieces`() {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val lawn = lawnModels(level.garden, spot, Wind.of(level.place.land))
             println("${level.title}: the lawn in ${lawn.size} pieces")
             // A handful of blades is only left where there is no other lane beside it.

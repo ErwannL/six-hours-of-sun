@@ -65,9 +65,7 @@ import sixhours.TapOrDrag
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.fixedUnder
-import sixhours.landing
 import sixhours.swing
-import sixhours.turning
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
 @Composable
@@ -197,6 +195,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) { scene.loadAnimals() }
     LaunchedEffect(Unit) { letter.follow(game, sounds) { standing == game.levelIndex && painted } }
     LaunchedEffect(Unit) { fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) } }
+    LaunchedEffect(Unit) { chairOnTable(game, scene.table, SCALE) }
     LaunchedEffect(Unit) {
         lesson?.play(ready = { standing >= 0 && painted && dawn == null }, busy = { hand.holds })
         Visit.teaching = false
@@ -596,7 +595,7 @@ private class Hand(
             thing != null -> {
                 at = shown?.let { (x, z) -> Vec(x, 0.0, z).onTable() } ?: thing.spot()
                 scene.lift(thing)
-                shown?.let { (x, z) -> game.garden.landing(thing.id, x, z).let { scene.carry(x, z, it, it.thing) } }
+                shown?.let { (x, z) -> game.landing(thing.id, x, z).let { scene.carry(x, z, it, it.thing) } }
                 sounds.play(Sound.PICK, at)
             }
             sun -> {
@@ -626,7 +625,7 @@ private class Hand(
         }
         if (game.guarded(id)) return refuse(game.garden[id])
         if (!thieves.tapTurns(id)) return sounds.play(Sound.PICK, scene.positionOf(entity))
-        val landing = game.garden.turning(id)
+        val landing = game.turning(id)
         val before = game.garden
         game.turn(id)
         scene.showTurnOf(id, landing)
@@ -668,7 +667,7 @@ private class Hand(
         } else {
             val id = thingOf(entity)?.id ?: return
             val spot = at.inGarden()
-            val landing = game.garden.landing(id, spot.x, spot.z)
+            val landing = game.landing(id, spot.x, spot.z)
             game.move(id, spot.x, spot.z)
             scene.carry(spot.x, spot.z, landing, game.garden[id])
         }
