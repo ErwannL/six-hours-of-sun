@@ -49,6 +49,9 @@ back as you left it.
   13:00 to 15:00, so the sun has to be pulled there first: that part of its path is thick and bright. In garden 7 there are no numbers.
   Read the shadows, then press "Play": at the end of the day the beds tell their hours. The first right day earns three stars, the second
   or third two. "Undo" and "Reset" are free in both.
+- **A garden where you are one of the plants.** In garden 9, in Rio, you want something too: shade on your own head at noon. On the table a chair
+  shows your place. At full size you stand before it. Pull the sun up to noon and look down: your shadow lies under your feet, no wall reaches you, and only
+  the crown of the tree does. The garden can be solved from the table as well.
 - **Help.** "Hint" names one thing and what is wrong with the light there. Press it again to see where the thing can go. "Undo" takes back one step, and also a "Reset".
 
 At the first start a hand of light shows the first garden, below the open letter and before there is any page: it pulls the sun, then carries the
@@ -115,6 +118,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `LetterOnTable.kt`, `FathersChair.kt` | The letter that opens and folds, and what one answer changes |
 | `Aside.kt` | Whatever steps aside while something is in hand |
 | `UiRules.kt` | The two gardens with a rule of their own. The rules are in `Rules.kt` in core |
+| `UiSeat.kt` | The garden where the player wants shade too. The rule is in `Seat.kt` in core |
 | `Pools.kt` | The light of a day on the lawn, while something is in hand |
 | `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
