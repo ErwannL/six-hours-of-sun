@@ -3,6 +3,7 @@
 The rules count a house as a block of 6 x 2.5 x 4.5 m, a shed as 2 x 1.5 x 2.4 and a fence as a wall 1.8 high.
 The models fill those blocks, because the shadow that the player sees must be the one the rules know."""
 import math
+import os
 import random
 
 import bpy
@@ -185,7 +186,8 @@ class House:
         # What climbs over the wall would leave its shade as a stain.
         green.hide_render = True
         bake(ob, 2048, shade=0.6, reach=0.7, share=True, room=near_the_eyes, normal_pixels=1024)
-        return [ob, *cover(walls, wall), glass, green]
+        shade = weathering(walls, [glass])
+        return [ob, *cover(walls, wall), shade, glass, green]
 
 
 def near_the_eyes(middle, normal):
@@ -193,6 +195,119 @@ def near_the_eyes(middle, normal):
     if normal.z < -0.7:
         return 0.12 if middle.z > 4 else 0.35
     return 1.0 if middle.z < 2.5 else 0.5 if middle.z < 4.1 else 0.3
+
+
+# The picture of the shade on the walls: the north side over the south side, and beside them one end of the house for both.
+# So many dots each way, and to the metre. It reaches this high.
+SHADE, SHADE_DOTS, SHADE_HIGH = 512, 58, 4.3
+
+
+def weathering(walls, others):
+    """What keeps the sky from a wall: eaves, shutters, sills, whatever hangs on it. A wall wears a picture that repeats, so
+    this shade cannot be in it. It lies on a skin of its own, a few millimetres before the wall, which the game paints
+    with the picture `[house]_shade.png`. Without it a house looks like a stage set."""
+    skin = walls.copy()
+    skin.data = walls.data.copy()
+    skin.name = skin.data.name = "wall_shade"
+    bpy.context.collection.objects.link(skin)
+    # Not every wall stands at the very edge of its block: the largest faces that look a way tell where it does.
+    ends = tuple(abs(max((p for p in skin.data.polygons if abs(p.normal[k]) > 0.99), key=lambda p: p.area).center[k]) for k in (0, 1))
+
+    def lies_flat(f):
+        c, n = f.calc_center_median(), f.normal
+        flat = abs(n.y) > 0.99 and abs(abs(c.y) - ends[1]) < 0.02 or abs(n.x) > 0.99 and abs(abs(c.x) - ends[0]) < 0.02
+        return flat and max(v.co.z for v in f.verts) <= SHADE_HIGH + 0.01
+
+    bm = bmesh.new()
+    bm.from_mesh(skin.data)
+    bm.normal_update()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not lies_flat(f)], context="FACES")
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(skin.data)
+    bm.free()
+    # Without this the picture would be laid out for the corners of the last mesh.
+    while skin.data.uv_layers:
+        skin.data.uv_layers.remove(skin.data.uv_layers[0])
+    layer = skin.data.uv_layers.new(name="UVMap")
+    front = round((2 * ends[0] + 0.06) * SHADE_DOTS)
+    for p in skin.data.polygons:
+        n = p.normal
+        for i in p.loop_indices:
+            c = skin.data.vertices[skin.data.loops[i].vertex_index].co
+            if abs(n.y) > 0.5:
+                at = ((c.x + ends[0] + 0.03) * SHADE_DOTS, c.z * SHADE_DOTS + (SHADE / 2 if n.y > 0 else 0) + 2)
+            else:
+                at = (front + 4 + (c.y + ends[1]) * SHADE_DOTS, c.z * SHADE_DOTS + 2)
+            layer.data[i].uv = (at[0] / SHADE, at[1] / SHADE)
+    scene = bpy.context.scene
+    mat = bpy.data.materials.new("wall_shade")
+    mat.use_nodes = True
+    mat.use_backface_culling = True
+    image = bpy.data.images.new("wall_shade", SHADE, SHADE, is_data=True, float_buffer=True)
+    node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = image
+    mat.node_tree.nodes.active = node
+    skin.data.materials.clear()
+    skin.data.materials.append(mat)
+    skin.data.polygons.foreach_set("material_index", [0] * len(skin.data.polygons))
+    # The ground takes light from a wall too, but nearly all of that is in the strip along its foot already.
+    walls.hide_render = True
+    scene.world.light_settings.distance = 0.6
+    scene.cycles.samples = 32 if os.environ.get("DRAFT") else 256
+    scene.render.bake.margin = 3
+    bpy.ops.object.select_all(action="DESELECT")
+    skin.select_set(True)
+    bpy.context.view_layer.objects.active = skin
+    bpy.ops.object.bake(type="AO")
+    walls.hide_render = False
+    px = np.empty(SHADE * SHADE * 4, np.float32)
+    image.pixels.foreach_get(px)
+    skin["shade"] = shade_picture(px.reshape(SHADE, SHADE, 4)[::-1, :, 0], front).tobytes()
+    skin.data.materials.clear()
+    skin.data.materials.append(plain("#1A120C", 0.95, name="wall_shade"))
+    for v in skin.data.vertices:
+        v.co += Vector((math.copysign(0.004, v.co.x) if abs(abs(v.co.x) - ends[0]) < 0.02 else 0, math.copysign(0.004, v.co.y) if abs(abs(v.co.y) - ends[1]) < 0.02 else 0, 0))
+    return skin
+
+
+def softened(px, down, across):
+    """[px] blurred by so many dots, as if it went on beyond its edges."""
+    for axis, wide in ((0, down), (1, across)):
+        reach = int(wide * 3)
+        near = np.exp(-0.5 * (np.arange(-reach, reach + 1) / wide) ** 2)
+        padded = np.pad(px, [(reach, reach) if a == axis else (0, 0) for a in (0, 1)], "edge")
+        px = np.apply_along_axis(np.convolve, axis, padded, near / near.sum(), "valid")
+    return px
+
+
+def shade_picture(sky, front):
+    """How dark the skin of a wall is, as the alpha of a warm brown, from how much of the [sky] each spot sees. A true shade is a
+    line beside a shutter 4 cm thick. An old wall has more: it is grey where the rain never washes it, streaked under its sills, and
+    splashed from the ground. North is above south, from 0 to [front]."""
+    rng = np.random.default_rng(3)
+    dark = np.zeros_like(sky)
+    half = SHADE // 2
+    for rows, columns in ((slice(0, half), slice(0, front - 2)), (slice(half, SHADE), slice(0, front - 2)), (slice(half, SHADE), slice(front + 5, front + 3 + round(2 * WALL * SHADE_DOTS)))):
+        part = sky[rows, columns]
+        high, wide = part.shape
+        hidden = softened((part < 0.04).astype(np.float32), 0.8, 0.8)
+        # The light comes from above, so whatever stands out darkens the wall below it most.
+        below = np.roll(softened(hidden, 9, 7), 7, 0)
+        below[:7] = below[7]
+        strands = softened(rng.random((high, wide)), 30, 0.8)
+        strands = np.clip((strands - strands.mean()) / strands.std() * 0.5 + 0.5, 0, 1)
+        long = np.roll(softened(hidden, 16, 2), 18, 0) * strands
+        long[:18] = long[18]
+        up = np.arange(high)[::-1, None] / SHADE_DOTS
+        cloud = softened(rng.random((high, wide)), 9, 14)
+        cloud = np.clip((cloud - cloud.mean()) / cloud.std() * 0.5 + 0.5, 0, 1)
+        splash = np.clip(1 - up / (0.5 + 0.5 * cloud), 0, 1) ** 1.5
+        eaves = np.clip(1 - (4.07 - up) / 1.1, 0, 1) ** 2
+        dark[rows, columns] = 0.56 * (1 - part) ** 0.8 * (1 - hidden) + 0.27 * below + 0.13 * long + 0.17 * splash + 0.13 * eaves + 0.04 * cloud
+    out = np.zeros((SHADE, SHADE, 4), np.uint8)
+    out[..., :3] = (58, 38, 20)
+    out[..., 3] = np.clip(dark, 0, 0.55) * 255
+    return out
 
 
 def cover(walls, name):
@@ -758,4 +873,5 @@ def plot():
             parts.append(box(size, turn @ Vector(at), brass, turn=turn))
         for at in ((5.2, -5.52), (5.52, -5.2), (5.52, -5.52)):
             parts.append(lathe([(0.03, 0), (0.024, 0.012)], turn @ Vector((*at, -0.419)), brass, 8))
-    return [bake(join(parts, "plot"), 1024, reach=0.5)]
+    # The frame stands close to the soil, and with full shade its cut side is a black gap in the picture.
+    return [bake(join(parts, "plot"), 1024, shade=0.6, reach=0.35)]

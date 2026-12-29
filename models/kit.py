@@ -240,13 +240,13 @@ def earth():
     level = p.math("ADD", p.height(), p.math("MULTIPLY", p.math("SUBTRACT", p.noise(2.0, 6), 0.5), 0.22))
     base = p.ramp(
         p.math("ADD", p.math("MULTIPLY", level, 1.4), 1.0),
-        (0.05, "#9C7A50"), (0.42, "#8A6540"), (0.55, "#4A3220"), (0.9, "#38261A"), (0.965, "#3C4A22"),
+        (0.05, "#D9AE74"), (0.42, "#C08F5A"), (0.56, "#8A6240"), (0.86, "#6B4A30"), (0.93, "#6E7A3A"),
     )
     grit = p.noise(16, 9, 0.75)
-    base = p.mix(0.6, base, p.ramp(grit, (0.3, "#6E6E6E"), (0.62, "#FFFFFF")), "MULTIPLY")
+    base = p.mix(0.6, base, p.ramp(grit, (0.3, "#8E8E8E"), (0.62, "#FFFFFF")), "MULTIPLY")
     pebble = p.cells(5.5)
     is_stone = p.ramp(pebble.outputs[0], (0.20, "#FFFFFF"), (0.25, "#000000"))
-    base = p.mix(is_stone, base, "#A2978A")
+    base = p.mix(is_stone, base, "#CFC2AE")
     return p.done(base, 0.95, p.math("ADD", grit, is_stone), 0.05)
 
 

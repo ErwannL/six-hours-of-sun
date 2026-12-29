@@ -2,28 +2,44 @@ package com.erwannl.sixhours
 
 import android.graphics.Bitmap
 import sixhours.FULL_SUN
-import sixhours.LAWN_DOTS
+import sixhours.Garden
+import sixhours.PLOT
 import sixhours.SunMap
+import sixhours.TABLE_DOTS
 import sixhours.Tint
 import sixhours.litGrass
 import sixhours.lawnPicture
-import sixhours.middleOf
-
-private const val PIXELS = LAWN_DOTS
 
 /** What the lawn looks like from no sun at all to [FULL_SUN] hours of it: dusk to light, also for eyes that see no colour. */
 val SUN_SCALE = List(9) { i -> litGrass(Tint(0.42, 0.52, 0.24), FULL_SUN * i / 8).hex() }
 
 private fun Tint.hex() = listOf(r, g, b).fold(0) { all, it -> (all shl 8) or (it * 255 + 0.5).toInt().coerceIn(0, 255) }
 
+/** The mower's lanes on the table, a little clearer than at true size: they are only 4 cm wide there. */
+private const val STRIPES = 0.06f
+
+/** The foot of walls is painted in squares of so many dots. */
+private const val SQUARE = 4
+
 /** The lawn on the table from above, tinted by the light each spot gets in a day. The full-size garden has a [Sward]. */
 class Lawn(turf: Bitmap) {
-    val grass =
-        IntArray(PIXELS * PIXELS).also {
-            Bitmap.createScaledBitmap(turf, PIXELS, PIXELS, true).getPixels(it, 0, PIXELS, 0, 0, PIXELS, PIXELS)
+    private val fine =
+        IntArray(TABLE_DOTS * TABLE_DOTS).also {
+            Bitmap.createScaledBitmap(turf, TABLE_DOTS, TABLE_DOTS, true).getPixels(it, 0, TABLE_DOTS, 0, 0, TABLE_DOTS, TABLE_DOTS)
         }
-    private val middle = middleOf(grass)
+
+    /** The same as coarse as the light that falls on it while something is in hand. */
+    val grass = halved(fine, TABLE_DOTS)
 
     /** Runs again for every step of a shed that is dragged. */
-    fun paint(map: SunMap): Bitmap = Bitmap.createBitmap(lawnPicture(grass, middle, map), PIXELS, PIXELS, Bitmap.Config.ARGB_8888)
+    fun paint(map: SunMap, garden: Garden): Bitmap =
+        Bitmap.createBitmap(lawnPicture(fine, map, garden.tableGround(TABLE_DOTS / SQUARE)), TABLE_DOTS, TABLE_DOTS, Bitmap.Config.ARGB_8888)
 }
+
+/** The lawn of the table without its grass, [squares] each way: mown in lanes, and dark where a wall or a trunk meets it. */
+internal fun Garden.tableGround(squares: Int) =
+    FloatArray(squares * squares) { i ->
+        val x = ((i % squares + 0.5) / squares - 0.5) * PLOT
+        val z = ((i / squares + 0.5) / squares - 0.5) * PLOT
+        (1 + STRIPES * lane(x)) * (1 - nook(x, z).toFloat())
+    }

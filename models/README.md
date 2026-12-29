@@ -65,6 +65,7 @@ quarter of an hour. Trees are not measured. On the other half of the earth the g
 | Model | Nodes |
 | --- | --- |
 | `house_*`, `cold_frame` | `glass`: painted by the game, so that lamps can be lit |
+| `house_*` | `wall_shade`: a skin 4 mm before the walls. It carries the shade of eaves, shutters and sills, from the picture `house_*_shade.png` that is made with the house: `WallShade.kt` |
 | `meadow` | `spread_0` to `spread_4`: pieces of meadow that come up around the small garden while it grows, from the smallest to the largest: `MeadowLand.kt` |
 | `tree` | `leaves`: sways; `trunk` wears a bark that repeats; `nest_box` |
 | `bed` | `bed`, and `tufts`: the grass along its foot, which moves with it |

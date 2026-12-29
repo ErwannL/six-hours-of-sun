@@ -294,7 +294,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 val map = withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }
                 if (placing && !game.level.byEye) scene.pools.show(lawn.grass, garden, map, game.carried) else scene.pools.hide()
                 // A bed changes nothing about it.
-                if (map !== shown) scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map) })
+                if (map !== shown) scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map, garden) })
                 shown = map
                 painted = true
             }

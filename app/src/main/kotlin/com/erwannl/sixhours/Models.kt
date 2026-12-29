@@ -1,5 +1,6 @@
 package com.erwannl.sixhours
 
+import android.content.res.AssetManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -87,6 +88,9 @@ class Models {
     private val coming = mutableMapOf<String, Deferred<Unit>>()
     private val scope = MainScope()
 
+    /** Where the pictures are that no model brings along. */
+    var assets: AssetManager? = null
+
     /** Held by the one that is being loaded while memory is short, or soon may be. */
     private val oneByOne = Mutex()
 
@@ -162,7 +166,7 @@ class Models {
         val steps = Steps("model $file")
         return try {
             val entity = Entity.loadSuspend("asset://models/$file.glb")
-            Original(entity, share(entity, file)).also { steps.done("loaded") }
+            Original(entity, share(entity, file) + listOfNotNull(shadeWalls(entity, file, assets))).also { steps.done("loaded") }
         } catch (e: ResourceLoadingException) {
             Log.e("SixHours", "no model $file", e)
             null
@@ -269,7 +273,11 @@ fun Entity.family(): List<Entity> = listOf(this) + getChildren().flatMap { it.fa
 fun Entity.shadows(casts: Boolean = true, receives: Boolean = true) = apply {
     family()
         .filter { it.components[ModelComponent::class.java] != null }
-        .forEach { it.components.set(DynamicShadowComponent(casts, receives, false)) }
+        .forEach {
+            // The shade on a wall is no thing: it would throw a shadow on the wall behind it.
+            val thing = it.getName() != WALL_SHADE
+            it.components.set(DynamicShadowComponent(casts && thing, receives && thing, false))
+        }
 }
 
 /** The part of a model called [name] that has a mesh: the file itself may carry the same name. */

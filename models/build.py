@@ -74,5 +74,10 @@ if __name__ == "__main__":
             Image.fromarray((srgb(PICTURES[name]()) * 255).astype("uint8")).save(os.path.join(OUT, FILES[name]), quality=88)
             continue
         clear()
-        export(MODELS[name](), os.path.join(OUT, name + ".glb"))
+        parts = MODELS[name]()
+        for ob in parts:
+            if "shade" in ob:
+                # See weathering in buildings.py.
+                Image.frombytes("RGBA", (buildings.SHADE,) * 2, bytes(ob["shade"])).save(os.path.join(OUT, name + "_shade.png"), optimize=True)
+        export(parts, os.path.join(OUT, name + ".glb"))
         table.twins([name])
