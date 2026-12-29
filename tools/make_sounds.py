@@ -4,7 +4,7 @@ python3 tools/make_sounds.py app/src/main/assets/audio
 
 They are WAV because the documentation of the SDK names no other format, and only as fine as each
 sound needs. The files are saved at the level they have in the mix: the game only fades them between silent and
-full. So the table printed at the end, and the loudest moment of the whole mix, are what is heard.
+full. Who is heard where and when is told by Voices.kt in core. So the table printed at the end, and the loudest moment of the whole mix, are what is heard.
 Loudness is in LUFS (ITU-R BS.1770): the average for a loop, the loudest 0.4 s for an effect.
 """
 import sys
@@ -318,14 +318,12 @@ def grains(length, count, low, high, when, longest=0.03):
 
 
 def wind():
+    """Air, and leaves in it, without a gust: the game makes it loud and soft, as the wind goes over the grass."""
     length = 12
-    gust = slow(length, 0.4, 1.4)
-    air = noise(length, 140, 700, 2) * (0.25 + 0.75 * gust)
-    leaves = noise(length, 1500, 6000, 2) * (0.1 + gust**2) * (0.6 + 0.4 * slow(length, 9))
-    # A gust has more leaves moving in it.
-    peak = np.cumsum(gust**2) / (gust**2).sum()
-    touch = grains(length, 900, 1800, 7000, lambda: np.searchsorted(peak, random.random()) / RATE)
-    return 0.5 * air + 0.45 * leaves + 0.5 * touch / touch.std() * (0.1 + gust)
+    air = noise(length, 90, 420, 2) * (0.8 + 0.2 * slow(length, 2))
+    leaves = noise(length, 700, 3600, 2) * (0.55 + 0.45 * slow(length, 9))
+    touch = grains(length, 1400, 1200, 4500, lambda: random.uniform(0, length))
+    return air + 0.3 * leaves + 0.16 * touch / touch.std()
 
 
 def whistle(points, length, shake=0.0, speed=0, rich=0.12):
@@ -339,35 +337,153 @@ def whistle(points, length, shake=0.0, speed=0, rich=0.12):
 
 
 def birds():
-    length = 16
-    near, far = np.zeros(length * RATE), np.zeros(length * RATE)
+    """A morning in spring. Nobody there minds the others, so there is no beat in it."""
+    near, far = np.zeros(13 * RATE), np.zeros(13 * RATE)
     # A blackbird on the ridge: slow round notes, then a hurried scribble.
     for at, notes in (
-        (0.6, ((1900, 2150, 0.24), (2500, 2300, 0.2), (1750, 1700, 0.3), (2300, 2850, 0.22))),
-        (6.1, ((2200, 2050, 0.28), (1800, 2250, 0.26), (2700, 2600, 0.18), (2100, 1650, 0.34))),
-        (11.4, ((1700, 1800, 0.3), (2400, 2700, 0.2), (2150, 1900, 0.32))),
+        (0.4, ((1900, 2150, 0.24), (2500, 2300, 0.2), (1750, 1700, 0.3), (2300, 2850, 0.22))),
+        (4.7, ((2200, 2050, 0.28), (1800, 2250, 0.26), (2700, 2600, 0.18), (2100, 1650, 0.34))),
+        (9.0, ((1700, 1800, 0.3), (2400, 2700, 0.2), (2150, 1900, 0.32))),
     ):
         for a, b, size in notes:
             add(near, at, 0.8 * whistle((a, (a + b) / 2 * 1.04, b), size, 0.012, 23))
             at += size + random.uniform(0.03, 0.09)
         for _ in range(6):
-            a = random.uniform(3200, 5200)
-            add(near, at, 0.22 * whistle((a, a * random.uniform(0.75, 1.3), a), 0.05, 0.03, 60))
+            a = random.uniform(3000, 4600)
+            add(near, at, 0.16 * whistle((a, a * random.uniform(0.75, 1.3), a), 0.05, 0.03, 60))
             at += random.uniform(0.05, 0.08)
     # A great tit, which knows two notes.
-    for at in (3.3, 9.6):
-        for i in range(4):
-            add(far, at + 0.36 * i, 0.7 * whistle((4300, 4350, 4250), 0.11))
-            add(far, at + 0.36 * i + 0.15, 0.6 * whistle((3250, 3300, 3200), 0.15))
-    # A robin, high and thin, falling like water.
-    for at in (4.9, 13.9):
-        for i in range(14):
-            a = 6400 * np.exp(-0.05 * i) * random.uniform(0.85, 1.12)
-            add(far, at + 0.075 * i, 0.32 * whistle((a, a * random.uniform(0.8, 1.2)), 0.06, 0.02, 45))
+    for at, times in ((2.7, 4), (7.3, 3)):
+        for i in range(times):
+            add(far, at + 0.36 * i, 0.5 * whistle((4100, 4150, 4050), 0.11))
+            add(far, at + 0.36 * i + 0.15, 0.5 * whistle((3100, 3150, 3050), 0.15))
     # Sparrows in the hedge.
-    for at in (2.4, 2.75, 5.6, 8.6, 8.85, 9.2, 10.9, 13.2, 15.2):
-        add(far, at, 0.35 * whistle((3500, 4700, 3300), 0.09, 0.06, 95, 0.4))
-    return room(near, 0.5, 1.6, 6500, loop=True) + room(0.7 * far, 0.9, 2.2, 6500, loop=True)
+    for at in (2.0, 2.35, 4.4, 6.6, 6.85, 8.7, 10.6):
+        add(far, at, 0.25 * whistle((3100, 4100, 2900), 0.09, 0.05, 95, 0.4))
+    return soft_ends(room(near, 0.5, 1.6, 6000) + room(0.7 * far, 0.9, 2.0, 6000), 0.01, 0.5)
+
+
+def robin():
+    """Clear and a little sad: a long thin note, then a ripple that falls. Three songs, none like the other."""
+    out = np.zeros(round(11.5 * RATE))
+    for at, first, ripple in ((0.1, (4200, 4350, 3900), (3600, 2900, 3900, 2700, 3300, 2400, 2900, 2200)), (4.1, (2600, 2500, 2900), (3300, 4400, 3000, 4000, 2800, 3500, 2500)), (7.9, (3700, 3600, 2800), (2400, 3100, 2300, 4100, 3700, 3200, 2700, 2300, 2100))):
+        add(out, at, 0.45 * whistle(first, 0.42, 0.004, 9, 0.05))
+        at += 0.5
+        for i, f in enumerate(ripple):
+            size = random.uniform(0.07, 0.17)
+            add(out, at, 0.6 * whistle((f, f * random.uniform(0.86, 1.16), f * 0.97), size, 0.01, 31, 0.08) * (0.6 + 0.4 * np.sin(np.pi * (i + 1) / len(ripple))))
+            at += size + random.uniform(0.0, 0.06)
+    return soft_ends(room(out, 0.7, 2.0, 5500), 0.01, 0.4)
+
+
+def cry(points, length, partials, rough=0.0, speed=70):
+    """A throat, not a whistle: many partials that close as the voice falls."""
+    t = seconds(length)
+    x = t / length
+    f = np.exp(np.interp(x, np.linspace(0, 1, len(points)), np.log(points)))
+    phase = 2 * np.pi * np.cumsum(f * (1 + 0.006 * slow(length, 30))) / RATE
+    env = np.clip(x / 0.12, 0, 1) * np.clip((1 - x) / 0.45, 0, 1)
+    env = np.sin(np.pi / 2 * env) ** 2 * (1 - rough * (0.5 + 0.5 * np.sin(2 * np.pi * speed * t)))
+    return env * sum(a * env ** (0.25 * n) * np.sin((n + 1) * phase) for n, a in enumerate(partials))
+
+
+GULL = (1, 0.8, 0.5, 0.22, 0.1, 0.05)
+
+
+def gull():
+    """The long call of a gull that flies over: two drawn out, then faster and faster."""
+    out = np.zeros(round(5.2 * RATE))
+    at = 0.05
+    for i, (f, size, level) in enumerate(((640, 0.62, 0.6), (700, 0.55, 0.8), (820, 0.34, 1), (850, 0.3, 1), (840, 0.27, 0.95), (820, 0.25, 0.85), (790, 0.24, 0.7), (750, 0.24, 0.5))):
+        add(out, at, level * cry((f * 0.85, f * 1.32, f * 1.15, f * 0.8), size, GULL, 0.25))
+        at += size + (0.12 if i < 2 else 0.05)
+    return soft_ends(room(out, 0.45, 1.9, 4500), 0.01, 0.3)
+
+
+def gulls():
+    """Others, down by the water."""
+    out = np.zeros(round(6.4 * RATE))
+    for at, f, size, level in ((0.1, 760, 0.5, 1), (0.85, 730, 0.55, 0.8), (2.3, 900, 0.36, 0.6), (2.75, 880, 0.36, 0.55), (3.2, 850, 0.4, 0.45), (3.9, 700, 0.6, 0.7)):
+        add(out, at, level * cry((f, f * 1.45, f * 1.1, f * 0.78), size, GULL[:4], 0.15))
+    return soft_ends(band(room(out, 1.8, 2.2, 3000), 250, 2200, 2), 0.02, 0.4)
+
+
+def coo(f, length, breath=0.12):
+    t = seconds(length)
+    env = np.sin(np.pi * np.clip(t / length, 0, 1) ** 0.8) ** 0.8
+    phase = 2 * np.pi * np.cumsum(f * (1 + 0.05 * np.sin(np.pi * t / length))) / RATE
+    return env * (np.sin(phase) + 0.2 * np.sin(2 * phase) + 0.05 * np.sin(3 * phase) + breath * noise(length, f * 0.7, f * 2))
+
+
+def pigeon():
+    """A wood pigeon: five notes with the weight on the second, three times over, and one more to end."""
+    out = np.zeros(round(8.6 * RATE))
+    for verse in range(3):
+        at = 0.05 + 2.3 * verse
+        for f, size, level, gap in ((455, 0.26, 0.6, 0.05), (490, 0.52, 1, 0.06), (470, 0.48, 0.85, 0.2), (480, 0.2, 0.7, 0.06), (450, 0.26, 0.6, 0)):
+            add(out, at + human(), level * coo(f, size))
+            at += size + gap
+    add(out, 6.95, 0.7 * coo(455, 0.24))
+    return soft_ends(room(out, 0.6, 1.5, 2500), 0.02, 0.3)
+
+
+def owl():
+    """A tawny owl: one long note, a wait, and one that shakes. Another answers from further off."""
+    out, far = np.zeros(round(8.2 * RATE)), np.zeros(round(8.2 * RATE))
+    hoot = lambda f, size: cry((f * 0.93, f, f * 0.99, f * 0.9), size, (1, 0.12, 0.08), 0)
+    add(out, 0.1, 0.8 * hoot(790, 0.85))
+    add(out, 2.5, 0.35 * hoot(760, 0.16))
+    t = seconds(1.5)
+    shaken = hoot(810, 1.5) * (1 - np.clip(1 - t / 0.75, 0, 1) ** 0.5 * (0.5 + 0.5 * np.cos(2 * np.pi * 13 * t)))
+    add(out, 2.95, shaken)
+    add(far, 5.3, 0.5 * cry((1150, 1500, 1350), 0.14, (1, 0.35, 0.15)))
+    add(far, 5.5, 0.8 * cry((1300, 2050, 1750), 0.24, (1, 0.35, 0.15)))
+    return soft_ends(room(out, 0.8, 2.4, 3000) + room(0.5 * far, 1.6, 2.4, 3000), 0.02, 0.4)
+
+
+def scops():
+    """One note like a drop, and the night around it."""
+    return soft_ends(room(np.concatenate([whistle((1270, 1330, 1320, 1240), 0.3, rich=0.04), np.zeros(round(1.1 * RATE))]), 0.7, 1.2, 3000), 0.01, 0.2)
+
+
+def sparrow():
+    """Quito wakes with this one: two whistles that slide, and a trill. Then a neighbour, a little lower."""
+    out = np.zeros(round(7.4 * RATE))
+    for at, k, level in ((0.05, 1, 1), (3.9, 0.88, 0.5)):
+        add(out, at, 0.8 * level * whistle((3300 * k, 3350 * k, 3300 * k), 0.3, rich=0.04))
+        add(out, at + 0.36, level * whistle((3900 * k, 3200 * k, 2650 * k), 0.42, rich=0.04))
+        for i in range(9):
+            f = (3500 - 60 * i) * k
+            add(out, at + 0.86 + 0.082 * i, (0.65 - 0.05 * i) * level * whistle((f * 1.12, f, f * 0.84), 0.06, rich=0.04))
+    return soft_ends(room(out, 0.7, 1.8, 5000), 0.01, 0.4)
+
+
+def kiskadee():
+    """Bem-te-vi, says the bird, and that is its name in Rio."""
+    out = np.zeros(round(6.4 * RATE))
+    for at, k, level, whole in ((0.05, 1, 1, True), (1.35, 1.02, 0.9, True), (3.3, 0.94, 0.45, False), (4.0, 0.94, 0.5, True)):
+        voice = (1, 0.45, 0.2)
+        if whole:
+            add(out, at, 0.7 * level * cry((1500 * k, 1750 * k, 1600 * k), 0.17, voice, 0.3, 110))
+            add(out, at + 0.2, 0.55 * level * cry((1450 * k, 1650 * k, 1600 * k), 0.12, voice, 0.3, 110))
+        add(out, at + 0.35, level * cry((1700 * k, 2350 * k, 2100 * k, 1500 * k), 0.42, voice, 0.2, 110))
+    return soft_ends(room(out, 0.6, 1.8, 5000), 0.01, 0.4)
+
+
+def magpie():
+    """An Australian magpie: a flute that two people play at once, and slide on."""
+    out = np.zeros(round(12.6 * RATE))
+    for at, tune in (
+        (0.1, ((900, 1180, 0.2), (1180, 1150, 0.3), (800, 1350, 0.16), (1500, 1100, 0.24), (1000, 1020, 0.42), (1350, 760, 0.3))),
+        (4.4, ((1250, 1240, 0.26), (1600, 1050, 0.2), (880, 900, 0.34), (1100, 1700, 0.14), (1400, 1380, 0.3))),
+        (8.3, ((760, 1000, 0.24), (1000, 1350, 0.18), (1350, 1300, 0.36), (1750, 1200, 0.16), (1120, 840, 0.26), (900, 880, 0.5))),
+    ):
+        for i, (a, b, size) in enumerate(tune):
+            one = whistle((a, (a * b) ** 0.5 * 1.05, b), size, 0.02, 34 if i % 3 == 2 else 6, 0.22)
+            two = whistle((a * 1.5, (a * b) ** 0.5 * 1.42, b * 1.26), size, 0.015, 41, 0.1)
+            add(out, at, 0.8 * one + (0.35 if i % 2 else 0.15) * two)
+            at += size * 0.92 + random.uniform(0, 0.05)
+    return soft_ends(room(out, 0.7, 2.0, 5000), 0.01, 0.4)
 
 
 def bees():
@@ -389,29 +505,48 @@ def cicadas():
     t = seconds(length)
     out = np.zeros(len(t))
     # Each one scrapes in its own time. The sound is a narrow hiss chopped by the clicks of the drum skin.
-    for middle, bursts, clicks, level in ((4700, 37, 190, 1), (5400, 43, 215, 0.6), (4200, 33, 172, 0.45)):
+    for middle, bursts, clicks, level in ((4300, 37, 190, 1), (4750, 43, 215, 0.45), (3800, 33, 172, 0.5)):
         x = (bursts * t / length + random.random()) % 1
         burst = np.clip(x / 0.12, 0, 1) * np.clip((0.78 - x) / 0.2, 0, 1)
         skin = (0.5 + 0.5 * np.sin(2 * np.pi * clicks * t)) ** 3
-        out += level * (0.18 + burst) * (0.35 + skin) * noise(length, middle * 0.88, middle * 1.14, 8) * (0.7 + 0.3 * slow(length, 0.6))
-    return room(out, 0.4, 0.9, 7000, loop=True)
+        # The belly of the insect hums along, an octave and more below, or it is all edge.
+        voice = noise(length, middle * 0.86, middle * 1.12, 8) + 0.5 * noise(length, middle * 0.24, middle * 0.42, 6)
+        out += level * (0.18 + burst) * (0.35 + skin) * voice * (0.7 + 0.3 * slow(length, 0.6))
+    return room(out, 0.4, 0.9, 5500, loop=True)
 
 
 def crickets():
-    length = 8
+    """Tree crickets, whose note is round and low for a cricket, and only behind them the thin ones in the grass."""
+    length = 12
     near = np.zeros(length * RATE)
-    for tone, chirps, level in ((4550, 19, 1), (4820, 23, 0.45), (4330, 17, 0.3)):
+    for tone, every, level in ((2550, 1.5, 1), (2690, 1.7142857, 0.6), (2430, 2.4, 0.45)):
+        start = random.random()
+        for i in range(round(length / every)):
+            size = 0.62 * every
+            t = seconds(size)
+            hum = np.sin(2 * np.pi * tone * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 44 * t)) * np.sin(np.pi * np.clip(t / size, 0, 1)) ** 0.5
+            add(near, (i + start) * every + human() * 4, level * random.uniform(0.75, 1) * soft_ends(hum, 0.02, 0.04))
+    for tone, chirps, level in ((4250, 23, 0.3), (4480, 29, 0.15)):
         start = random.random()
         for i in range(chirps):
-            if random.random() < 0.08:
-                continue
             for k in range(3 if i % 4 else 4):
-                at = (i + start) * length / chirps + 0.031 * k
-                add(near, at, level * (0.6 + 0.2 * k) * whistle((tone * 1.01, tone, tone * 0.985), 0.021, rich=0.05))
-    # A tree cricket behind them: one soft steady note.
-    t = seconds(length)
-    trill = np.sin(2 * np.pi * 2650 * t) * (0.5 + 0.5 * np.sin(2 * np.pi * 42 * t)) ** 1.5 * (0.3 + 0.7 * slow(length, 0.5))
-    return room(near + 0.16 * trill, 0.5, 1.4, 6000, loop=True)
+                add(near, (i + start) * length / chirps + 0.031 * k, level * (0.6 + 0.2 * k) * whistle((tone * 1.01, tone, tone * 0.985), 0.021, rich=0.05))
+    return room(near, 0.5, 1.4, 5000, loop=True)
+
+
+def frogs():
+    """Small frogs of the hills after sunset. One begins, and the others think they have to answer."""
+    length = 10
+    out = np.zeros(length * RATE)
+    for tone, calls, level, pulses in ((1050, 11, 1, 5), (1290, 13, 0.6, 4), (880, 7, 0.8, 7), (1480, 9, 0.35, 3)):
+        start = random.random()
+        for i in range(calls):
+            if random.random() < 0.15:
+                continue
+            for k in range(pulses):
+                size = 0.034
+                add(out, (i + start) * length / calls + 0.04 * k + human(), level * (0.5 + 0.5 * (k + 1) / pulses) * whistle((tone * 0.94, tone, tone * 1.02), size, rich=0.35))
+    return room(out, 0.7, 1.6, 4000, loop=True)
 
 
 # --- What the hand does ------------------------------------------------------------------------------
@@ -474,17 +609,34 @@ def page():
 
 def hour():
     """The hand of a brass clock: a tick with a D in it, the note the score rests on."""
-    ring = struck(0.5, pitch(98), ((1, 1, 13), (2.756, 0.3, 26), (0.5, 0.25, 20)))
-    return soft_ends(ring + 1.2 * noise(0.5, 2500, 8000) * np.exp(-700 * seconds(0.5)), 0.0006, 0.05)
+    ring = struck(0.5, pitch(86), ((1, 1, 13), (2.756, 0.3, 26), (0.5, 0.25, 20)))
+    return soft_ends(ring + 0.8 * noise(0.5, 1800, 6000) * np.exp(-700 * seconds(0.5)), 0.0006, 0.05)
 
 
 def solved():
-    """Up the chord, then the whole garden on one long D."""
-    parts = [(0.11 * i, (0.55 + 0.05 * i) * pluck(n, 2.4)) for i, n in enumerate((62, 66, 69, 74, 76, 78, 81))]
-    parts += [(0.11 * i, 0.3 * string(n - 12, 3)) for i, n in enumerate((62, 66, 69, 74, 76, 78, 81))]
-    parts += [(0.8, 0.6 * pluck(86, 2.4)), (0.8, 0.4 * bell(86, 3)), (0.8, 0.5 * string(50, 3.4)), (1.22, 0.24 * bell(90, 2.6)), (1.63, 0.18 * bell(93, 2.4))]
-    parts += [(0.45, 0.2 * pad(n, 1.9, 1.9, 0.6, 2.0)) for n in (50, 57, 62, 66, 69, 76)]
-    return room(mix(4.6, *parts), 0.6, 2.2, 5500)
+    """Up the chord, a breath, and then the whole garden opens on one long D."""
+    climb = (62, 66, 69, 74, 76, 78, 81)
+    parts = [(0.11 * i, (0.55 + 0.05 * i) * pluck(n, 2.4)) for i, n in enumerate(climb)]
+    parts += [(0.11 * i, 0.3 * string(n - 12, 3)) for i, n in enumerate(climb)]
+    parts += [(0.95, 0.6 * pluck(86, 2.4)), (0.95, 0.4 * bell(86, 3)), (0.95, 0.75 * string(38, 4.2)), (0.95, 0.75 * string(50, 4)), (0.97, 0.4 * string(57, 4)), (1.36, 0.24 * bell(90, 2.6)), (1.77, 0.2 * bell(93, 2.4)), (2.6, 0.14 * bell(98, 2.2))]
+    parts += [(0.5, 0.3 * pad(n, 2.9, 1.9, 0.8, 2.6)) for n in (50, 57, 62, 66, 69, 74)]
+    parts += [(1.36, 0.34 * flute(78, 0.75)), (2.18, 0.3 * flute(81, 0.7)), (2.95, 0.36 * flute(74, 1.7))]
+    return room(mix(7.0, *parts), 0.6, 2.4, 5500)
+
+
+def seen():
+    """
+    The last thing the player does. Not the flourish of a puzzle: the tune that somebody whistles when a bed is happy
+    comes home for once, over a few low strings.
+    """
+    tune = ((0.2, 0.95, 69), (1.2, 0.42, 71), (1.65, 1.5, 74), (3.35, 0.6, 76), (4.0, 0.62, 78), (4.68, 0.45, 76), (5.2, 1.35, 71), (6.75, 0.7, 73), (7.55, 2.8, 74))
+    parts = [(at, 0.5 * flute(note, size, 0.07)) for at, size, note in tune]
+    for at, size, notes in ((0, 1.7, (50, 57, 62, 66)), (1.65, 1.7, (47, 54, 59, 62)), (3.35, 1.8, (43, 55, 59, 62)), (5.2, 2.3, (45, 52, 57, 61)), (7.55, 3.0, (38, 50, 57, 62, 66))):
+        parts += [(at + 0.13 * i, string(n, 3.4, 0.5)) for i, n in enumerate(notes)]
+        parts += [(at, 0.45 * pad(n, size, 2.1, 0.7, 1.6)) for n in notes[-3:]]
+    parts += [(8.6 + 0.24 * i, (0.42 - 0.05 * i) * pluck(n, 2.6, 0.5)) for i, n in enumerate((62, 66, 69, 74))]
+    parts += [(9.7, 0.2 * bell(86, 3))]
+    return room(mix(13.0, *parts), 0.7, 2.6, 4500)
 
 
 def cool():
@@ -506,10 +658,18 @@ def warm():
 
 # --- Everything, at the level it has in the mix ------------------------------------------------------
 
-for name, score, lufs, rate in (("dawn", dawn, -30, 16000), ("noon", noon, -29, 24000), ("dusk", dusk, -30, 16000), ("company", company, -34, 24000), ("full", full, -34, 24000)):
+for name, score, lufs, rate in (("dawn", dawn, -30, 16000), ("noon", noon, -31, 24000), ("dusk", dusk, -30, 16000), ("company", company, -34, 24000), ("full", full, -34, 24000)):
     save(name, score(), lufs, 0.25, rate, loop=True)
-for name, life, lufs, rate in (("wind", wind, -42, 24000), ("birds", birds, -37, 24000), ("bees", bees, -41, 16000), ("cicadas", cicadas, -41, 24000), ("crickets", crickets, -40, 24000)):
-    save(name, life(), lufs, 0.15, rate, loop=True)
+# Who goes on all the time. Nothing here is as loud as the music, but all of it is loud enough to be missed.
+for life, lufs, rate in ((wind, -34, 16000), (bees, -42, 16000), (cicadas, -36, 24000), (crickets, -38, 16000), (frogs, -36, 16000)):
+    # Each has chances of its own, so that no other sound changes with it.
+    random = np.random.default_rng(len(life.__name__) * 1000 + sum(map(ord, life.__name__)))
+    save(life.__name__, life(), lufs, 0.2, rate, loop=True)
+# Who sings, and rests. The level is that of the loudest moment.
+for life, lufs in ((birds, -28), (robin, -29), (pigeon, -29), (gull, -28), (gulls, -33), (sparrow, -27), (kiskadee, -29), (magpie, -27), (scops, -32), (owl, -30)):
+    random = np.random.default_rng(len(life.__name__) * 1000 + sum(map(ord, life.__name__)))
+    save(life.__name__, life(), lufs, 0.25, 16000)
+random = np.random.default_rng(8)
 
 # The sun climbs a pentatonic scale to noon and comes down again.
 for step, note in enumerate((62, 64, 66, 69, 71, 74, 76, 78)):
@@ -532,6 +692,7 @@ save("page", page(), -30, 0.35)
 save("happy", room(mix(2.0, (0, pluck(74)), (0.1, pluck(78)), (0.2, 0.8 * pluck(81)), (0.2, 0.15 * bell(86, 1.7))), 0.4, 1.4), -23, 0.4, 24000)
 save("unhappy", room(mix(1.6, (0, 0.9 * pluck(62, bright=0.4)), (0.14, 0.8 * pluck(59, bright=0.4))), 0.3, 1.2), -27, 0.35, 24000)
 save("solved", solved(), -20, 0.36, 24000)
+save("seen", seen(), -23, 0.36, 16000)
 # Felt more than heard: under everything the hand does. The last ones, so that no other sound draws new numbers.
 save("cool", cool(), -33, 0.2, 16000)
 save("warm", warm(), -32, 0.2, 16000)
@@ -552,17 +713,24 @@ def together(names, start=LOOP / 2):
     return np.abs(out).max(), loudness(out, RATE, True)
 
 
-LOOPS = ["dawn", "noon", "dusk", "company", "full", "wind", "birds", "bees", "cicadas", "crickets"]
+LOOPS = ["dawn", "noon", "dusk", "company", "full", "wind", "bees", "cicadas", "crickets", "frogs"]
+full_score = ["company", "full"]
 for label, names in (
-    ("sunrise", ["dawn", "wind", "birds"]),
-    ("noon in June", ["noon", "company", "full", "wind", "birds", "bees", "cicadas"]),
-    ("sunset", ["dusk", "company", "full", "wind", "birds", "crickets"]),
-    ("noon, solved", ["noon", "company", "full", "wind", "birds", "bees", "cicadas", "solved", "sun7", "hour", "put_wood0"]),
-    ("shade at noon", ["noon", "company", "wind", "cool"]),
-    ("light at noon", ["noon", "company", "wind", "birds", "bees", "warm"]),
-    ("everything", LOOPS + ["cool", "warm", "solved", "happy", "sun7", "hour", "put_clay0", "put_wood0", "table", "page"]),
+    ("Toulon, dawn", ["dawn", "wind", "birds"]),
+    ("  noon in June", ["noon", *full_score, "wind", "birds", "bees", "cicadas"]),
+    ("  sunset", ["dusk", *full_score, "wind", "crickets", "scops"]),
+    ("  noon, solved", ["noon", *full_score, "wind", "birds", "bees", "cicadas", "solved", "sun7", "hour", "put_wood0"]),
+    ("  shade at noon", ["noon", "company", "wind", "cool"]),
+    ("  light at noon", ["noon", "company", "wind", "birds", "bees", "warm"]),
+    ("Edinburgh, dawn", ["dawn", "wind", "robin", "pigeon"]),
+    ("  sunset", ["dusk", *full_score, "wind", "owl"]),
+    ("Tromso", ["noon", *full_score, "wind", "birds", "gull", "gulls", "bees"]),
+    ("Quito, dawn", ["dawn", "wind", "sparrow", "frogs"]),
+    ("Rio, noon", ["noon", *full_score, "wind", "kiskadee", "bees", "cicadas"]),
+    ("Melbourne, dawn", ["dawn", "wind", "magpie", "crickets"]),
+    ("all of Toulon", ["dawn", "dusk", *full_score, "wind", "birds", "robin", "bees", "cicadas", "crickets", "scops", "cool", "warm", "solved", "happy", "sun7", "hour", "put_clay0", "put_wood0", "table", "page"]),
 ):
     peak, level = together(names)
-    print(f"{label:14} peak {20 * np.log10(peak):6.1f} dBFS  {level:6.1f} LUFS")
+    print(f"{label:16} {len(names):2} at once  peak {20 * np.log10(peak):6.1f} dBFS  {level:6.1f} LUFS")
 size = sum(f.stat().st_size for f in Path(sys.argv[1]).glob("*.wav"))
 print(f"{size / 1e6:.2f} MB")

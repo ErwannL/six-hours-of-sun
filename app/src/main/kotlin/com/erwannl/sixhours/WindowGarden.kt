@@ -126,7 +126,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val hand = remember { WindowHand(game, scene, window) { story.part } }
     val sounds = remember {
         val spot = scene.spot
-        Sounds(scene.land, still = scene.root, metre = 1f, score = Vec(spot.x, 5.0, spot.z).metres(), ear = Vec(spot.x, EYE_HEIGHT, spot.z))
+        Sounds(scene.land, still = scene.root, metre = 1f, score = Vec(spot.x, 5.0, spot.z).metres(), effects = LAST_EFFECTS, ear = Vec(spot.x, EYE_HEIGHT, spot.z), gust = scene::gust)
     }
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -335,7 +335,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                     if (hand.holds || window.goesHome) pages.showLine(false) else if (since[0] > POT_WAITS_FOR) pages.showLine(true)
                     if (story.waits(seconds.toDouble(), hand.holds)) window.goHome()
                     if (window.isHome && story.putDown(game.garden, window.potAt.x, window.potAt.z)) {
-                        sounds.play(Sound.SOLVED)
+                        sounds.play(Sound.SEEN)
                         since[0] = 0f
                     }
                     // The window says when somebody there would see it.
@@ -370,7 +370,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // The music gets fuller with every tomato, and stays with the player after that.
         snapshotFlow { game.hour to game.sun }.collect { (hour, sun) ->
             val red = if (story.part == Part.SUMMER) (0 until FOUR).sumOf { redness(it, story.day, hour) } else FOUR.toDouble()
-            sounds.follow(((hour - sun.sunrise) / sun.dayLength).toFloat(), (red / FOUR).toFloat())
+            sounds.follow(game.level.place.land, sun, hour, (red / FOUR).toFloat())
         }
     }
     LifecycleStartEffect(Unit) {
@@ -397,7 +397,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                                 }
                             }
                         },
-                        onDragEnd = { if (hand.putDown(story)) sounds.play(Sound.SOLVED) else hand.release() },
+                        onDragEnd = { if (hand.putDown(story)) sounds.play(Sound.SEEN) else hand.release() },
                         onDragCancel = { hand.release() },
                         onDrag = { if (!busy) hand.drag(it.dragAmount, it.inputDevicePose?.rawPosition) },
                     )

@@ -1308,6 +1308,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         window.setEmissiveColor(Color4(1.0f * lamps, 0.62f * lamps, 0.25f * lamps, 1f))
     }
 
+    /** How strong the wind is where the player is, for the ear to hear what the eye sees. */
+    fun gust() = breeze.strength(view.x, view.z)
+
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
     fun tick(seconds: Float) = meter.frame { live(seconds) }
 
