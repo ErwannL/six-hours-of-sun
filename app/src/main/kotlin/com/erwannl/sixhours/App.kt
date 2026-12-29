@@ -410,6 +410,7 @@ fun sixHours(scope: SpatialAppScope) =
         Stage(id = GARDEN) {
             PicoTheme { Inside() }
         }
+        RoomStage.register(scope)
     }
 
 /** The activity that shows this, or none. */
@@ -447,6 +448,7 @@ private fun Table() {
                 Visit.steps.done("the table has answered")
                 Visit.prepare(app)
                 if (!Visit.calledOff) {
+                    RoomStage.close(navigator)
                     val answer = navigator.openStage(GARDEN, Visit.style)
                     if (answer is OpenStageResult.Allowed) {
                         Visit.steps.done("the stage may open")
@@ -559,6 +561,10 @@ private fun Table() {
         snapshotFlow { Visit.arrived }.first { it }
         goes()
         navigator.closeWindowContainer()
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { me.stands }.first { it }
+        if (!Visit.stepInAtOnce) RoomStage.open(navigator)
     }
     LaunchedEffect(Unit) {
         if (!Visit.stepInAtOnce) return@LaunchedEffect

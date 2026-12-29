@@ -24,6 +24,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `UiSeat.kt` | The garden where the player wants shade too. The rule is in `Seat.kt` in core |
 | `Pools.kt` | The light of a day on the lawn, while something is in hand |
 | `RoomDusk.kt` | The player's own room takes the hour of the garden: amber, then blue dusk behind the table. How much, and where, is in `RoomDusk.kt` in core |
+| `RoomStage.kt` | A trial that players never see: the same dusk all around, on a stage beside the table |
 | `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
 | `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |

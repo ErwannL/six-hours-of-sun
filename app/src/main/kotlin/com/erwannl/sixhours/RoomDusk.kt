@@ -180,7 +180,7 @@ private class DuskInVolume(private val scene: Scene) {
                 val on = shown[VEIL] > 0
                 if (room.selfEnabled != on) room.enabled = on
                 veil.setBaseColor(look.veil.asLight(1f))
-                veil.setOpacity(look.solid.toFloat())
+                veil.setOpacity(if (RoomStage.open) 0f else look.solid.toFloat())
             }
             EMBER -> ember.setBaseColor(EMBERS.asLight(EMBER_LIGHT * look.ember.toFloat()))
             NIGHT -> {
@@ -233,7 +233,8 @@ suspend fun roomTakesHour(context: Context, game: Game, scene: Scene, stands: su
             val seconds = ((now - last) / 1e9).coerceAtMost(0.1)
             last = now
             val aim = if (!RoomDusk.wanted || away()) 0.0 else evening(scene.sunAt.y, game.sun.direction(12.0).y)
-            dusk.show(room.tick(aim, seconds), game.garden.things.firstOrNull { it.kind == Kind.HOUSE && !(game.placing && it.movable) }, seconds)
+            RoomStage.evening = room.tick(aim, seconds)
+            dusk.show(room.now, game.garden.things.firstOrNull { it.kind == Kind.HOUSE && !(game.placing && it.movable) }, seconds)
         }
     } catch (e: CancellationException) {
         throw e
@@ -250,7 +251,7 @@ private val FIREFLY = Tint(1.0, 0.80, 0.38)
 private val LAMPLIGHT = Tint(1.0, 0.73, 0.43)
 
 /** The colour as so much light, for a material that takes that and not the numbers of a picture. */
-private fun Tint.asLight(bright: Float) = Color4(r.pow(2.2).toFloat() * bright, g.pow(2.2).toFloat() * bright, b.pow(2.2).toFloat() * bright, 1f)
+internal fun Tint.asLight(bright: Float) = Color4(r.pow(2.2).toFloat() * bright, g.pow(2.2).toFloat() * bright, b.pow(2.2).toFloat() * bright, 1f)
 
 /** Where the bowl ends behind the garden: everything in it is measured from here. */
 private val BEHIND = Vector3(0f, 0f, -0.6f)
