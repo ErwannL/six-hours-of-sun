@@ -123,4 +123,11 @@ class SeatTest {
         assertTrue(level.solvedBy(garden), "$garden")
         assertTrue(garden.things.all { it.leavesRoom(seat) })
     }
+
+    @Test
+    fun `the hints for the garden as it opens do not put the trunk before the player's face`() {
+        val tree = level.solvedOnce()["tree"]
+        val from = seat.around(Vec(tree.x, 0.0, tree.z))
+        assertTrue(-from.z <= 0.65 * hypot(from.x, from.z), "$tree")
+    }
 }

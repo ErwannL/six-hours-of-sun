@@ -122,8 +122,9 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Doub
                     }
                 } else {
                     // Strawberries leave less room for what they ask for.
-                    Words(crop.label, if (crop.label.length > 10) 22 else detail.title, weight = FontWeight.Bold, book = true)
-                    Words(crop.wish, detail.wants, Modifier.weight(1f), color = InkSoft)
+                    val long = crop.label.length > 10
+                    Words(crop.label, if (long) 22 else detail.title, weight = FontWeight.Bold, book = true)
+                    Words(if (long) crop.wish.replace(" to ", "–") else crop.wish, detail.wants, Modifier.weight(1f), color = InkSoft)
                     MoodWords(mood, 22)
                     Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
                 }

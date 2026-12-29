@@ -46,8 +46,16 @@ internal fun Level.seatMisses(thing: Thing): Double {
     return (0.5 + hypot(thing.x - seat.x, thing.z - seat.z) / 4).coerceAtMost(NOWHERE)
 }
 
-/** How far the rim of a crown that shades the seat reaches beyond it, in metres. The sun takes about an hour for each. */
-internal fun Level.seatSpare(thing: Thing) = seat?.let { Thing.CROWN - HAT - hypot(thing.x - it.x, thing.z - it.z) } ?: Double.MAX_VALUE
+/** Further ahead than this a trunk so near is all that one sees: the cosine of 50 degrees. The player may put it there, and a hint only for want of something better. */
+private const val AHEAD = 0.64
+
+/** How far the rim of a crown that shades the seat reaches beyond it, in metres. The sun takes about an hour for each. None if its trunk stands in the view. */
+internal fun Level.seatSpare(thing: Thing): Double {
+    val seat = seat ?: return Double.MAX_VALUE
+    val far = hypot(thing.x - seat.x, thing.z - seat.z)
+    val ahead = (thing.x - seat.x) * seat.lookX + (thing.z - seat.z) * seat.lookZ > AHEAD * far
+    return if (ahead) 0.0 else Thing.CROWN - HAT - far
+}
 
 /** Where the player stands when the full-size [garden] has come: at their seat, if there is one and nothing stands on it, or where it is most beautiful. */
 fun Level.arrival(garden: Garden, sun: Sun, hour: Double = 10.0): Spot =

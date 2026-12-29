@@ -13,10 +13,14 @@ private const val BREATH = 0.1f
 /** The parts of each model that are not needed to know it by. What grows on it would cost more than all the rest. */
 private val LEFT_OUT = listOf("plants", "tufts", "vine", "leaves", "nest_box")
 
-/** The models that show [thing] in pale light, and the parts of each that do not. */
+/** The models that show [thing] in pale light, and the parts of each that do not. At full size a shed is a heap of boards: a plain block says more. */
 internal fun paleModels(thing: Thing, plants: Boolean): Map<String, List<String>> =
-    if (thing.kind == Kind.BED) mapOf("bed" to LEFT_OUT) + if (plants) mapOf(thing.crop!!.model to emptyList()) else emptyMap()
+    if (!plants && thing.kind.isWall) emptyMap()
+    else if (thing.kind == Kind.BED) mapOf("bed" to LEFT_OUT) + if (plants) mapOf(thing.crop!!.model to emptyList()) else emptyMap()
     else mapOf(thing.kind.name.lowercase() to LEFT_OUT)
+
+private val Kind.isWall
+    get() = this == Kind.SHED || this == Kind.FENCE || this == Kind.HOUSE
 
 /**
  * Where a hint wants a thing: the thing itself, made of pale light, breathing slowly. It throws no shadow, and nothing can touch it.
@@ -59,6 +63,7 @@ class PaleThing(private val ground: Entity, private val plants: Boolean) {
         }
         // A crown of leaves is a ball for the rules too.
         if (thing.kind == Kind.TREE) pale.addChild(ball(Thing.CROWN.toFloat(), paint).at(0f, Thing.CROWN_HEIGHT.toFloat(), 0f))
+        if (!plants && thing.kind.isWall) thing.kind.run { pale.addChild(box(width.toFloat(), height.toFloat(), depth.toFloat(), paint).at(0f, height.toFloat() / 2, 0f)) }
         pale.shadows(casts = false, receives = false)
         pale.position = Vector3((thing.x * SCALE).toFloat(), 0f, (thing.z * SCALE).toFloat())
         pale.quaternion = aboutY(if (thing.turned) 90f else 0f)
