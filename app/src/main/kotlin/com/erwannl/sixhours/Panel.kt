@@ -161,8 +161,9 @@ private fun Header(
             // Two dates have their own tabs.
             val date = level.seasons.singleOrNull()?.let { ", ${it.label}" }.orEmpty()
             // The player's own garden has no number: it does not come after another.
+            val where = if (game.own) level.place.label else level.place.label.substringBefore(",")
             val number = if (game.own) "" else "${game.levelIndex + 1}. "
-            Words("$number${level.place.label}$date", 20, color = BrassInk, weight = FontWeight.SemiBold)
+            Words("$number$where$date", 22, color = BrassInk, weight = FontWeight.SemiBold)
             // A long title is written smaller rather than cut.
             val size = if (level.title.length <= 18) 32 else if (onStepInside == null) 29 else 26
             Words(level.title, size, weight = FontWeight.Bold, book = true)
@@ -173,21 +174,22 @@ private fun Header(
             return@Row
         }
         Tool(GARDENS, "Gardens", Modifier.width(100.dp), onClick = onPick)
-        onStepInside?.let { StepInside(opening, it) }
+        onStepInside?.let { StepInside(opening, quiet = game.solved, it) }
     }
 
+/** Green as long as it is the way on. In a solved garden it is [quiet], for there the next garden is. */
 @Composable
-private fun StepInside(opening: Boolean, onClick: () -> Unit) =
+private fun StepInside(opening: Boolean, quiet: Boolean, onClick: () -> Unit) =
     Row(
-        Modifier.width(124.dp).height(76.dp)
-            .press("Step into the garden", paper = if (opening) LeafPale else Leaf, edge = Leaf, onClick = { if (!opening) onClick() }),
+        Modifier.width(130.dp).height(76.dp)
+            .press("Step into the garden", paper = if (opening) LeafPale else if (quiet) PaperLight else Leaf, edge = Leaf, edgeWidth = 2.dp, onClick = { if (!opening) onClick() }),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Words(
             if (opening) "Opening the\ngarden..." else "Step into\nthe garden",
-            20,
+            22,
             Modifier.weight(1f),
-            color = if (opening) Leaf else PaperLight,
+            color = if (opening || quiet) Leaf else PaperLight,
             weight = FontWeight.Bold,
             lines = 2,
             align = TextAlign.Center,
@@ -200,7 +202,7 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
     val hint = game.hint
     when {
         // Somebody who tapped the thing of the hint still wants the hint.
-        chosen != null && chosen.id != hint?.thingId -> Words(chosen.inWords(game.days.getValue(game.season), game.level.nap?.refusal?.takeIf { game.guarded(chosen.id) }), 22, weight = FontWeight.SemiBold, lines = 3)
+        chosen != null && chosen.id != hint?.thingId -> Sentence(chosen.inWords(game.days.getValue(game.season), game.level.nap?.refusal?.takeIf { game.guarded(chosen.id) }), weight = FontWeight.SemiBold)
         hint != null ->
             Row(
                 Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -209,10 +211,10 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
             ) {
                 Sketch(HINT, Modifier.size(36.dp), Leaf)
                 val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else if (game.uncounted) hint.clueByEye(game.garden, game.days) else hint.clue(game.garden, game.days)
-                Words(words + game.whenToMove(hint.thingId), 22, weight = FontWeight.SemiBold, lines = 3)
+                Sentence(words + game.whenToMove(hint.thingId), weight = FontWeight.SemiBold, lines = game.fewLines)
             }
-        game.dayLost -> Words("A bed was moved, so that day does not count. Press Play again.", 22, color = Rust, weight = FontWeight.Bold, lines = 3)
-        game.nothingToMove -> Words("Leave everything where it is, and press Play.", 22, color = Leaf, weight = FontWeight.Bold, lines = 3)
+        game.dayLost -> Sentence("A bed was moved, so that day does not count. Press Play again.", color = Rust, weight = FontWeight.Bold)
+        game.nothingToMove -> Sentence("Leave everything where it is, and press Play.", color = Leaf, weight = FontWeight.Bold)
         steps.showing -> FirstStepsCard(steps, game.solved)
         else ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,6 +223,10 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
             }
     }
 }
+
+/** Three beds on two dates leave room for two lines. */
+internal val Game.fewLines
+    get() = if (level.seasons.size > 1 && garden.beds.size > 2) 2 else 3
 
 /** "Move the shed 2 m north and 1.5 m east, and tap to turn it." */
 fun hintInWords(garden: Garden, thingId: String, x: Double, z: Double, turned: Boolean): String {
@@ -259,7 +265,7 @@ private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
     ) {
         Sketch(if (happy) CHECK else NOT_YET, Modifier.size(22.dp), ink)
         Words(season.label, 22, color = ink, weight = FontWeight.Bold)
-        Words(if (happy) "happy" else "not yet", 20, color = ink)
+        Words(if (happy) "happy" else "not yet", 22, color = ink)
     }
 }
 

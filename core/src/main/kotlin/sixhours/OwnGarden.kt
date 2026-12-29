@@ -53,7 +53,7 @@ data class OwnGarden(val latitude: Double = 43.1, val dayOfYear: Int = JUNE.dayO
     val level =
         Level(
             title = OWN_TITLE,
-            brief = "Nobody to please here but yourself. Put in what you have at home, pick your latitude and a day, and see where the light goes.",
+            brief = "Nobody to please but yourself. Put in what you like, and see where the light goes.",
             place = placeAt(latitude),
             seasons = listOf(seasonOf(dayOfYear)),
             garden = OWN_START,

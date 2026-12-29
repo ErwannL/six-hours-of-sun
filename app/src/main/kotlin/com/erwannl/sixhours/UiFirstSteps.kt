@@ -140,11 +140,11 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
         ) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
                 val (who, what) = wordsOf(lesson.part, tried = game.garden.isMovedFrom(game.level.garden) && !game.placing, lesson.lost)
-                Words(who, 22, color = if (lesson.shows) BrassInk else Leaf, weight = FontWeight.Bold)
+                Words(who, 24, color = if (lesson.shows) BrassInk else Leaf, weight = FontWeight.Bold)
                 Words(what, 28, weight = FontWeight.Bold, book = true, lines = 2)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WayOn("Watch the tour", Modifier.weight(1.6f), PLAY, onTour)
+                WayOn("Watch the tour", Modifier.weight(1.6f), PLAY, onClick = onTour)
                 Row(Modifier.weight(1f).height(60.dp).press("Skip the first steps", onClick = onSkip), verticalAlignment = Alignment.CenterVertically) {
                     Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
                 }
@@ -213,7 +213,7 @@ fun FirstStepsCard(steps: FirstSteps, solved: Boolean) =
         Column(Modifier.weight(1f)) {
             StepMarks(steps.step)
             val why = if (solved) "The bed is happy! Watch its day go by." else "Press Play, and see when the sun reaches the bed."
-            Words(why, 22, weight = FontWeight.SemiBold, lines = 2)
+            Sentence(why, weight = FontWeight.SemiBold)
         }
         Skip(steps)
     }
@@ -221,7 +221,7 @@ fun FirstStepsCard(steps: FirstSteps, solved: Boolean) =
 @Composable
 private fun StepMarks(step: Int) =
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Words("Step ${step + 1} of 3", 20, color = Leaf, weight = FontWeight.Bold)
+        Words("Step ${step + 1} of 3", 22, color = Leaf, weight = FontWeight.Bold)
         repeat(3) { Sketch(if (it < step) CHECK else NOT_YET, Modifier.size(20.dp), Leaf) }
     }
 
@@ -231,7 +231,7 @@ private fun Skip(steps: FirstSteps) =
         Modifier.width(76.dp).height(60.dp).press("Skip the first steps", onClick = steps::skip),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words("Skip", 20, Modifier.weight(1f), weight = FontWeight.SemiBold, align = TextAlign.Center)
+        Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.SemiBold, align = TextAlign.Center)
     }
 
 /** A hand slides the sun over the house, and the shadow goes round to the other side. */

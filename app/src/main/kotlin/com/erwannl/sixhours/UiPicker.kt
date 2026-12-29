@@ -36,13 +36,13 @@ fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, o
     ) {
         Column(Modifier.weight(1f)) {
             Words("Gardens", 34, weight = FontWeight.Bold, book = true)
-            Words("${LEVELS.indices.sumOf { game.stars(it) }} of ${LEVELS.size * 3} stars", 20, color = InkSoft)
+            Words("${LEVELS.indices.sumOf { game.stars(it) }} of ${LEVELS.size * 3} stars", 22, color = InkSoft)
         }
         onTour?.let { Tool(PLAY, "Tour", Modifier.width(84.dp), onClick = it) }
         Tool(MAIL, "Letters", Modifier.width(84.dp), enabled = game.found.isNotEmpty(), onClick = onLetters)
         // One button for both ways: with two of them the title and the stars are cut short.
         val last = page == pages - 1
-        if (pages > 1) Tool(if (last) BACK else NEXT, if (last) "Back" else "More", Modifier.width(84.dp)) { page = if (last) 0 else page + 1 }
+        if (pages > 1) Tool(if (last) BACK else NEXT, if (last) "Back" else "Next", Modifier.width(84.dp)) { page = if (last) 0 else page + 1 }
         Tool(CLOSE, "Close", Modifier.width(84.dp), onClick = onClose)
     }
     LEVELS.indices.drop(page * ON_A_PAGE).take(ON_A_PAGE).chunked(ACROSS).forEach { row ->
@@ -95,11 +95,11 @@ private fun GardenCard(game: Game, index: Int, modifier: Modifier, onOpen: () ->
             Words("${index + 1}", 34, Modifier.weight(1f), color = BrassInk, weight = FontWeight.Bold, book = true)
             if (open) Stars(game.stars(index), 26.dp) else Sketch(LOCK, Modifier.size(32.dp), InkSoft)
         }
-        Words(level.title, 20, weight = FontWeight.Bold, lines = 2)
+        Words(level.title, 22, weight = FontWeight.Bold, lines = 2)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Words(
                 if (!open) "Locked" else if (here) "You are here" else level.place.label.substringBefore(","),
-                20,
+                22,
                 Modifier.weight(1f),
                 color = if (here) Leaf else InkSoft,
                 weight = if (here) FontWeight.Bold else FontWeight.Medium,

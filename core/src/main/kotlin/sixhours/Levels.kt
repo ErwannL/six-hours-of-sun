@@ -127,7 +127,7 @@ val LEVELS =
     listOf(
         Level(
             title = "Behind the house",
-            brief = "The tomatoes were planted where there was room, not where there was light. Move the bed.",
+            brief = "The tomatoes stand where there was room, not light. Move the bed.",
             place = TOULON,
             seasons = listOf(APRIL),
             garden =
@@ -140,7 +140,7 @@ val LEVELS =
                     )
                 ),
             par = 1,
-            fact = "At noon the sun over Toulon is always in the south. The north side of a house is its shady side, all year.",
+            fact = "At noon, all year, the sun over Toulon is in the south, and a house shades its north side.",
         ),
         Level(
             title = "North of here",
@@ -159,11 +159,11 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "In late September the sun over Edinburgh climbs to 34 degrees and no higher. Even at noon, your shadow is longer than you are.",
+            fact = "In late September the sun over Edinburgh is so low that even at noon your shadow is longer than you.",
         ),
         Level(
             title = "The shed in the way",
-            brief = "Both beds stay. The shed only moves while Odile's father sleeps, from 13:00 to 15:00.",
+            brief = "Both beds stay. The shed moves only while Odile's father sleeps, 13:00 to 15:00.",
             place = TOULON,
             seasons = listOf(SEPTEMBER),
             garden =
@@ -177,12 +177,12 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "Shade is a visitor. It comes from the west in the morning, and by evening it has crossed over to the east.",
+            fact = "Shade is a visitor. It lies west in the morning and east in the evening.",
             nap = AFTER_LUNCH,
         ),
         Level(
             title = "Upside down",
-            brief = "Melbourne in April, which is autumn there. Find the sun before you move anything.",
+            brief = "Autumn in Melbourne. Find the sun before you move anything.",
             place = MELBOURNE,
             seasons = listOf(APRIL),
             garden =
@@ -197,11 +197,11 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "In Melbourne the noon sun stands in the north. Turn to face it and it crosses the sky from right to left.",
+            fact = "In Melbourne the noon sun stands in the north, and crosses the sky from right to left.",
         ),
         Level(
             title = "Company for the ferns",
-            brief = "Tomatoes want the sun and ferns want none of it. Neither bed moves. Everything else does.",
+            brief = "Tomatoes want sun, ferns want shade. Both beds stay, all else moves.",
             place = TOULON,
             seasons = listOf(SEPTEMBER),
             garden =
@@ -215,11 +215,11 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "Around 21 September day and night are equally long, twelve hours or so, wherever on earth your garden is.",
+            fact = "Around 21 September, day and night are equally long everywhere on earth.",
         ),
         Level(
             title = "Spring and summer",
-            brief = "Lettuce from April to June: never too little light, never too much. Check both dates.",
+            brief = "Lettuce from April to June: not too little sun, and not too much.",
             place = TOULON,
             seasons = listOf(APRIL, JUNE),
             garden =
@@ -232,11 +232,11 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "From 1 April to 21 June the day in Toulon grows by more than two and a half hours. The lettuce notices before you do.",
+            fact = "From 1 April to 21 June the day in Toulon grows by more than two and a half hours.",
         ),
         Level(
             title = "The shortest day",
-            brief = "No numbers here. Read the shadows, then press Play. The beds tell when the day is over.",
+            brief = "No numbers here. Read the shadows, then press Play.",
             place = TOULON,
             seasons = listOf(DECEMBER),
             garden =
@@ -250,7 +250,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "On 21 December in Toulon a shadow at noon is more than twice as long as the thing that throws it. In winter, light is found south of the house or not at all.",
+            fact = "On 21 December in Toulon, a noon shadow is more than twice as long as what throws it.",
             byEye = true,
         ),
         Level(
@@ -269,7 +269,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "Every shadow points west in the morning and east in the evening. A tree between two beds can serve them both in one day.",
+            fact = "A shadow points west in the morning and east in the evening. One tree can shade two beds.",
         ),
         Level(
             title = "No shade at noon",
@@ -287,7 +287,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "On 21 December the noon sun is within a degree of straight above Rio. A wall loses its shadow then. A tree keeps it, right under itself.",
+            fact = "On 21 December the noon sun is almost straight above Rio. A wall loses its shadow, a tree keeps it.",
         ),
         Level(
             title = "Both sides of the house",
@@ -305,7 +305,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "In Quito the noon sun stands in the north from March to September and in the south for the rest of the year. The day lasts twelve hours whatever it does.",
+            fact = "In Quito the noon sun stands in the north from March to September, and in the south the rest of the year.",
         ),
         Level(
             title = "The sun that never sets",
@@ -323,11 +323,11 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "From late May to late July the sun over Tromsø does not set. At midnight it stands due north, and shines on the walls nobody thought to shade.",
+            fact = "From late May to late July the sun over Tromsø does not set. At midnight it stands due north.",
         ),
         Level(
             title = "Home for the winter",
-            brief = "Three beds, three wishes, two seasons. You know the sun by now.",
+            brief = "Three beds, two seasons. You know the sun by now.",
             place = TOULON,
             seasons = listOf(SEPTEMBER, DECEMBER),
             garden =
@@ -342,6 +342,6 @@ val LEVELS =
                     )
                 ),
             par = 3,
-            fact = "From one solstice to the other the noon sun moves by 47 degrees, over Toulon as over Edinburgh and Melbourne. Every garden is really two.",
+            fact = "Between the longest and the shortest day the noon sun moves by 47 degrees. Every garden is really two.",
         ),
     )

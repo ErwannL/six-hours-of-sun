@@ -1170,7 +1170,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** Further signs are larger, to be read from here. */
     private fun Entity.hang(at: Vec) {
-        face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 4.0).toFloat())
+        face(at.metres(), (0.85 * hypot(at.x, at.z)).coerceIn(1.2, 6.5).toFloat())
         // Right under a sign there is no side to turn it to.
         if (hypot(at.x - reader.x, at.z - reader.z) > 0.4) lookAt(at.metres(), reader)
     }

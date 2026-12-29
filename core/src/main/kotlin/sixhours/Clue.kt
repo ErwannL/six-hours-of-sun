@@ -56,15 +56,11 @@ fun Hint.clueByEye(garden: Garden, days: Map<Season, List<Pair<Thing, BedDay>>>)
 private class Case(val bed: Thing, val day: BedDay, val date: String) {
     val crop = bed.crop!!
 
-    fun tooMuch(who: String) = "$who ${if (crop.many) "get" else "gets"} ${hours(day.hours)} of sun$date, and ${if (crop.many) "want" else "wants"} ${crop.wish}."
+    fun tooMuch(who: String) = "$who ${if (crop.many) "get" else "gets"} ${hours(day.hours)}$date, and ${crop.wants}."
 }
 
 private val Crop.plants
     get() = label.lowercase()
-
-/** "The ferns get", but "the mint gets". */
-private val Crop.many
-    get() = label.endsWith("s")
 
 private fun hours(number: Double) = "%.1f h".format(Locale.ROOT, number)
 

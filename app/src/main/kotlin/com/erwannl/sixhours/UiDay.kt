@@ -95,15 +95,15 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: () -> Double, detail: Detai
             Line({ Sketch(drawingOf(crop), Modifier.size(68.dp)) }) {
                 Column(Modifier.weight(1f)) {
                     Words(crop.label, 28, weight = FontWeight.Bold, book = true)
-                    Words("ask for ${crop.wish}", 22, color = InkSoft)
+                    Words(crop.wants, 22, color = InkSoft)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Words(hours(day), 32, color = mood.color, weight = FontWeight.Bold)
                     MoodWords(mood, 22)
                 }
             }
-            Line({ Words("When", 20, color = InkSoft) }) { DayStrip(day, sun, hour, 34.dp) }
-            Line({ Words("Total", 20, color = InkSoft) }) { TotalStrip(crop, day, sun, 26.dp) }
+            Line({ Words("When", 22, color = InkSoft) }) { DayStrip(day, sun, hour, 34.dp) }
+            Line({ Words("Total", 22, color = InkSoft) }) { TotalStrip(crop, day, sun, 26.dp) }
         }
     } else {
         Row(card, horizontalArrangement = Arrangement.spacedBy(GAP), verticalAlignment = Alignment.CenterVertically) {
@@ -113,9 +113,9 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: () -> Double, detail: Detai
             Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.FULL) 4.dp else 3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Words(crop.label, 24, weight = FontWeight.Bold, book = true)
-                    Words(crop.wish, 20, Modifier.weight(1f), color = InkSoft)
+                    Words(crop.wish, 22, Modifier.weight(1f), color = InkSoft)
                     Words(hours(day), 24, color = mood.color, weight = FontWeight.Bold)
-                    MoodWords(mood, 20)
+                    MoodWords(mood, 22)
                 }
                 DayStrip(day, sun, hour, 24.dp)
                 if (detail == Detail.FULL) TotalStrip(crop, day, sun, 16.dp)
@@ -167,18 +167,21 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
                 drawLine(BrassInk, Offset(h * width, top + 1), Offset((h + 1) * width, top + 1), 2.dp.toPx())
             }
         }
+        // Read while drawing, so that a sun on the move only redraws.
+        val now = at(hour())
         for ((room, words) in names) {
+            // The line of the hour must not cross a name out: the name stands on one side of it, or waits until it has gone by.
             val from = at(room.start)
-            val wide = at(room.endInclusive) - from
-            val fits = words.firstOrNull { it.size.width + 8.dp.toPx() <= wide } ?: continue
-            drawText(fits, topLeft = Offset(from + (wide - fits.size.width) / 2, (size.height - fits.size.height) / 2))
+            val to = at(room.endInclusive)
+            val sides = if (now in from..to) listOf(from to now - 3.dp.toPx(), now + 3.dp.toPx() to to).sortedByDescending { (a, b) -> b - a } else listOf(from to to)
+            val (left, right) = sides.first()
+            val fits = words.firstOrNull { it.size.width + 4.dp.toPx() <= right - left } ?: continue
+            drawText(fits, topLeft = Offset(left + (right - left - fits.size.width) / 2, (size.height - fits.size.height) / 2))
         }
         night(0f, rise)
         night(set, size.width)
         drawRoundRect(BrassInk, cornerRadius = round, style = Stroke(1.dp.toPx()))
         // The hour on show, the same line through every bed.
-        // Read while drawing, so that a sun on the move only redraws.
-        val now = at(hour())
         drawLine(PaperLight, Offset(now, 0f), Offset(now, size.height), 6.dp.toPx())
         drawLine(Ink, Offset(now, 0f), Offset(now, size.height), 3.dp.toPx())
     }
@@ -186,7 +189,7 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
 
 /** The colour of the shade, dark enough to be read on paper. The strip of a small card is no higher than these words. */
 internal val ShadeInk = Color(0xFF3F5590)
-private val STRIP_WORDS = 17.sp
+private val STRIP_WORDS = 20.sp
 
 /** Night is hatched, so that it never looks like shade. */
 private fun DrawScope.night(from: Float, to: Float) =
@@ -290,10 +293,10 @@ private val EDGE = 140.dp
 /** The name of a moment, under it, but never off the ruler. */
 @Composable
 private fun Edge(words: String, hour: Double) {
-    val width = if (hour == 12.0) 200.dp else EDGE
+    val width = if (hour == 12.0) 220.dp else EDGE
     val left = (DAY * (hour / 24).toFloat() - width / 2).coerceIn(0.dp, DAY - width)
     Box(Modifier.offset(left, 32.dp).width(width), contentAlignment = Alignment.Center) {
-        Words(words, 20, color = InkSoft)
+        Words(words, 22, color = InkSoft)
     }
 }
 

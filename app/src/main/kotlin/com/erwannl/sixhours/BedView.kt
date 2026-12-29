@@ -157,7 +157,7 @@ fun BedsOwnWords(game: Game, bed: Thing) {
         align = TextAlign.Center,
     )
     // Whoever sits here sees for themselves how much it is. Only the day that is played over the whole garden counts it.
-    if (secret) return Words("Was that ${crop.wish}?".takeIf { over } ?: "It wants ${crop.wish}", 20, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
+    if (secret) return Words("Was that ${crop.wish}?".takeIf { over } ?: "It wants ${crop.wish}", 21, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
     Words("$soFar of ${oneDigit(day.hours)} h", 22, color = mood.color, weight = FontWeight.Bold)
     MoodWords(mood, 22)
 }

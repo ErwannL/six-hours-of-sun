@@ -81,7 +81,7 @@ fun LetterCard(letter: Letter, modifier: Modifier, sheet: Int = 0, answered: Boo
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // A new paragraph starts a little to the right.
-        Handwriting(letter.sheets[sheet].replace("\n", "\n      "), 32, Modifier.weight(1f).fillMaxWidth(), ruled = true)
+        Handwriting(letter.sheets[sheet].replace("\n", "\n      "), 40, Modifier.weight(1f).fillMaxWidth(), ruled = true)
         Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val ends = sheet == letter.sheets.lastIndex && !letter.sheets[sheet].endsWith(GARDENER)
             Handwriting(if (ends) GARDENER else "", 38, Modifier.weight(1f))
@@ -92,7 +92,7 @@ fun LetterCard(letter: Letter, modifier: Modifier, sheet: Int = 0, answered: Boo
 
 /** What she writes back about a garden that is solved. */
 @Composable
-fun Answer(letter: Letter) = Note(letter.answer, 72)
+fun Answer(letter: Letter) = Note(letter.answer, 88)
 
 @Composable
 internal fun Note(text: String, high: Int) =
@@ -109,7 +109,7 @@ internal fun Note(text: String, high: Int) =
 @Composable
 fun LetterButton(onClick: () -> Unit) =
     Row(
-        Modifier.width(64.dp).height(56.dp).press("Read $GARDENER's letter again", onClick = onClick),
+        Modifier.width(64.dp).height(60.dp).press("Read $GARDENER's letter again", onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -132,11 +132,11 @@ fun ColumnScope.LetterBook(game: Game, first: Letter, onClose: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             val number = LETTERS.indexOf(letter) + 1
-            Words(if (last) "The last letter" else "Letter $number of ${LETTERS.size}", 20, color = BrassInk, weight = FontWeight.SemiBold)
+            Words(if (last) "The last letter" else "Letter $number of ${LETTERS.size}", 22, color = BrassInk, weight = FontWeight.SemiBold)
             Words(letter.garden, if (letter.garden.length <= 16) 30 else 23, weight = FontWeight.Bold, book = true)
         }
         Tool(BACK, "Back", Modifier.width(84.dp), enabled = page > 0) { page-- }
-        Tool(NEXT, "More", Modifier.width(84.dp), enabled = page < pages.lastIndex) { page++ }
+        Tool(NEXT, "Next", Modifier.width(84.dp), enabled = page < pages.lastIndex) { page++ }
         Tool(CLOSE, "Close", Modifier.width(84.dp), onClick = onClose)
     }
     val solved = game.best(LETTERS.indexOf(letter)) != null
@@ -144,7 +144,7 @@ fun ColumnScope.LetterBook(game: Game, first: Letter, onClose: () -> Unit) {
         when {
             last && sheet < letter.sheets.lastIndex -> {
                 WayOn("Look out of the window", drawing = SUN, onClick = Visit::lookOut)
-                WayOn("Read on") { page++ }
+                WayOn("Read on", quiet = true) { page++ }
             }
             last ->
                 WayOn("Your own garden") {
@@ -152,7 +152,7 @@ fun ColumnScope.LetterBook(game: Game, first: Letter, onClose: () -> Unit) {
                     onClose()
                 }
             letter == LETTERS.last() && pages.last().first != LAST_LETTER ->
-                Words("One more letter comes when all twelve gardens are happy.", 20, Modifier.width(300.dp), color = InkSoft, lines = 2)
+                Words("One more letter comes when all gardens are happy.", 22, Modifier.width(300.dp), color = InkSoft, lines = 2)
         }
     }
 }

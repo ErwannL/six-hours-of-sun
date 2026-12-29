@@ -43,8 +43,8 @@ import sixhours.signHeight
 import sixhours.signSpots
 
 /** The size of a name in the room, in metres. */
-const val NAME_WIDE = 0.176 * LARGER
-internal const val NAME_HIGH = 0.060 * LARGER
+const val NAME_WIDE = 0.200 * LARGER
+internal const val NAME_HIGH = 0.068 * LARGER
 
 /** Where a name waits that nobody needs: behind the tray and under it, in nobody's way. */
 private val AWAY = EASEL_AT + Vec(0.0, -0.20, -0.28) * LARGER
@@ -189,10 +189,10 @@ fun ThiefFace(name: ThiefName, perMetre: Dp) {
                 Modifier.clip(shape).background(PaperLight).border(2.5.dp, Shade, shape).padding(horizontal = 12.dp * size, vertical = 3.dp * size),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Words(name.who, (20 * size).toInt(), color = Shade, weight = FontWeight.SemiBold, align = TextAlign.Center)
+                Words(name.who, (25 * size).toInt(), color = Shade, weight = FontWeight.SemiBold, align = TextAlign.Center)
                 // Two visits in one day are longer than one, and still have to fit.
                 val long = name.hours.length > ON_ONE_LINE
-                Words(name.hours, ((if (long) 17 else 21) * size).toInt(), weight = FontWeight.Bold, lines = if (long) 2 else 1, align = TextAlign.Center)
+                Words(name.hours, ((if (long) 21 else 25) * size).toInt(), weight = FontWeight.Bold, lines = if (long) 2 else 1, align = TextAlign.Center)
             }
         }
     }

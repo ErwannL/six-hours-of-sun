@@ -91,13 +91,13 @@ private const val SMALL_ACROSS = 3
 @Composable
 private fun ColumnScope.OwnBeds(game: Game) {
     val beds = game.days.getValue(game.season)
-    if (beds.size <= 1) Words(game.level.brief, 22, lines = 3)
+    if (beds.size <= 1) Sentence(game.level.brief)
     if (beds.size in 1..FULL_CARDS) Beds(game)
     else if (beds.isEmpty()) {
         Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Sketch(drawingOf(Crop.TOMATO), Modifier.size(64.dp))
             Words("No beds yet", 28, weight = FontWeight.Bold, book = true)
-            Words("Put one in, and read here how much sun it gets.", 22, color = InkSoft)
+            Sentence("Put one in, and read here how much sun it gets.", color = InkSoft, align = TextAlign.Center)
         }
     } else Grid(beds, Modifier.weight(1f)) { (bed, day), modifier -> SmallBed(bed, day, modifier) }
 }
@@ -126,10 +126,10 @@ private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sketch(drawingOf(crop), Modifier.size(46.dp))
+        Sketch(drawingOf(crop), Modifier.size(40.dp))
         Column {
             Words(hours(day), 22, color = mood.color, weight = FontWeight.Bold)
-            MoodWords(mood, 20)
+            MoodWords(mood, 22)
         }
     }
 }
@@ -186,10 +186,10 @@ private fun Choice(
     modifier: Modifier,
     slider: @Composable () -> Unit,
 ) =
-    Column(modifier.fillMaxWidth().card().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier.fillMaxWidth().card().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(value, 26, Modifier.weight(1f), weight = FontWeight.Bold, book = true)
-            Words(aside, 20, color = InkSoft)
+            Words(aside, 22, color = InkSoft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             StepButton(MINUS, less)
@@ -224,7 +224,7 @@ private fun along(latitude: Double) = ((latitude - LATITUDES.start) / SPAN).toFl
 private fun above(index: Int) = index % 2 == 0
 
 /** Toulon and Tromsø share a side, and Toulon has the room to give way. */
-private fun nudge(place: Place) = if (place.name == "Toulon") (-14).dp else 0.dp
+private fun nudge(place: Place) = if (place.name == "Toulon") (-20).dp else 0.dp
 
 private val Place.name
     get() = label.substringBefore(",")
@@ -252,7 +252,7 @@ private fun LatitudeSlider(latitude: Double, onLatitude: (Double) -> Unit) {
             val here = place.latitude == latitude
             val left = SLIDER * along(place.latitude) - 60.dp + nudge(place)
             Box(Modifier.offset(left, if (above(i)) 0.dp else 62.dp).width(120.dp), Alignment.Center) {
-                Words(place.name, 20, color = if (here) Leaf else InkSoft, weight = if (here) FontWeight.Bold else FontWeight.Medium)
+                Words(place.name, 22, color = if (here) Leaf else InkSoft, weight = if (here) FontWeight.Bold else FontWeight.Medium)
             }
         }
         Canvas(Modifier.width(SLIDER).height(88.dp)) {
@@ -273,12 +273,12 @@ private fun DaySlider(day: Int, onDay: (Int) -> Unit) {
     fun near(part: Double) = (part * DAYS.last).toInt() + 1
     Box(
         Modifier.width(SLIDER)
-            .height(64.dp)
+            .height(66.dp)
             .slides { show(near(it)) }
             .pointerInput(Unit) { detectTapGestures { show(near(it.x.toDouble() / size.width)) } }
     ) {
         Row(Modifier.offset(y = 38.dp).width(SLIDER)) {
-            "JFMAMJJASOND".forEach { Words(it.toString(), 20, Modifier.weight(1f), color = InkSoft, align = TextAlign.Center) }
+            "JFMAMJJASOND".forEach { Words(it.toString(), 22, Modifier.weight(1f), color = InkSoft, align = TextAlign.Center) }
         }
         Canvas(Modifier.width(SLIDER).height(40.dp)) {
             rail()
@@ -319,17 +319,17 @@ private fun Shelf(game: Game, modifier: Modifier) {
                     Column(
                         Modifier.weight(1f)
                             .fillMaxHeight()
-                            .alpha(if (open) 1f else 0.45f)
+                            .alpha(if (open) 1f else NOT_NOW)
                             .press("Put in: ${nameOf(kind, crop)}", enabled = open) { game.add(kind, crop) },
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Sketch(drawingOf(kind, crop), Modifier.size(50.dp))
-                        Words(nameOf(kind, crop), 20, weight = FontWeight.SemiBold)
+                        Words(nameOf(kind, crop), 22, weight = FontWeight.SemiBold)
                     }
                 }
                 val left = SHELF_ACROSS - row.size
-                if (left > 0) Words(shelfNote(garden.things.size, fits), 20, Modifier.weight(left + 0.06f).align(Alignment.CenterVertically).padding(start = 6.dp), color = InkSoft, lines = 3)
+                if (left > 0) Words(shelfNote(garden.things.size, fits), 22, Modifier.weight(left + 0.06f).align(Alignment.CenterVertically).padding(start = 6.dp), color = InkSoft, lines = 3)
             }
         }
     }
@@ -363,10 +363,10 @@ private fun Standing(game: Game, modifier: Modifier) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Sketch(drawingOf(thing.kind, thing.crop), Modifier.size(40.dp))
+            Sketch(drawingOf(thing.kind, thing.crop), Modifier.size(34.dp))
             Column {
-                Words(name, 20, weight = FontWeight.SemiBold)
-                Words(thing.corner, 20, color = InkSoft)
+                Words(name, 22, weight = FontWeight.SemiBold)
+                Words(thing.corner, 22, color = InkSoft)
             }
         }
     }
@@ -391,8 +391,8 @@ fun OwnCard(here: Boolean, modifier: Modifier, onOpen: () -> Unit) =
             standing(drawingOf(Kind.TREE, null), 38.dp.toPx(), 118.dp.toPx(), ground)
         }
         Words(OWN_TITLE, 26, weight = FontWeight.Bold, book = true)
-        if (here) Words("You are here", 20, color = Leaf, weight = FontWeight.Bold)
-        else Words("Any place, any day, and what you like in it.", 20, lines = 2)
+        if (here) Words("You are here", 22, color = Leaf, weight = FontWeight.Bold)
+        else Words("Any place and any day.", 22, lines = 2)
     }
 
 /** A drawing whose foot stands on the [ground]. They leave about a tenth free below. */
