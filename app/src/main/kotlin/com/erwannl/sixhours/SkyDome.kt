@@ -62,6 +62,9 @@ private const val LAMP_AWAY = 30.0
 private const val LAMP_WIDTH = 19f
 private const val LAMP_REACH = 110f
 
+/** How much less light the sky gives while the sun is [SkyDome.warm], in powers of two. */
+private const val DEEPER = 0.7f
+
 /** The three parts of the light that take turns, and by how much the air has to be clearer before one of them is told. */
 private const val LIT = 0
 private const val SEEN = 1
@@ -334,7 +337,7 @@ class SkyDome {
             else -> {
                 lightClouds()
                 softness = SOFT_LIGHT - 1.5f * (1 - day)
-                everywhere?.intensityExponent = softness
+                fillIn()
             }
         }
         Told.one()
@@ -342,11 +345,17 @@ class SkyDome {
 
     private var warmth = 0f
 
+    /** The light of the sky, which is all there is in a shadow. While the sun is stronger there is less of it, so that whoever is on a wall is dark. */
+    private fun fillIn() {
+        everywhere?.intensityExponent = softness - DEEPER * warmth
+    }
+
     /** The light of the sun gets warmer and stronger for a while, from 0 to 1. The sun itself stays as it is. */
     fun warm(part: Float) {
         if (abs(part - warmth) < 0.02f && (part == warmth || part > 0f && part < 1f)) return
         warmth = part
         shine()
+        fillIn()
     }
 
     private fun shine() {

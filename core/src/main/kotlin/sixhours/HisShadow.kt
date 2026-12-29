@@ -23,6 +23,18 @@ val FOOT_OF_WALL = Vec(0.0, 0.0, 1.0)
 /** Where the player stands: before the things, with the sun behind them. */
 val BEFORE_HIS_WALL = Spot(0.0, 4.85, 0.0, -1.0)
 
+/**
+ * Where his things stand, to the right of the wall those of the one and to the left those of the other, with the way
+ * between them free. Most of them are as high as a head, so nobody walks through them.
+ */
+val HIS_THINGS_STAND = listOf(Block(0.72, 1.62, 1.90, 3.00), Block(-2.10, -0.85, 1.80, 3.20))
+
+/** From one side to the other along x, and along z. */
+data class Block(val west: Double, val east: Double, val north: Double, val south: Double) {
+    /** With the room a head needs before what is so high. */
+    val solid = Solid((west + east) / 2, (north + south) / 2, (east - west) / 2 + HEAD_ROOM, (south - north) / 2 + HEAD_ROOM)
+}
+
 /** The day begins here with an hour at which there is nobody. */
 const val NOBODYS_HOUR = 12.0
 
@@ -34,6 +46,9 @@ fun onHisWall(p: Vec, way: Vec): Pair<Double, Double> {
     val far = (p.z - FOOT_OF_WALL.z) / way.z
     return p.x - way.x * far to p.y - way.y * far
 }
+
+/** The place on the wall that [p] hides from somebody whose eyes are at [eyes], as [onHisWall] has it. */
+fun hiddenOnHisWall(p: Vec, eyes: Vec) = onHisWall(p, eyes - p)
 
 /** So many hours beside the right one count as found: the sun does the rest. In this time a shadow moves by a hand. */
 const val NEARLY = 0.12

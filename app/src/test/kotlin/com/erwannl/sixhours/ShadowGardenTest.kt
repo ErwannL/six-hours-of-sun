@@ -12,12 +12,14 @@ import sixhours.BEFORE_HIS_WALL
 import sixhours.EYE_HEIGHT
 import sixhours.FOOT_OF_WALL
 import sixhours.HIS_LAMP
+import sixhours.HIS_THINGS_STAND
 import sixhours.HIS_WALL
 import sixhours.LEVELS
 import sixhours.NOBODYS_HOUR
 import sixhours.OnHisWall
 import sixhours.Sun
 import sixhours.Vec
+import sixhours.hiddenOnHisWall
 import sixhours.onHisWall
 
 /** The shadow of the model that is in the game, under the sun of the game, against the two who should be on the wall. */
@@ -28,9 +30,12 @@ class ShadowGardenTest {
     /** Fifty dots to the metre, over the 2.5 m of the wall and up to 2.1 m. */
     private fun wanted(who: OnHisWall) = File("src/test/resources/${if (who == OnHisWall.HE) "he_waters" else "she_sits"}.txt").readLines().map { row -> row.map { it == '#' } }
 
-    private fun shadow(hour: Double): List<BooleanArray> {
+    private fun shadow(hour: Double) = sun.direction(hour).let { way -> covered { onHisWall(it, way) } }
+
+    /** The dots on the wall that some of the heap is before, [seen] the way that tells where each point of it comes to lie. */
+    private fun covered(seen: (Vec) -> Pair<Double, Double>): List<BooleanArray> {
         val wall = List(ROWS) { BooleanArray(COLUMNS) }
-        val flat = heap.map { p -> onHisWall(p, sun.direction(hour)).let { (x, y) -> (x + WIDE / 2) * DOTS - 0.5 to (HIGH - y) * DOTS - 0.5 } }
+        val flat = heap.map { p -> seen(p).let { (x, y) -> (x + WIDE / 2) * DOTS - 0.5 to (HIGH - y) * DOTS - 0.5 } }
         for ((a, b, c) in flat.chunked(3)) {
             fun side(p: Pair<Double, Double>, q: Pair<Double, Double>, x: Int, y: Int) = (q.first - p.first) * (y - p.second) - (q.second - p.second) * (x - p.first)
             val three = listOf(a, b, c)
@@ -61,6 +66,38 @@ class ShadowGardenTest {
             for (off in listOf(-1 / 3.0, 1 / 3.0)) assertTrue(alike(who.hour + off, who) < 0.4, "$who $off")
             alike(NOBODYS_HOUR, who).let { assertTrue(it < 0.25, "$who at noon: $it") }
         }
+    }
+
+    @Test
+    fun `there are no holes in the two of them`() {
+        for (who in OnHisWall.entries) {
+            val should = wanted(who)
+            val is_ = shadow(who.hour)
+            // Three dots from the edge, which may be a little off: what is thin does not count.
+            val within = should.indices.flatMap { y -> should[0].indices.map { it to y } }.filter { (x, y) -> (-3..3).all { i -> (-3..3).all { j -> should.getOrNull(y + i)?.getOrNull(x + j) != false } } }
+            assertTrue(within.size > 250, "${within.size}")
+            assertEquals(emptyList(), within.filter { (x, y) -> !is_[y][x] }, "$who")
+        }
+    }
+
+    @Test
+    fun `nothing stands between the player and the two of them`() {
+        for (high in listOf(1.2, EYE_HEIGHT)) for (step in listOf(-0.15, 0.0, 0.15)) {
+            val eyes = Vec(BEFORE_HIS_WALL.x + step, high, BEFORE_HIS_WALL.z)
+            val hidden = covered { hiddenOnHisWall(it, eyes) }
+            for (who in OnHisWall.entries) {
+                val should = wanted(who)
+                // Ten centimetres around them are free too.
+                val near = should.indices.flatMap { y -> should[0].indices.map { it to y } }.filter { (x, y) -> hidden[y][x] && (-5..5).any { should[y].getOrElse(x + it) { false } } }
+                assertEquals(emptyList(), near, "$who from $eyes")
+            }
+        }
+    }
+
+    @Test
+    fun `nobody can walk into what is as high as they are`() {
+        val high = heap.filter { it.y > 0.7 }
+        for (p in high) assertTrue(HIS_THINGS_STAND.any { p.x in it.west..it.east && p.z in it.north..it.south }, "$p")
     }
 
     @Test
@@ -97,7 +134,7 @@ class ShadowGardenTest {
         assertTrue(LEVELS.indices.all { game.best(it) == null })
         // Less than the bed, the trees and the bench that are not here.
         assertTrue(ModelFile(HIS_THINGS).triangles < 8_500)
-        assertEquals(4, ModelFile(HIS_THINGS).parts.size)
+        assertEquals(2, ModelFile(HIS_THINGS).parts.size)
     }
 
     @Test
