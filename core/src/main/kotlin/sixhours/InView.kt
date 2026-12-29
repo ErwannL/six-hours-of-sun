@@ -85,9 +85,7 @@ fun Garden.pageHidesBed(here: Spot, eyesHigh: Double, toPage: Vec, but: String? 
     val page = pagePatch(toPage)
     return beds.any { bed ->
         if (bed.id == but) return@any false
-        val patch = here.patchOf(bed, eyesHigh)
-        // What is behind the player is seen on the left as well as on the right.
-        listOf(-2 * PI, 0.0, 2 * PI).any { patch.copy(left = patch.left + it, right = patch.right + it).overlaps(page) }
+        here.patchOf(bed, eyesHigh).meets(page)
     }
 }
 
@@ -100,12 +98,40 @@ fun pageHidesSign(toPage: Vec, toSign: Vec): Boolean {
     return page.overlaps(Patch(side - SIGN_HALF_WIDE, side + SIGN_HALF_WIDE, up - SIGN_HALF_HIGH, up + SIGN_HALF_HIGH))
 }
 
+/** Half the size of a small page that asks something, in metres, and how far from the eyes it hangs. */
+const val QUESTION_HALF_WIDE = 340 / DOTS_PER_METRE / 2
+const val QUESTION_HALF_HIGH = 270 / DOTS_PER_METRE / 2
+const val QUESTION_AWAY = 0.9
+
+/** Where it hangs, in degrees: as near as there is room to straight ahead, and a little below the horizon, where eyes rest. */
+private val ASKS_ASIDE = listOf(0, 8, 16, 24, 32, 40, 48).flatMap { listOf(it, -it) }.distinct()
+private val ASKS_UP = listOf(-6.0, -2.0, 2.0)
+
+/**
+ * Where a page that asks something stands upright before these [eyes], on the stage: never over a bed, one of the [signs] or the
+ * [strip] with the hour. [here] is where the player stands in the garden. Null if there is no such place with [room].
+ */
+fun Garden.askingPlace(here: Spot, eyes: Head, signs: Collection<Vec>, strip: Vec, room: (Vec) -> Boolean): Vec? {
+    val beds = beds.map { here.patchOf(it) }
+    val taken = beds + signs.map { it - eyes.at }.map { (x, y, z) ->
+        val side = atan2(x, -z)
+        val up = atan2(y, hypot(x, z))
+        Patch(side - SIGN_HALF_WIDE, side + SIGN_HALF_WIDE, up - SIGN_HALF_HIGH, up + SIGN_HALF_HIGH)
+    } + pagePatch(strip - eyes.at)
+    for (side in ASKS_ASIDE) for (up in ASKS_UP) {
+        val at = eyes.placeAt(Look(Math.toRadians(side.toDouble()), Math.toRadians(up)), QUESTION_AWAY)
+        val page = pagePatch(at - eyes.at, QUESTION_HALF_WIDE, QUESTION_HALF_HIGH)
+        if (room(at) && taken.none { it.meets(page) }) return at
+    }
+    return null
+}
+
 /** What a page takes up for eyes that it is turned to. [toPage] leads from them to its middle. */
-private fun pagePatch(toPage: Vec): Patch {
+private fun pagePatch(toPage: Vec, halfWide: Double = CONTROL_HALF_WIDE, halfHigh: Double = CONTROL_HALF_HIGH): Patch {
     val side = atan2(toPage.x, -toPage.z)
     val up = atan2(toPage.y, hypot(toPage.x, toPage.z))
-    val right = Vec(cos(side), 0.0, sin(side)) * CONTROL_HALF_WIDE
-    val top = Vec(-sin(up) * sin(side), cos(up), sin(up) * cos(side)) * CONTROL_HALF_HIGH
+    val right = Vec(cos(side), 0.0, sin(side)) * halfWide
+    val top = Vec(-sin(up) * sin(side), cos(up), sin(up) * cos(side)) * halfHigh
     val corners = listOf(-1.0, 1.0).flatMap { u -> listOf(-1.0, 1.0).map { v -> toPage + right * u + top * v } }
     // Measured from its middle, or one behind the player would go all the way round.
     val sides = corners.map { atan2(it.x, -it.z) - side }.map { it - 2 * PI * Math.round(it / (2 * PI)) + side }

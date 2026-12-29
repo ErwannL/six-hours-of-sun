@@ -81,8 +81,11 @@ class PlayersHands(context: Context, private val activity: Activity?, private va
 
     private val memory = context.getSharedPreferences("hands of the shadow", Context.MODE_PRIVATE)
 
+    /** Whether the player has been in a full-size garden of their own game before. The first time there is enough else to see. */
+    private val knowsPlace = memory.getBoolean(WAS_HERE, false).also { if (!it && !Visit.game.touring) memory.edit().putBoolean(WAS_HERE, true).apply() }
+
     /** Whether the player may be asked once whether the headset may follow their hands. */
-    var mayAsk by mutableStateOf(activity != null && !Visit.tour.on && !watch.allowed && !memory.getBoolean(ASKED, false) && watch.exists)
+    var mayAsk by mutableStateOf(knowsPlace && !Visit.game.touring && activity != null && !watch.allowed && !memory.getBoolean(ASKED, false) && watch.exists)
         private set
 
     /** The body has come, with its two arms as parts of their own. */
@@ -126,11 +129,11 @@ class PlayersHands(context: Context, private val activity: Activity?, private va
 
     fun close() = watch.leave()
 
-    // The question, on a small page beside the player's shadow. It comes once they have looked down at it.
+    // The question, on a small page that stands upright before the player. It comes once they have looked down at their shadow.
 
     private var page: Entity? = null
     private var looks = 0.0
-    private var asked = false
+    private var asked: Vec? = null
 
     fun carry(panel: Entity) {
         page = panel
@@ -138,21 +141,22 @@ class PlayersHands(context: Context, private val activity: Activity?, private va
         scene.pages.addChild(panel)
     }
 
-    /** As long as the player is [free], sees their shadow and looks down at it. The page stays until they look up again for a while. */
+    /** As long as the player is [free], sees their shadow and looks down at it. The page stays until they have turned away from it for a while. */
     fun offer(free: Boolean, seconds: Double) {
         val panel = page ?: return
         if (!mayAsk) return
         val head = scene.headInGarden
-        if (!asked) {
+        val at = asked
+        if (at == null) {
             looks = if (free && head != null && head.up < LOOKS_DOWN) looks + seconds else 0.0
             if (looks < LOOKS_FOR) return
-            asked = scene.showBeside(panel)
+            asked = scene.showUpright(panel)
             looks = 0.0
         } else {
-            looks = if (free && head != null && head.up < LOOKS_AHEAD) 0.0 else looks + seconds
+            looks = if (free && scene.facesTo(at)) 0.0 else looks + seconds
             if (looks < STAYS) return
             panel.shown(false)
-            asked = false
+            asked = null
             looks = 0.0
         }
     }
@@ -166,13 +170,13 @@ class PlayersHands(context: Context, private val activity: Activity?, private va
 }
 
 private const val ASKED = "asked"
+private const val WAS_HERE = "was here"
 
 /** How low somebody looks who looks at their own shadow, in degrees, and for how long, in seconds. */
 private const val LOOKS_DOWN = -32.0
 private const val LOOKS_FOR = 0.8
 
-/** The page goes when they have looked higher than that for so long. */
-private const val LOOKS_AHEAD = -12.0
+/** The page goes when they have looked elsewhere for so long, in seconds. */
 private const val STAYS = 5.0
 
 /** Where the sound of a shadow over a bed comes from, in metres over the ground. */
