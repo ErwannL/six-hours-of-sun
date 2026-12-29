@@ -579,7 +579,11 @@ class Game {
         heldBed = null
         history = history.release()
         // A release without a grab happens when a drag is cancelled twice.
-        inHand?.let(::forgetHint)
+        inHand?.let { before ->
+            forgetHint(before)
+            // The bed stands well now, if not where the hint had it: then the others are next.
+            hint?.let { garden.things.find { thing -> thing.id == it.thingId } }?.takeIf { it.kind == Kind.BED && it != before[it.id] && !uncounted && isHappy(it) }?.let { clearHint() }
+        }
         inHand = null
         settle()
     }

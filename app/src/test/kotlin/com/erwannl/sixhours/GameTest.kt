@@ -1,7 +1,9 @@
 package com.erwannl.sixhours
 
 import kotlinx.coroutines.runBlocking
+import sixhours.BedDay
 import sixhours.Crop
+import sixhours.Garden
 import sixhours.Kind
 import sixhours.LAST_LETTER
 import sixhours.LETTERS
@@ -415,6 +417,28 @@ class GameTest {
         assertTrue(game.solved)
         assertNull(game.hint)
         assertNull(game.hintPlace)
+    }
+
+    @Test
+    fun `a hint lets go of a bed that is happy somewhere else`() {
+        val game = Game().apply { open(1) }
+        runBlocking { game.hint() }
+        game.showPlace()
+        val hint = game.hint!!
+        assertEquals("tomato", hint.thingId)
+        val spots = (-16..16).flatMap { x -> (-16..16).map { z -> x / 4.0 to z / 4.0 } }.filter { (x, z) -> hypot(x - hint.x, z - hint.z) > 0.5 }
+        fun after(x: Double, z: Double) = game.garden.move(hint.thingId, x, z).takeIf { it != game.garden && !game.level.solvedBy(it) }
+        fun hours(garden: Garden) = BedDay(garden, garden[hint.thingId], game.sun).hours
+        val good = spots.first { (x, z) -> after(x, z)?.let { hours(it) > 6.5 } == true }
+        val bad = spots.first { (x, z) -> after(x, z)?.let { hours(it) < 5.5 } == true }
+        game.drag(hint.thingId, bad.first, bad.second)
+        assertEquals(hint, game.hint)
+        game.drag(hint.thingId, good.first, good.second)
+        assertNull(game.hint)
+        assertFalse(game.solved)
+        // The next one is about whoever is not happy yet, or gives them room.
+        runBlocking { game.hint() }
+        assertTrue(game.hint != null && game.hint != hint)
     }
 
     @Test

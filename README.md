@@ -63,7 +63,7 @@ flowchart LR
 ## Tests
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest    # 566 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest    # 567 tests, no headset needed
 tools/check.sh                                 # the same, a build, and the models
 ```
 

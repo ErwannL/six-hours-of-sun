@@ -44,7 +44,8 @@ import sixhours.signSpots
 
 /** The size of a name in the room, in metres. */
 const val NAME_WIDE = 0.200 * LARGER
-internal const val NAME_HIGH = 0.068 * LARGER
+// Three lines and a little more: a line that does not quite fit is left out, and the one before it ends in dots.
+internal const val NAME_HIGH = 0.074 * LARGER
 
 /** Where a name waits that nobody needs: behind the tray and under it, in nobody's way. */
 private val AWAY = EASEL_AT + Vec(0.0, -0.20, -0.28) * LARGER
