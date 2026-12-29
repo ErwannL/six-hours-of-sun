@@ -1,4 +1,4 @@
-"""The houses, each in the shape of its own town, the shed, the fence, the bed, and the tray they all stand on.
+"""The houses, each in the shape of its own town, the shed, the fence and the bed.
 
 The rules count a house as a block of 6 x 2.5 x 4.5 m, a shed as 2 x 1.5 x 2.4 and a fence as a wall 1.8 high.
 The models fill those blocks, because the shadow that the player sees must be the one the rules know."""
@@ -11,7 +11,7 @@ import bmesh  # Only known once bpy is there.
 from mathutils import Matrix, Vector
 
 from kit import *
-from plants import Plant, climb, flat, foliage_picture, posy
+from plants import Plant, climb, espalier, flat, foliage_picture, posy
 from surfaces import FOOT, LANES, surface
 
 HOUSE = (6.0, 2.5, 4.5)
@@ -437,12 +437,13 @@ def toulon():
     sundial(h, 3.28)
     clay_roof(h, eaves, 0.37)
     h.add(box((0.5, 0.42, 0.6), (1.75, 0.35, 4.52), wall), box((0.6, 0.52, 0.05), (1.75, 0.35, 4.84), clay()))
-    p = climb(Plant(), "bloom", leaves=145, inwards=1.7)
+    p = climb(Plant(), "bloom", leaves=132, inwards=1.7)
     for side in (-1, 1):
         for x in (-1.95, 1.95) if side < 0 else (-2.1, KITCHEN, 1.95):
             posy(p, (x, side * (WALL + 0.1), 2.9), 0.3 if x == KITCHEN else 0.36, "fruit", 22, 0.14)
         for x in (-0.86, 0.86, 1.06) if side < 0 else (0.42, 0.66, 0.87):
             posy(p, (x, side * (WALL + 0.1), 0.22), 0.07, "lilac" if x < 0 else "sun", 14)
+    espalier(p, "sun")
     return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "render")
 
 
@@ -514,6 +515,7 @@ def edinburgh():
     for side in (-1, 1):
         for s in (-1, 1):
             posy(p, (s * 0.95, side * (WALL + 0.1), 0.24), 0.09, "flower", 16, 0.16)
+    espalier(p, "fruit", kind="hedge")
     return h.done(p.done("vine", foliage_picture(), 0.85), 2.06, "ashlar")
 
 
@@ -598,6 +600,7 @@ def melbourne():
     for side in (-1, 1):
         for x in (-0.66, 0.66, 2.45):
             posy(p, (x, side * (WALL - 0.2), 0.32), 0.12, "bloom" if x > 1 else "flower", 16)
+    espalier(p, "sun")
     return h.done(p.done("vine", foliage_picture(), 0.85), 1.02, "brick")
 
 
@@ -633,7 +636,7 @@ def shed():
     pitch = math.atan2(-0.16, d)
     turn = Matrix.Rotation(pitch, 3, "X")
     parts.append(box((w + 0.14, d + 0.16, 0.06), (0, 0, h - 0.07), white, turn=turn))
-    cedar = wood("#C9B199", "#7D6955", "Y", 0.9, "shingles")
+    cedar = wood("#D9935C", "#8A4A2A", "Y", 0.25, "shingles")
     for row in range(6):
         y = -d / 2 + 0.03 + row * 0.262
         for c in range(11 + row % 2):
@@ -656,6 +659,18 @@ def shed():
         parts.append(box((0.07 if s else 0.035, 0.05, 0.62), (0.5 + s * 0.33, front - 0.03, 1.5), white))
         parts.append(box((0.72, 0.056, 0.07 if s else 0.035), (0.5, front - 0.032, 1.5 + s * 0.33), white))
     parts.append(box((0.74, 0.15, 0.14), (0.5, front - 0.08, 1.05), blue))
+    # The back has a hatch with shutters: the table turns, and this side is often the one that is seen.
+    rear = d / 2
+    parts.append(box((0.6, 0.03, 0.56), (0, rear + 0.005, 1.42), plain("#2A3E48", 0.1, name="pane")))
+    for s in (-1, 1):
+        parts.append(box((0.15, 0.012, 0.5), (s * 0.19, rear + 0.024, 1.42), cloth))
+        parts.append(box((0.3, 0.035, 0.62), (s * 0.5, rear + 0.02, 1.42), blue))
+        parts.append(box((0.24, 0.02, 0.05), (s * 0.5, rear + 0.045, 1.42 + 0.18), white))
+        parts.append(box((0.24, 0.02, 0.05), (s * 0.5, rear + 0.045, 1.42 - 0.18), white))
+    for s in (-1, 0, 1):
+        parts.append(box((0.06 if s else 0.035, 0.05, 0.56), (s * 0.32, rear + 0.03, 1.42), white))
+        parts.append(box((0.7, 0.056, 0.06 if s else 0.035), (0, rear + 0.032, 1.42 + s * 0.3), white))
+    parts.append(box((0.8, 0.15, 0.14), (0, rear + 0.08, 1.02), blue))
     # Tools against the side wall and a lamp by the door, so that somebody lives here.
     right = w / 2
     handle = wood("#D9B27C", "#94683C", "Z", 0)
@@ -676,6 +691,16 @@ def shed():
     posy(p, (0.5, front - 0.08, 1.1), 0.33, "bloom", 60)
     posy(p, (0.16, front - 0.1, 0.18), 0.07, "sun", 18)
     posy(p, (0.95, front - 0.1, 0.2), 0.08, "flower", 20)
+    posy(p, (0, rear + 0.08, 1.07), 0.36, "bloom", 24)
+    # Sweet peas up the end where no tools hang.
+    for i in range(44):
+        z = 1.75 * random.random() ** 0.8
+        at = Vector((-w / 2 - random.uniform(0.02, 0.07), min(random.gauss(0.18, 0.12 + 0.1 * z), 0.6), z))
+        out = Vector((-0.4, random.uniform(-1, 1), random.uniform(-0.6, 0.8)))
+        if i % 3 == 0:
+            p.oval(at + Vector((-0.02, 0, 0)), out, (-1, 0, 0.3), 0.12, 0.105, "lilac" if i % 2 else "bloom", 0.95, 0.1, under=False)
+        else:
+            p.oval(at, out, (-1, 0, 0.5), 0.2, 0.14, "tomato", 0.35 + 0.4 * random.random(), 0.2, under=False)
     return [ob, planks, p.done("plants", foliage_picture(), 0.85)]
 
 
@@ -824,54 +849,3 @@ def tilth():
     bits = p.cells(38)
     base = p.mix(p.ramp(bits.outputs[0], (0.13, "#FFFFFF"), (0.17, "#000000")), base, "#9A8B74")
     return p.done(base, 0.96, p.math("ADD", lumps, p.math("MULTIPLY", crumbs, 0.4)), 0.05)
-
-
-# ---------------------------------------------------------------- the tray
-
-
-def plot():
-    """The block of earth the garden is cut from, in a frame like that of a good chessboard.
-    The lawn on top is the game's own. The game screws a brass N to the north side, 5.4 m out and 0.43 m down."""
-    half, deep = 5.0, 0.66
-    n = 56
-    ring = []
-    for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
-        ring += [((a[0] + (b[0] - a[0]) * i / n) * half, (a[1] + (b[1] - a[1]) * i / n) * half) for i in range(n)]
-    layers = 6
-    v = []
-    for k in range(layers):
-        for x, y in ring:
-            r = 0 if k == 0 else random.uniform(-0.035, 0.03) - 0.03
-            corner = max(abs(x), abs(y))
-            v.append((x * (1 + r / corner), y * (1 + r / corner), -deep * k / (layers - 1)))
-    m = len(ring)
-    f = [((k + 1) * m + i, (k + 1) * m + (i + 1) % m, k * m + (i + 1) % m, k * m + i) for k in range(layers - 1) for i in range(m)]
-    parts = [solid(v, f, earth(), smooth=True)]
-
-    def walnut(along):
-        p = Paint("walnut")
-        scale = (0.35, 7, 7) if along == "X" else (7, 0.35, 7)
-        grain = p.noise(2.2, 10, 0.7, p.stretch(scale), 1.2)
-        base = p.ramp(grain, (0.28, "#351E12"), (0.5, "#704427"), (0.72, "#966337"))
-        return p.done(base, 1.0, grain, 0.004, edge=0.012)
-
-    brass = plain("#B98A3C", 0.78, name="brass", edge=0.006)
-    paints = {"X": walnut("X"), "Y": walnut("Y")}
-    outline = [
-        (4.84, -0.645, 0), (5.07, -0.47, 0), (5.1, -0.435, 0), (5.17, -0.43, 0), (5.2, -0.43, 1), (5.52, -0.43, 0), (5.55, -0.43, 1),
-        (5.6, -0.43, 0), (5.655, -0.455, 0), (5.67, -0.5, 0), (5.65, -0.55, 0), (5.61, -0.575, 0), (5.61, -0.6, 0), (5.645, -0.66, 0), (5.7, -0.7, 0), (5.72, -0.75, 0), (5.72, -0.86, 0),
-    ]
-    for q in range(4):
-        spin = Matrix.Rotation(q * math.pi / 2, 4, "Z")
-        for (r1, z1, _), (r2, z2, inlay) in zip(outline, outline[1:]):
-            # Four sides that meet in a mitre, each with its own grain.
-            v = [spin @ Vector(c) for c in ((-r1, -r1, z1), (r1, -r1, z1), (r2, -r2, z2), (-r2, -r2, z2))]
-            parts.append(solid(v, [(3, 2, 1, 0)], brass if inlay else paints["X" if q % 2 == 0 else "Y"]))
-        # A brass shoe on every corner.
-        turn = spin.to_3x3()
-        for size, at in (((0.42, 0.13, 0.02), (5.36, -5.52, -0.428)), ((0.13, 0.29, 0.02), (5.505, -5.31, -0.428))):
-            parts.append(box(size, turn @ Vector(at), brass, turn=turn))
-        for at in ((5.2, -5.52), (5.52, -5.2), (5.52, -5.52)):
-            parts.append(lathe([(0.03, 0), (0.024, 0.012)], turn @ Vector((*at, -0.419)), brass, 8))
-    # The frame stands close to the soil, and with full shade its cut side is a black gap in the picture.
-    return [bake(join(parts, "plot"), 1024, shade=0.6, reach=0.35)]

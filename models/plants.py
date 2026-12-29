@@ -714,7 +714,7 @@ def climb(p, bloom, wall=1.25, height=3.95, leaves=300, inwards=1.5, kind="tree"
             end = Vector((root.x - side * (random.uniform(0.4, 1) * inwards * (i / 5) ** 1.5), root.y, min(z + 0.5, height)))
             bow = root.lerp(end, 0.5) + Vector((side * 0.1, 0, 0.35))
             line = [root, root.lerp(bow, 0.5), bow, bow.lerp(end, 0.6) + Vector((0, 0, 0.1)), end]
-            p.stem(line, [0.03, 0.024, 0.018, 0.012, 0.006], "stem", 0.3, 4)
+            p.stem(line, [0.03, 0.024, 0.018, 0.012, 0.006], "stem", 0.3, 3)
             for k in range(leaves // (6 - start)):
                 t = random.uniform(0.12, 1) * 4
                 j = min(int(t), 3)
@@ -728,6 +728,26 @@ def climb(p, bloom, wall=1.25, height=3.95, leaves=300, inwards=1.5, kind="tree"
                 p.oval(at, out, (0, side, 0.5), long, long * 0.85, bloom if flowers else kind, 0.4 + 4.5 * proud + random.uniform(-0.1, 0.1), 0.15, under=False)
     for v in p.v:
         v.y = min(max(v.y, -wall - 0.19), wall + 0.19)
+    return p
+
+
+def espalier(p, fruit, wall=3.0, kind="tree"):
+    """A fruit tree trained flat against each bare end of a house: three pairs of arms, and what hangs on them."""
+    for end in (-1, 1):
+        out = Vector((end, 0, 0))
+        x = end * (wall + 0.05)
+        p.stem([(x, 0, 0), (x, 0.02, 1.4), (x, 0, 2.62)], [0.04, 0.032, 0.016], "stem", 0.25, 3)
+        for tier, (z, reach) in enumerate(((0.85, 0.92), (1.65, 0.86), (2.45, 0.72))):
+            for s in (-1, 1):
+                p.stem([(x, 0, z - 0.1), (x, s * reach, z + 0.02)], [0.028, 0.01], "stem", 0.3, 3)
+                for i in range(6):
+                    t = (i + random.random()) / 5.8
+                    at = Vector((x + end * random.uniform(0.0, 0.06), s * reach * t, z + random.uniform(-0.12, 0.17)))
+                    way = Vector((end * 0.3, random.uniform(-1, 1), random.uniform(-0.7, 0.9)))
+                    long = random.uniform(0.25, 0.32)
+                    p.oval(at, way, out + Vector((0, 0, 0.5)), long, long * 0.66, kind, random.uniform(0.35, 0.95), 0.15, under=False)
+                at = Vector((x + end * 0.09, s * reach * (0.42 + 0.3 * (tier == 1)), z - 0.13))
+                p.ball(at, 0.08, fruit, 0.95, 3, 4, 1.15)
     return p
 
 
