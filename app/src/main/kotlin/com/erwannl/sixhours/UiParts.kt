@@ -120,9 +120,9 @@ fun Tool(
 
 /** The way on: a green button with words and an arrow. There is one on a page, and whatever else is offered there is [quiet]. */
 @Composable
-fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, quiet: Boolean = false, onClick: () -> Unit) =
+fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, quiet: Boolean = false, sides: Dp = 18.dp, onClick: () -> Unit) =
     Row(
-        modifier.height(TARGET).press(name, paper = if (quiet) PaperLight else Leaf, edge = Leaf, edgeWidth = 2.dp, onClick = onClick).padding(horizontal = 18.dp),
+        modifier.height(TARGET).press(name, paper = if (quiet) PaperLight else Leaf, edge = Leaf, edgeWidth = 2.dp, onClick = onClick).padding(horizontal = sides),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

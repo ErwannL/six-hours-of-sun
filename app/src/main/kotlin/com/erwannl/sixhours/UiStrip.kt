@@ -64,7 +64,7 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, hands: PlayersHands, pla
         val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked() ?: game.bedToLive?.id) } }
         if (chair.offered && asked() == null) SitInChair(onChair)
         else bed?.let { it.crop?.let { crop -> SeeItAs(crop, high.seat, enabled = game.sun.dayLength > 0) { onSit(it) } } }
-        WayOn("To the table", Modifier.fillMaxWidth().height(high.back.dp), BACK, onClick = onBack)
+        WayOn("To the table", Modifier.fillMaxWidth().height(high.back.dp), BACK, sides = 8.dp, onClick = onBack)
     }
 }
 
