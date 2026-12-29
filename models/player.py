@@ -1,4 +1,5 @@
 """The player, of whom nobody ever sees more than a shadow: somebody in a straw hat who stands there, arms at the side.
+Each arm is a part of its own: it goes when the headset sees the real one, and pieces of arm.glb take its place (OwnHands.kt).
 
 The game hides the body and keeps its shadow (OwnShadow.kt), so it has no colours, and only its outline counts: from the
 front, from the side, and from above, which is how the sun of noon draws it. True size, for eyes 1.60 m over the ground.
@@ -34,29 +35,40 @@ def player():
         # The hat: a wide brim that hangs a little, and a round crown.
         lathe([(0.262, 1.598), (0.264, 1.612), (0.175, 1.650), (0.108, 1.664), (0.106, 1.728), (0.086, 1.772), (0.045, 1.788)], (0, -0.004, 0), mat, 18),
     ]
+    arms = []
     for s in (-1, 1):
         # Wide trousers, and heavy shoes that turn out a little.
         made.append(limb([(s * 0.118, 0.004, 0.05, 0.078, 0.086), (s * 0.114, 0.000, 0.46, 0.086, 0.092), (s * 0.098, 0.006, 0.84, 0.098, 0.112)], mat, 8))
         made.append(limb([(s * 0.135, -0.050, 0.000, 0.056, 0.140), (s * 0.133, -0.045, 0.060, 0.052, 0.130), (s * 0.122, -0.005, 0.120, 0.050, 0.080)], mat, 8))
         # The arms hang free, a little bent, in rolled sleeves: light falls between them and the shirt.
-        made.append(limb([
+        arms.append(join([limb([
             (s * 0.290, -0.088, 0.715, 0.026, 0.036), (s * 0.297, -0.080, 0.770, 0.040, 0.050), (s * 0.298, -0.062, 0.850, 0.034, 0.038), (s * 0.292, -0.026, 1.020, 0.042, 0.046),
             (s * 0.286, -0.020, 1.040, 0.056, 0.060), (s * 0.246, 0.006, 1.280, 0.064, 0.068), (s * 0.190, 0.008, 1.395, 0.058, 0.060),
-        ], mat, 8))
-    one = join(made, "player")
+        ], mat, 8)], "arm_left" if s > 0 else "arm_right"))
+    return [dressed(one) for one in [join(made, "body")] + arms]
+
+
+def dressed(one):
     one.data.shade_smooth()
     # The game's reader expects a place in a picture for every corner, as all other models have it.
     one.data.uv_layers.new(name="UVMap")
     for place in one.data.uv_layers[0].data:
         place.uv = (0.5, 0.5)
-    return [one]
+    return one
+
+
+def piece():
+    """What an arm that moves is made of, a metre long and a metre thick: thinner where it ends. Nobody sees how few sides it has."""
+    rings = [(0, 0, -0.5, 0.50, 0.50), (0, 0, 0.5, 0.40, 0.40)]
+    return [dressed(join([limb(rings, plain("#808080", name="shadow"), 6)], "piece"))]
 
 
 def look(path):
     """Three suns, the figure hidden: what the player sees at their feet."""
     from PIL import Image
 
-    bpy.data.objects["player"].visible_camera = False
+    for part in ("body", "arm_left", "arm_right"):
+        bpy.data.objects[part].visible_camera = False
     bpy.ops.mesh.primitive_plane_add(size=60)
     bpy.context.object.data.materials.append(plain("#7E9A55", rough=1.0))
     # A bed beside them, as high as its boards, and a wall in the north.
@@ -102,5 +114,7 @@ def look(path):
 if __name__ == "__main__":
     clear()
     export(player(), os.path.join(os.environ.get("TO", OUT), "player.glb"))
+    export(piece(), os.path.join(os.environ.get("TO", OUT), "arm.glb"))
+    bpy.ops.object.delete()
     if sys.argv[1:]:
         look(sys.argv[1])

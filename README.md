@@ -43,6 +43,9 @@ back as you left it.
   nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
   letting you through. The page with the hour comes after you when you walk away from it.
   Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
+- **The hands of your shadow.** At full size you have a shadow. Look down at it, and a small page asks once whether it may lift its hands with
+  you. Say yes, and the headset asks for your leave to follow your bare hands. Then hold one between the sun and a bed: its sign says
+  "your hand takes it", and the birds fall quiet. The rules do not count it. Without leave, or with controllers, the arms of the shadow hang at its side.
 - **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
   sign of the bed you hold. In the full-size garden a narrow strip low at your side is all there is.
 - **Two gardens with a rule of their own.** In garden 3 Odile's father guards his shed. It moves only while he sleeps after lunch, from
@@ -114,7 +117,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Rays*.kt` | The sun thieves |
 | `Inside*.kt`, `Sward.kt`, `Sky*.kt` | The full-size garden, its lawn, its sky and the sun's path |
 | `Sway.kt`, `Greenery.kt`, `Visitors.kt`, `Nooks.kt` | What makes it live: wind, borders, birds that come by, and the dark foot of walls |
-| `PlayersShadow.kt` | The player's own shadow |
+| `PlayersShadow.kt`, `PlayersHands.kt`, `HandWatch.kt` | The player's own shadow, and its hands |
 | `BedView.kt` | The same garden from the place of a bed |
 | `Tour*.kt` | The tour |
 | `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |
@@ -135,7 +138,7 @@ No model, texture or sound was downloaded: all come from the scripts in `models`
 Needs the Android SDK, platform 35.
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest   # 541 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest   # 552 tests, no headset needed
 ./gradlew :app:assembleRelease                  # app/build/outputs/apk/release/app-release.apk
 ```
 

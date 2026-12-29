@@ -75,6 +75,7 @@ private const val TAG = "SixHours"
 private const val CONTROL = "control"
 private const val HOUR = "hour"
 private const val THIEF = "thief"
+private const val HANDS = "hands"
 
 /** The page with the words of the tour. */
 private val WORDS_WIDTH = 1000.dp
@@ -141,8 +142,11 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val scope = rememberCoroutineScope()
     val dawn = remember { HisMorning(context, scene, sounds, scope) }
     val haptics = rememberHaptics()
-    val shadow = remember { PlayersShadow(scene) }
+    val hands = remember { PlayersHands(context.applicationContext, context.activity(), scene) }
+    val shadow = remember { PlayersShadow(scene, hands) }
     val hand = remember { InsideHand(game, scene, sounds, haptics, thieves, chair) }
+    // Decided once: a page that comes later is never seen.
+    val asks = remember { hands.mayAsk }
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
@@ -231,6 +235,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             // Whatever is still in hand is put down, as the table does it.
             hand.release()
             seat.giveBackHour()
+            hands.close()
             sounds.close()
             scene.close()
             thieves.close()
@@ -318,6 +323,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             thieves.tick(seconds)
             chair.tick(seconds)
             shadow.tick(seconds)
+            val free = !holding && !game.placing && !chair.held && !tour.on && !leaving
+            hands.steal(free, seconds.toDouble(), sounds)
+            hands.offer(free && !playing && Known.pulled, seconds.toDouble())
             last = now
         }
     }
@@ -492,6 +500,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             // The page first: the signs keep clear of it.
             attachments.entity(CONTROL)?.let { scene.carryControl(it) }
             attachments.entity(CAPTION)?.let(scene::carryCaption)
+            attachments.entity(HANDS)?.let(hands::carry)
             game.garden.beds.forEach { bed -> attachments.entity(bed.id)?.let { scene.carrySign(bed.id, it) } }
             thieves.names.forEachIndexed { i, name -> attachments.entity("$THIEF $i")?.let { thieves.carry(name, it) } }
         },
@@ -504,13 +513,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         val bed = seat.bed?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
                         if (seat.bed == CHAIR) ChairControl(game, chair, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
                         else if (bed != null) BedControl(game, bed, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
-                        else Control(game, spot, chair, playing, asked = { thieves.watch.bed }, onPlay = play, onDate = ::showDate, onSit = { sitDown(it.id) }, onChair = { sitDown(CHAIR) }, onBack = ::leave)
+                        else Control(game, spot, chair, hands, playing, asked = { thieves.watch.bed }, onPlay = play, onDate = ::showDate, onSit = { sitDown(it.id) }, onChair = { sitDown(CHAIR) }, onBack = ::leave)
                     }
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, WORDS_WIDTH, LARGE_LETTERS) }
             AttachmentPanel(HOUR) { HourSign { game.hour } }
-            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot) } } }
+            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot) { hands.bed == bed.id } } } }
+            if (asks) AttachmentPanel(HANDS) { Box(Modifier.fades { aside.seen }) { HandsQuestion(hands::answer) } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
         },
     )
@@ -530,7 +540,7 @@ internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
 
 /** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */
 @Composable
-private fun BedSign(game: Game, id: String, spot: Spot) {
+private fun BedSign(game: Game, id: String, spot: Spot, underHand: () -> Boolean) {
     val bed = game.garden.things.firstOrNull { it.id == id } ?: return
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
@@ -539,6 +549,8 @@ private fun BedSign(game: Game, id: String, spot: Spot) {
     val lit by remember(bed) { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour)) } }
     // Where nobody sees the bed, the sign hangs before what hides it, and has to say so.
     val behind = remember(game.garden) { game.garden.behind(spot, bed)?.let { "behind the ${it.label.lowercase()}" } }
+    // The hours do not change for it: the rules know nothing of hands.
+    val stolen = lit && underHand()
     val mood = Mood.of(crop, day.hours)
     val secret = game.uncounted
     val happy = mood == Mood.HAPPY && !secret
@@ -552,7 +564,7 @@ private fun BedSign(game: Game, id: String, spot: Spot) {
             Words("${crop.label}: ${crop.wish}", 26, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words(if (secret) "? h" else "$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
-                Words(behind ?: if (lit) "now in sun" else "now in shade", 24, color = if (lit) BrassInk else Night)
+                Words(if (stolen) "your hand takes it" else behind ?: if (lit) "now in sun" else "now in shade", 24, color = if (lit && !stolen) BrassInk else Night)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (secret) Words("Play the day to count", 24, color = InkSoft, weight = FontWeight.Bold)

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- The hands of the player's shadow. Asked for at full size only, and once: see PlayersHands.kt. Nothing else needs it. -->
+    <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+
     <application
         android:name=".SixHoursApp"
         android:allowBackup="false"

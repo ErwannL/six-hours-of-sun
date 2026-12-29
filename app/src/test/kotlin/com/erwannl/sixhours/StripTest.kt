@@ -59,6 +59,7 @@ class StripTest {
         assertEquals("The sun is before you", stripWords(false, null, things, null))
         known()()
         assertEquals("Pull anywhere to move the sun", stripWords(false, null, emptyList(), null))
+        for (words in listOf(HAND_STEALS, LOOK_DOWN)) assertTrue(lines(words) <= 2, words)
         assertEquals("All happy! Odile has written", stripWords(true, null, things, null))
         // A day that a moved bed has spoilt is told to everybody, also before the first pull at the sun.
         val lost = ruleOnStrip(null, 9.0, uncounted = true, lost = true)
