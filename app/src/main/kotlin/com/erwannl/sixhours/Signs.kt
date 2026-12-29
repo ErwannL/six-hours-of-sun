@@ -179,14 +179,15 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
         if (!sign.shows) return@Box
         val happy = day.hours in wish
         val secret = game.uncounted
+        val fares = if (secret) game.fares(bed) else null
         Canvas(Modifier.fillMaxSize().clip(CircleShape).clickable(onClickLabel = "Show its light") { onPress(bed.id) }) {
             val w = size.width
             drawCircle(Rim)
             drawCircle(Enamel, w * 0.475f)
             arc(Wish, wish.start.toFloat(), wish.endInclusive.toFloat(), 0.435f, 0.045f)
             arc(Track, 0f, ROUND, 0.36f, 0.085f)
-            // Nobody has counted yet: only what it wishes for is known.
-            if (secret) return@Canvas
+            // No numbers: only what it wishes for is known, and, after a day beside it, whether it got that.
+            if (secret) return@Canvas if (fares == Mood.HAPPY) tick() else if (fares != null) droop() else Unit
             arc(Coming, 0f, day.hours.toFloat(), 0.36f, 0.085f)
             // Read while drawing: a sun on the move then only redraws, and lays out nothing.
             arc(Sunny, 0f, day.until(game.hour, game.sun).toFloat(), 0.36f, 0.085f)
@@ -195,7 +196,7 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
             if (happy) tick() else droop()
         }
         Text(
-            if (secret) "?" else "%.1f h".format(Locale.ROOT, day.hours),
+            if (fares != null) "" else if (secret) "?" else "%.1f h".format(Locale.ROOT, day.hours),
             modifier = Modifier.offset(y = if (secret) 0.dp else width * 0.10f),
             color = Print,
             fontSize = (width.value * if (secret) 0.42f else 0.205f).sp,

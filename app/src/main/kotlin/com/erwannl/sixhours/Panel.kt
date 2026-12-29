@@ -64,11 +64,10 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
     LaunchedEffect(steps) { steps.watch { playing } }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
-        val whole = game.garden
         if (playTheDay(game)) {
             steps.sawTheDay()
-            game.dayPassed(whole)
-        } else if (game.placing) game.dayBroken()
+            game.dayAtTable()
+        }
         playing = false
     }
 
@@ -108,14 +107,14 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                         Solved(game, onSeeAs = { if (!opening) onSeeAs(it) }) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
                     } else {
                         Message(game, steps, chosen)
-                        Beds(game)
+                        Beds(game) { if (!opening) onSeeAs(it) }
                     }
                 }
                 DayRuler(game.sun, { game.hour }, game.level.nap?.hours ?: NOON.takeIf { game.level.seat != null }) {
                     playing = false
                     game.showHour(it)
                 }
-                Tools(game, playing, wanted = !playing && !game.solved && (steps.reading || game.uncounted && game.moves > 0)) { playing = !playing }
+                Tools(game, playing, wanted = !playing && !game.solved && (steps.reading || game.nothingToMove)) { playing = !playing }
             }
         }
     }
@@ -210,11 +209,11 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Sketch(HINT, Modifier.size(36.dp), Leaf)
-                val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else if (game.uncounted) hint.clueByEye(game.garden, game.days) else game.level.clueOfSeat(hint, game.garden) ?: hint.clue(game.garden, game.days)
+                val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else if (game.uncounted) hint.clueByEye(game.garden, game.days, lived = game.dayCount.knows(game.garden[hint.thingId])) else game.level.clueOfSeat(hint, game.garden) ?: hint.clue(game.garden, game.days)
                 Sentence(words + game.whenToMove(hint.thingId), weight = FontWeight.SemiBold, lines = game.fewLines)
             }
-        game.dayLost -> Sentence("A bed was moved, so that day does not count. Press Play again.", color = Rust, weight = FontWeight.Bold)
-        game.nothingToMove -> Sentence("Leave everything where it is, and press Play.", color = Leaf, weight = FontWeight.Bold)
+        game.nothingToMove -> Sentence(ALL_IN_PLACE, color = Leaf, weight = FontWeight.Bold)
+        game.onlyShadows -> Sentence(ONLY_SHADOWS, color = BrassInk, weight = FontWeight.Bold)
         steps.showing -> FirstStepsCard(steps, game.solved)
         else ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +270,7 @@ private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
 
 /** The beds share the room between the message and the ruler, and say as much as fits in it. */
 @Composable
-fun ColumnScope.Beds(game: Game) =
+fun ColumnScope.Beds(game: Game, onSit: (Thing) -> Unit = {}) =
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val beds = game.days.getValue(game.season)
         if (beds.isEmpty()) return@BoxWithConstraints
@@ -282,7 +281,7 @@ fun ColumnScope.Beds(game: Game) =
         val height = minOf(each, if (detail == Detail.LARGE) 270.dp else 136.dp)
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             beds.forEach { (bed, day) ->
-                if (game.uncounted) bed.crop?.let { UncountedCard(it, Modifier.height(height)) }
+                if (game.uncounted) bed.crop?.let { UncountedCard(it, game.fares(bed), Modifier.height(height)) { onSit(bed) } }
                 else BedCard(bed, day, game.sun, { game.hour }, detail, Modifier.height(height))
             }
             if (game.level.seat != null) SeatCard(game.seatShaded, Modifier.height(height))

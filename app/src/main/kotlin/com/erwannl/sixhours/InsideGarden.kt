@@ -359,6 +359,16 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     }) }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
     LaunchedEffect(Unit) {
+        // In a garden without numbers, the evening tells whoever sits in a bed how it fares. It does not matter who moved the sun.
+        snapshotFlow { seat.bed?.takeIf { seat.still && !leaving && Visit.inside && game.evening } }
+            .collect { id ->
+                val before = game.happy
+                if (id == null || !game.dayLived(id) || game.happy != before) return@collect
+                // They look as they did, and the sounds below say nothing then.
+                game.garden[id].let { sounds.play(if (game.fares(it) == Mood.HAPPY) Sound.HAPPY else Sound.UNHAPPY, it.foot().metres()) }
+            }
+    }
+    LaunchedEffect(Unit) {
         var refining: Job? = null
         // What the lawn shows, and whether that is only the quick picture.
         var casting = scene.garden.casting
@@ -431,9 +441,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect
         val sun = game.sun
-        // On from where the sun stands, or from the morning if the day is over, or if it has to count: see [Game.dayPassed].
-        val whole = game.garden.takeIf { game.uncounted && seat.bed == null }
-        val from = if (whole != null || game.hour > sun.sunset - 0.1) sun.sunrise else game.hour
+        // On from where the sun stands, or from the morning if the day is over.
+        val from = if (game.hour > sun.sunset - 0.1) sun.sunrise else game.hour
         val day = if (seat.bed != null) DAY_OF_A_BED else DAY_IN_SECONDS
         var hour = from
         var last = withFrameNanos { it }
@@ -445,7 +454,6 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             game.showHour(hour)
         } while (hour < sun.sunset)
         playing = false
-        whole?.let(game::dayPassed)
     }
     LaunchedEffect(Unit) {
         scene.onTakeOff = sounds::rustle
@@ -476,10 +484,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         onDragStart = { at, value ->
                             if (tour.on) return@detectSpatialDragGesture tour.stop()
                             if (!scene.atRest || leaving || !seat.still) return@detectSpatialDragGesture
-                            val dayWent = playing
                             playing = false
                             holding = hand.grab(value.targetEntity, at, value.interactionKind)
-                            if (dayWent && game.placing) game.dayBroken()
                         },
                         onDragEnd = {
                             hand.release()
@@ -562,7 +568,8 @@ private fun BedSign(game: Game, id: String, spot: Spot, underHand: () -> Boolean
     val stolen = lit && underHand()
     val mood = Mood.of(crop, day.hours)
     val secret = game.uncounted
-    val happy = mood == Mood.HAPPY && !secret
+    val fares = game.fares(bed)
+    val happy = mood == Mood.HAPPY && (!secret || fares != null)
     Row(
         Modifier.card(Paper, edge = if (happy) Leaf else Brass, edgeWidth = 3.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -572,11 +579,11 @@ private fun BedSign(game: Game, id: String, spot: Spot, underHand: () -> Boolean
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words("${crop.label}: ${crop.wish}", 26, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words(if (secret) "? h" else "$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
+                Words(if (secret) fares?.here ?: "? h" else "$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
                 Words(if (stolen) "your hand takes it" else behind ?: if (lit) "now in sun" else "now in shade", 24, color = if (lit && !stolen) BrassInk else Night)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (secret) Words("Play the day to count", 24, color = InkSoft, weight = FontWeight.Bold)
+                if (secret) Words(if (fares == null) "Sit here to know" else "You spent a day here", 24, color = InkSoft, weight = FontWeight.Bold)
                 else {
                     Words("${oneDigit(day.hours)} h in all", 24, color = mood.color, weight = FontWeight.Bold)
                     MoodWords(mood, 24)

@@ -81,7 +81,7 @@ data class Level(
     val fact: String = "",
     /** Somebody guards one of the things, and sleeps only for a while. The brief says so. */
     val nap: Nap? = null,
-    /** The hours of the beds are only told once the day has passed: see [DayCount]. The brief says so. */
+    /** Only whoever spends a day in the place of a bed gets to know how it fares, and no number says it: see [DayCount]. The brief says so. */
     val byEye: Boolean = false,
     /** Where the player has a chair, and wants shade at noon: see Seat.kt. The brief says so. */
     val seat: Spot? = null,
@@ -241,7 +241,7 @@ val LEVELS =
         ),
         Level(
             title = "The shortest day",
-            brief = "No numbers here. Read the shadows, then press Play.",
+            brief = "No numbers here. He knew the sun because he sat in it. Spend a day in each bed.",
             place = TOULON,
             seasons = listOf(DECEMBER),
             garden =

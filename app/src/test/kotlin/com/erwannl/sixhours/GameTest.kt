@@ -31,7 +31,7 @@ class GameTest {
             assertTrue(asked++ < 10)
             runBlocking { hint() }
             if (nothingToMove) {
-                dayPassed(garden)
+                garden.beds.forEach { dayLived(it.id) }
                 continue
             }
             val hint = assertNotNull(hint)

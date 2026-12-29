@@ -147,7 +147,6 @@ fun BedsOwnWords(game: Game, bed: Thing) {
     val over by remember(day) { derivedStateOf { !sun.neverSets && game.hour > sun.sunset - 0.01 } }
     val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, sun)) } }
     val mood = Mood.of(crop, day.hours)
-    val secret = game.uncounted
     Words(
         if (over) "The day is over" else if (still) "Half of the bed has sun" else thief?.let { "The $it takes the sun" } ?: if (skims) "Only the leaves have sun" else "In the sun",
         22,
@@ -156,8 +155,8 @@ fun BedsOwnWords(game: Game, bed: Thing) {
         lines = 2,
         align = TextAlign.Center,
     )
-    // Whoever sits here sees for themselves how much it is. Only the day that is played over the whole garden counts it.
-    if (secret) return Words("Was that ${crop.wish}?".takeIf { over } ?: "It wants ${crop.wish}", 21, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
+    // Whoever sits here sees for themselves how much it is, and in the evening the plants say whether they liked it.
+    if (game.level.byEye) return game.fares(bed)?.takeIf { over }?.let { EveningInBed(game, it) } ?: Words("They want ${crop.wish}".takeIf { crop.many } ?: "It wants ${crop.wish}", 21, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
     Words("$soFar of ${oneDigit(day.hours)} h", 22, color = mood.color, weight = FontWeight.Bold)
     MoodWords(mood, 22)
 }

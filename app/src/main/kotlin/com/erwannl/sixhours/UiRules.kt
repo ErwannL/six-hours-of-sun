@@ -16,17 +16,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.resource.Material
 import sixhours.Crop
+import sixhours.DayCount
+import sixhours.GARDENER
 import sixhours.Nap
 import sixhours.Sun
 import sixhours.Thing
 
 /*
- * The two gardens with a rule of their own: one where somebody has to sleep first, and one without numbers.
+ * The two gardens with a rule of their own: one where somebody has to sleep first, and one that only tells whoever sits in it.
  * The rules are in Rules.kt in core, and [Game.guarded] and [Game.uncounted] say when they hold.
  */
 
@@ -43,24 +46,58 @@ fun Brief(game: Game, modifier: Modifier) {
 fun Game.whenToMove(id: String) = if (guarded(id)) " " + level.nap!!.refusal else ""
 
 /** What the rule of the garden asks for next, in two short lines, for the strip at full size. */
-internal fun ruleOnStrip(nap: Nap?, hour: Double, uncounted: Boolean, lost: Boolean = false): String? =
+internal fun ruleOnStrip(nap: Nap?, hour: Double): String? =
     when {
-        lost -> "A bed moved. Play the day again"
-        uncounted -> "Read the shadows, then press Play"
         nap == null -> null
         hour < nap.hours.start -> "He is awake. Pull the sun to ${nap.from}"
         hour > nap.hours.endInclusive -> "He is awake. Pull the sun to ${nap.until}"
         else -> "He sleeps. Move the ${nap.thing} now"
     }
 
-/** How right the first look was. */
-internal fun rightDay(days: Int) = if (days == 1) "Right on the first day" else "Right on day $days"
+/**
+ * The same in a garden without numbers: the bed that was wrong wants another place, and the one that nobody knows wants company.
+ * Null in the others, and once it is solved.
+ */
+internal fun Game.dayOnStrip(): String? {
+    if (!uncounted) return null
+    garden.beds.firstOrNull { fares(it).let { mood -> mood != null && mood != Mood.HAPPY } }?.crop?.let { return "The ${it.label.lowercase()} ${if (it.many) "want" else "wants"} another place" }
+    return bedToLive?.crop?.let { "Spend a day with the ${it.label.lowercase()}" }
+}
 
-/** A bed that nobody has counted yet: what it asks for, and a question. */
+/** What the page says in such a garden after a day at the table, and when a hint has found nothing left to move. */
+internal const val ONLY_SHADOWS = "From here you see only shadows. Sit in a bed for a day, or ask for hints."
+internal const val ALL_IN_PLACE = "All is in place. Sit in each bed for more stars, or press Play for one."
+
+/** What a day in the place of a bed has shown, in few words. */
+internal val Mood.here
+    get() =
+        when (this) {
+            Mood.HAPPY -> "Happy here"
+            Mood.TOO_LITTLE -> "Too little sun"
+            Mood.TOO_MUCH -> "Too much sun"
+        }
+
+/** How the player got there. Nothing if it was the hints, or an older version. */
+internal fun DayCount.inWords() =
+    when {
+        told -> null
+        wrong == 0 -> "Right the first time"
+        else -> "After $wrong wrong ${if (wrong == 1) "day" else "days"}"
+    }
+
+/** All that is said to somebody in the place of a bed there, once the sun has set: how it was, and what comes next. */
 @Composable
-fun UncountedCard(crop: Crop, modifier: Modifier) =
+internal fun EveningInBed(game: Game, mood: Mood) {
+    Words(mood.here, 24, color = mood.color, weight = FontWeight.Bold)
+    val next = if (game.solved) "All happy! $GARDENER has written" else if (mood == Mood.HAPPY) game.dayOnStrip() else "Stand up and move the bed"
+    next?.let { Words(it, 21, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center) }
+}
+
+/** A bed without a number: what it asks for, and the way into its place, or what the player has learned there. */
+@Composable
+fun UncountedCard(crop: Crop, fares: Mood?, modifier: Modifier, onSit: () -> Unit) =
     Row(
-        modifier.fillMaxWidth().card(edge = Brass.copy(alpha = 0.6f)).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().card(edge = if (fares == Mood.HAPPY) Leaf else Brass.copy(alpha = 0.6f)).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -69,7 +106,11 @@ fun UncountedCard(crop: Crop, modifier: Modifier) =
             Words(crop.label, 26, weight = FontWeight.Bold, book = true)
             Words(crop.wants, 22, color = InkSoft)
         }
-        Words("? h", 34, color = BrassInk, weight = FontWeight.Bold)
+        if (fares == null) WayOn("Sit here", drawing = SUN, quiet = true, onClick = onSit)
+        else {
+            Sketch(fares.drawing, Modifier.size(26.dp), fares.color)
+            Words(fares.here, 24, color = fares.color, weight = FontWeight.Bold)
+        }
     }
 
 /** The part of the sun's path where he sleeps: thicker than the rest, and bright. Null without a [nap]. */

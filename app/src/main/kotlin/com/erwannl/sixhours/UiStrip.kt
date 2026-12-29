@@ -50,18 +50,18 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, hands: PlayersHands, pla
             derivedStateOf {
                 // All signs are green, and yet it is not solved: that is about the other date.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                chair.words() ?: HAND_STEALS.takeIf { hands.bed != null } ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else ruleOnStrip(game.level.nap, game.hour, game.uncounted, game.dayLost), lost = game.dayLost, lookDown = hands.mayAsk)
+                chair.words() ?: HAND_STEALS.takeIf { hands.bed != null } ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else game.dayOnStrip() ?: ruleOnStrip(game.level.nap, game.hour), first = game.uncounted, lookDown = hands.mayAsk)
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {
-            StripLine(words, color = if (game.solved) Leaf else if (game.dayLost) Rust else BrassInk)
+            StripLine(words, color = if (game.solved) Leaf else BrassInk)
         }
         if (dates) StripDates(game, high.dates, onDate)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             PlayHour(game, playing, onPlay, Modifier.weight(1f).height(high.hour.dp), low = dates)
             Tool(UNDO, "Undo", Modifier.width(68.dp).height(high.hour.dp), low = dates, enabled = chair.canUndo || game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { if (chair.canUndo) chair.undo() else game.undo() }
         }
-        val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
+        val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked() ?: game.bedToLive?.id) } }
         if (chair.offered && asked() == null) SitInChair(onChair)
         else bed?.let { it.crop?.let { crop -> SeeItAs(crop, high.seat, enabled = game.sun.dayLength > 0) { onSit(it) } } }
         WayOn("To the table", Modifier.fillMaxWidth().height(high.back.dp), BACK, onClick = onBack)
@@ -130,13 +130,13 @@ internal fun WayToSeat(name: String, inTwo: String, enabled: Boolean, high: Int 
 internal fun inTwo(invitation: String) = invitation.replaceFirst(" the ", " the\n")
 
 /** The one thing to read on the strip, in two short lines at most: how it ends, or what to try next, or where the sun is. */
-internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null, lost: Boolean = false, lookDown: Boolean = false): String {
+internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null, first: Boolean = false, lookDown: Boolean = false): String {
     val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
     return when {
         solved -> "All happy! $GARDENER has written"
         otherDate != null -> "Not yet happy on $otherDate"
-        // What has just gone wrong comes before what has not been learned yet.
-        lost && rule != null -> rule
+        // Where the garden is about the way into a bed, that comes before what has not been learned yet.
+        first && rule != null -> rule
         !known.pulled -> "Pull anywhere to move the sun"
         rule != null -> rule
         !known.moved && loose.isNotEmpty() -> "Take ${loose.singleOrNull()?.let { "the $it" } ?: "anything loose"} to move it"

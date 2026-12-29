@@ -38,12 +38,13 @@ fun Hint.clue(garden: Garden, days: Map<Season, List<Pair<Thing, BedDay>>>): Str
     return "$look ${hot.tooMuch("The ${hot.crop.plants}")}"
 }
 
-/** The same where nobody has counted yet: what is wrong, and no number. */
-fun Hint.clueByEye(garden: Garden, days: Map<Season, List<Pair<Thing, BedDay>>>): String {
+/** The same without numbers: what is wrong. Whoever has not [lived] a day in that place yet only learns what to watch there. */
+fun Hint.clueByEye(garden: Garden, days: Map<Season, List<Pair<Thing, BedDay>>>, lived: Boolean): String {
     val (bed, day) = days.values.first().firstOrNull { it.first.id == thingId } ?: return clue(garden, days)
     val crop = bed.crop!!
     val wants = if (crop.many) "They want" else "It wants"
     val thief = day.thieves.named.firstOrNull()?.takeIf { day.hours < crop.hours.start }?.let(day.thieves::nameOf)
+    if (!lived) return "Spend a day with the ${crop.plants}, and watch ${thief?.let { "the $it" } ?: "the sun"}."
     return "Look at the ${crop.plants}. " +
         when {
             thief != null -> "The $thief takes too much of ${if (crop.many) "their" else "its"} sun."

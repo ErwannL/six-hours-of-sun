@@ -98,8 +98,8 @@ fun ColumnScope.Solved(game: Game, onSeeAs: (Thing) -> Unit = {}, onNext: () -> 
 }
 
 private fun moves(game: Game): String? {
-    // Where the day decides, the moves do not count.
-    if (game.level.byEye) return game.dayCount.days.takeIf { it > 0 }?.let(::rightDay)
+    // Where the days decide, the moves do not count.
+    if (game.level.byEye) return game.dayCount.inWords()
     val best = game.best(game.levelIndex)
     val now = game.moves.takeIf { it > 0 }?.let { "In $it ${if (it == 1) "move" else "moves"}" }
     return when {

@@ -27,8 +27,8 @@ data class Progress(
     val letters: Set<String> = emptySet(),
     /** Where the father's chair has its shade, once it was carried there. */
     val chair: Pair<Double, Double>? = null,
-    /** In a garden without numbers that is [playing]: the days that went by, and whether the last was the day of this very garden. */
-    val days: Pair<Int, Boolean>? = null,
+    /** In a garden without numbers that is [playing]: the wrong days, and words about the others, which Game.kt in the app writes and reads. */
+    val days: Pair<Int, List<String>>? = null,
 ) {
     fun solvedIn(level: Level, moves: Int) = copy(best = best + (level.title to minOf(moves, best[level.title] ?: moves)))
 
@@ -50,7 +50,7 @@ data class Progress(
         (best.map { (title, moves) -> "$SOLVED $moves $title" } +
                 listOfNotNull(reached?.let { "$REACHED $it" }, playing?.let { (title, moves) -> "$PLAYING $moves $title" }) +
                 own?.save()?.lines()?.map { "$OWN $it" }.orEmpty() +
-                letters.map { "$LETTER $it" } + listOfNotNull(chair?.let { (x, z) -> "$HIS_CHAIR $x $z" }, days?.let { (n, seen) -> "$PASSED $n $seen" }))
+                letters.map { "$LETTER $it" } + listOfNotNull(chair?.let { (x, z) -> "$HIS_CHAIR $x $z" }, days?.let { (n, words) -> (listOf(PASSED, n) + words).joinToString(" ") }))
             .joinToString("\n")
 
     companion object {
@@ -67,7 +67,7 @@ data class Progress(
                 own = OwnGarden.restore(all(OWN).joinToString("\n")),
                 letters = all(LETTER).filter { it.isNotBlank() }.toSet(),
                 chair = all(HIS_CHAIR).firstNotNullOfOrNull(::placeOnPlot),
-                days = all(PASSED).firstNotNullOfOrNull(::counted)?.let { (seen, days) -> seen.toBooleanStrictOrNull()?.let { days to it } },
+                days = all(PASSED).firstNotNullOfOrNull(::counted)?.let { (words, days) -> days to words.split(' ').filter { it.isNotEmpty() } },
             )
         }
     }

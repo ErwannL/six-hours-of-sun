@@ -19,26 +19,39 @@ data class Nap(val thing: String, val hours: ClosedFloatingPointRange<Double>) {
 val AFTER_LUNCH = Nap("shed", 13.0..15.0)
 
 /**
- * A garden without numbers: which arrangements have had their day, from sunrise to sunset. Only those say how many hours they give.
+ * A garden that only tells whoever sits in it: which beds had the player beside them for a day, from sunrise to sunset, and
+ * where. No bed shades another, so what was learned about one stays true while the others are moved.
  */
 data class DayCount(
-    /** How many days went by over something the player had arranged. How the garden was found is no guess. */
-    val days: Int = 0,
-    /** The arrangements whose day has passed, the one that was looked at last at the end. */
-    val seen: List<Garden> = emptyList(),
+    /** How many of these days went by in a place that the player had chosen, and that was wrong. How the garden was found is no guess. */
+    val wrong: Int = 0,
+    /** The beds as they stood on such a day, and whether they were happy. The one that was looked at last is at the end. */
+    val lived: Map<Thing, Boolean> = emptyMap(),
+    /** Whether the last days went by at the table, after a hint had said that all is well: see [Level.scoreOf]. */
+    val told: Boolean = false,
 ) {
-    fun knows(garden: Garden) = garden in seen
+    fun knows(bed: Thing) = bed in lived
 
-    /** The day of [garden] has passed. A second look at the same garden is free. */
-    fun passed(garden: Garden, start: Garden) =
-        if (knows(garden)) lookedAt(garden) else DayCount(if (garden == start) days else days + 1, seen + garden)
+    fun knows(garden: Garden) = garden.beds.all(::knows)
 
-    /** The plants keep the look of the last garden that was known, so [garden] goes to the end if it is one. */
-    fun lookedAt(garden: Garden) = if (knows(garden) && seen.last() != garden) copy(seen = seen - garden + garden) else this
+    /** The player has spent a day with [bed], which was found as in [start]. A second one in the same place is free. */
+    fun passed(bed: Thing, happy: Boolean, start: Garden) =
+        if (knows(bed)) lookedAt(bed) else copy(wrong = if (happy || bed in start.things) wrong else wrong + 1, lived = lived + (bed to happy))
+
+    /** Whether the plants of [bed] look happy: as they are, or else as they were in the last place where that was known. */
+    fun looks(bed: Thing) = lived[bed] ?: lived.entries.lastOrNull { it.key.id == bed.id }?.value ?: false
+
+    /** The plants keep the look of the last place that was known, so [bed] goes to the end if this is one. */
+    fun lookedAt(bed: Thing) = lived[bed]?.let { copy(lived = lived - bed + (bed to it)) } ?: this
+
+    fun lookedAt(garden: Garden) = garden.beds.fold(this) { count, bed -> count.lookedAt(bed) }
 }
 
+/** So much more than the fewest moves is worth one star. */
+private const val ONE_STAR = 3
+
 /**
- * What a garden without numbers writes down where the others write their moves: the first right day is worth as much as the
- * fewest moves. So the stars of an earlier version stay what they were.
+ * What such a garden writes down where the others write their moves: no wrong day is worth as much as the fewest moves.
+ * So the stars of an earlier version stay what they were. Whoever let the hints find it, and never sat in a bed, gets one.
  */
-fun Level.scoreOf(days: Int) = par - 1 + maxOf(days, 1)
+fun Level.scoreOf(count: DayCount) = par + if (count.told) ONE_STAR else count.wrong

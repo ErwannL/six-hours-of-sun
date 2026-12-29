@@ -18,7 +18,7 @@ class RulesTest {
         assertTrue(TOUR_GARDEN.nap == null && !TOUR_GARDEN.byEye && OwnGarden().level.let { it.nap == null && !it.byEye })
         // The page says it where the brief stands.
         assertTrue(nap.nap!!.from in nap.brief && nap.nap!!.until in nap.brief && "sleeps" in nap.brief)
-        assertTrue("Play" in byEye.brief)
+        assertTrue("a day in each bed" in byEye.brief)
     }
 
     @Test
@@ -62,39 +62,60 @@ class RulesTest {
     }
 
     @Test
-    fun `a day counts once for each garden, and not for the one that was found`() {
-        val start = byEye.garden
-        val one = start.move("tomato", 3.0, 0.0)
-        val two = start.move("tomato", 3.5, 0.0)
-        var count = DayCount()
-        assertFalse(count.knows(start))
-        count = count.passed(start, start)
-        assertEquals(0, count.days)
-        assertTrue(count.knows(start) && !count.knows(one))
-        count = count.passed(one, start).passed(one, start).passed(two, start)
-        assertEquals(2, count.days)
-        // Undo shows a garden that is known already.
-        assertTrue(count.knows(one))
-        assertEquals(one, count.lookedAt(one).seen.last())
-        assertEquals(count, count.lookedAt(start.move("mint", 4.0, -4.0)))
+    fun `both beds are in the dark all day where they are found, and whoever sits there sees by what`() {
+        val sun = Sun(byEye.place.latitude, byEye.seasons[0].dayOfYear)
+        for (bed in byEye.garden.beds) {
+            assertEquals(0.0, BedDay(byEye.garden, bed, sun).hours)
+            assertTrue(byEye.garden.seenFrom(bed, sun).none { it.thief == null })
+        }
+        // What was learned about one bed stays true while the other is moved.
+        val solved = byEye.solvedOnce()
+        for (bed in solved.beds) for (x in listOf(-4.0, 0.0, 4.0)) {
+            val other = solved.beds.single { it.id != bed.id }
+            assertEquals(BedDay(solved, bed, sun).hours, BedDay(solved.move(other.id, x, -3.0), bed, sun).hours)
+        }
     }
 
     @Test
-    fun `the first right day earns what the fewest moves did, and old stars stay`() {
-        assertEquals(listOf(3, 2, 2, 1), (1..4).map { byEye.starsFor(byEye.scoreOf(it)) })
+    fun `a wrong day counts once for each place, and not where the bed was found`() {
+        val start = byEye.garden
+        val found = start["tomato"]
+        val one = start.move("tomato", 3.0, 0.0)["tomato"]
+        val two = start.move("tomato", 3.5, 0.0)["tomato"]
+        assertTrue(one != found && two != one)
+        var count = DayCount()
+        assertFalse(count.knows(found) || count.looks(found))
+        count = count.passed(found, false, start)
+        assertEquals(0, count.wrong)
+        assertTrue(count.knows(found) && !count.knows(one) && !count.knows(start))
+        count = count.passed(one, false, start).passed(one, false, start).passed(two, true, start)
+        assertEquals(1, count.wrong)
+        // In a place that nobody knows, the plants look as they did last.
+        val three = start.move("tomato", 4.0, 1.0)["tomato"]
+        assertTrue(count.looks(two) && !count.looks(one) && count.looks(three))
+        assertFalse(count.lookedAt(one).looks(three))
+        assertEquals(count, count.lookedAt(three))
+    }
+
+    @Test
+    fun `no wrong day earns what the fewest moves did, and old stars stay`() {
+        assertEquals(listOf(3, 2, 2, 1), (0..3).map { byEye.starsFor(byEye.scoreOf(DayCount(it))) })
+        assertEquals(1, byEye.starsFor(byEye.scoreOf(DayCount(told = true))))
         for (moves in 1..6) assertEquals(byEye.starsFor(moves), Progress.restore("solved $moves ${byEye.title}").stars(byEye))
-        val days = Progress(playing = byEye.title to 3, days = 2 to true)
+        val days = Progress(playing = byEye.title to 3, days = 2 to listOf("mint", "told"))
         assertEquals(days, Progress.restore(days.save()))
-        for (text in listOf("days", "days 2", "days x true", "days 2 maybe")) assertEquals(Progress(), Progress.restore(text), text)
+        for (words in listOf(emptyList(), listOf("true"))) assertEquals(1 to words, Progress.restore(Progress(days = 1 to words).save()).days)
+        for (text in listOf("days", "days x true")) assertEquals(Progress(), Progress.restore(text), text)
     }
 
     @Test
     fun `a hint without numbers says what is wrong`() {
         val garden = byEye.garden
         val days = byEye.seasons.associateWith { season -> Sun(byEye.place.latitude, season.dayOfYear).let { sun -> garden.beds.map { it to BedDay(garden, it, sun) } } }
-        val words = Hint("tomato", 0.0, 0.0, false).clueByEye(garden, days)
+        val words = Hint("tomato", 0.0, 0.0, false).clueByEye(garden, days, lived = true)
         assertEquals("Look at the tomatoes. The house takes too much of their sun.", words)
-        for (id in listOf("tomato", "mint")) assertTrue(Hint(id, 0.0, 0.0, false).clueByEye(garden, days).none { it.isDigit() })
+        assertEquals("Spend a day with the tomatoes, and watch the house.", Hint("tomato", 0.0, 0.0, false).clueByEye(garden, days, lived = false))
+        for (id in listOf("tomato", "mint")) for (lived in listOf(true, false)) assertTrue(Hint(id, 0.0, 0.0, false).clueByEye(garden, days, lived).none { it.isDigit() })
     }
 
     @Test

@@ -31,9 +31,11 @@ Everything the game does, for whoever wants to know more than the [README](../RE
 - **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
   sign of the bed you hold. In the full-size garden a narrow strip low at your side is all there is.
 - **Two gardens with a rule of their own.** In garden 3 Odile's father guards his shed. It moves only while he sleeps after lunch, from
-  13:00 to 15:00, so the sun has to be pulled there first: that part of its path is thick and bright. In garden 7 there are no numbers.
-  Read the shadows, then press "Play": at the end of the day the beds tell their hours. The first right day earns three stars, the second
-  or third two. "Undo" and "Reset" are free in both.
+  13:00 to 15:00, so the sun has to be pulled there first: that part of its path is thick and bright. Garden 7 is understood from inside.
+  It has no numbers, and the table shows only shadows. "Sit here" beside a bed takes you into its place; the day goes by in twelve seconds,
+  and at sunset you know whether it is happy there. Stand up and move the bed at full size, or do it at the table. What you learned about one bed stays
+  true while the other is moved. No wrong day earns three stars, one or two earn two; the places where the beds were found cost nothing. Nobody has to
+  go in: the hints lead there from the table as well, and then "Play" solves the garden for one star. "Undo" and "Reset" are free in both gardens.
 - **A garden where you are one of the plants.** In garden 9, in Rio, you want something too: shade on your own head at noon. On the table a chair
   shows your place. At full size you stand before it. Pull the sun up to noon and look down: your shadow lies under your feet, no wall reaches you, and only
   the crown of the tree does. The garden can be solved from the table as well.

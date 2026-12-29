@@ -45,9 +45,10 @@ class StripTest {
                 val words = stripWords(solved, other, level.garden.things, way)
                 assertTrue(lines(words) <= 2, words)
             }
-        for (level in LEVELS) for (hour in listOf(9.0, 14.0, 16.0)) for (uncounted in listOf(true, false))
-            ruleOnStrip(level.nap, hour, uncounted)?.let { assertTrue(lines(it) <= 2, it) }
-        assertTrue(lines(ruleOnStrip(null, 9.0, uncounted = true, lost = true)!!) <= 2)
+        for (level in LEVELS) for (hour in listOf(9.0, 14.0, 16.0))
+            ruleOnStrip(level.nap, hour)?.let { assertTrue(lines(it) <= 2, it) }
+        // In the garden without numbers, for its two beds.
+        for (words in listOf("Spend a day with the tomatoes", "Spend a day with the mint", "The tomatoes want another place", "The mint wants another place")) assertTrue(lines(words) <= 2, words)
         val things = LEVELS[0].garden.things
         known()()
         assertEquals("Pull anywhere to move the sun", stripWords(false, null, things, null))
@@ -61,9 +62,6 @@ class StripTest {
         assertEquals("Pull anywhere to move the sun", stripWords(false, null, emptyList(), null))
         for (words in listOf(HAND_STEALS, LOOK_DOWN)) assertTrue(lines(words) <= 2, words)
         assertEquals("All happy! Odile has written", stripWords(true, null, things, null))
-        // A day that a moved bed has spoilt is told to everybody, also before the first pull at the sun.
-        val lost = ruleOnStrip(null, 9.0, uncounted = true, lost = true)
-        assertEquals(lost, stripWords(false, null, things, null, rule = lost, lost = true))
     }
 
     @Test
