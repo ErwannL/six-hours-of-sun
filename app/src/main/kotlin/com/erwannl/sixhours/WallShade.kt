@@ -30,7 +30,10 @@ internal suspend fun shadeWalls(house: Entity, name: String, assets: AssetManage
     try {
         val picture =
             keptAlready<TextureResource>(file)
-                ?: notLost { assets?.open("models/$file")?.use { TextureResource.create(BitmapFactory.decodeStream(it)) } }?.let { made -> kept(file) { made } }
+                ?: notLost { assets?.open("models/$file")?.use { TextureResource.create(BitmapFactory.decodeStream(it)) } }?.let { made ->
+                        // The house of the table and the one at full size may both have been at it.
+                        kept(file) { made }.also { if (it !== made) made.close() }
+                    }
                 ?: return paint
         paint.setBaseColorTexture(picture)
         paint.setOpacity(1f)
