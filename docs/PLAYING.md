@@ -65,6 +65,8 @@ tell one story, and a last one closes it. The story includes the death of a pare
 leads to a scene at full size, almost without words, that shows what it tells. The card "The last scene" on the "Gardens"
 page opens it at any time. It gives the ending away, so it asks for a second press until all twelve are solved.
 
+Once the last letter is read, the card "His things" is there too. Pull the sun, and find the hour.
+
 | Crop | Direct sun it asks for |
 | --- | --- |
 | Tomatoes | 6 hours or more |

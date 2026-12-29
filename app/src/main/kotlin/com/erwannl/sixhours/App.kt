@@ -43,6 +43,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.BEFORE_HIS_WALL
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.LEVELS
 import sixhours.VOLUME
@@ -167,20 +168,30 @@ object Visit {
 
     /** The player wants to see the last scene. The table takes them there. */
     fun lookOut() {
+        behind = false
         toWindow = true
     }
 
-    /** From now on the way in leads to that scene, or with false to the garden of the game again. */
-    fun turnToWindow(on: Boolean) {
+    /** The same for what comes after it: his things behind the house, see ShadowGarden.kt. */
+    fun lookBehind() {
+        behind = true
+        toWindow = true
+    }
+
+    private var behind = false
+
+    /** From now on the way in leads to that scene, or to his things, or with false to the garden of the game again. */
+    fun turnToWindow(on: Boolean, toHisThings: Boolean = behind) {
         toWindow = false
-        atWindow = if (on) herSummer() else null
+        behind = false
+        atWindow = if (!on) null else if (toHisThings) hisThings() else herSummer()
     }
 
     private val staged
         get() = atWindow ?: game
 
     /** Whether this garden is made for where the player wants to go: the first one is also the one before the kitchen window. */
-    private fun suits(scene: InsideScene) = scene.shows(staged) && (scene.spot == BEHIND_THE_HOUSE) == (atWindow != null)
+    private fun suits(scene: InsideScene) = scene.shows(staged) && atWindow.let { if (it == null) scene.spot != BEHIND_THE_HOUSE && scene.spot != BEFORE_HIS_WALL else scene.spot == it.ownSpot }
 
     /** The full-size garden, made ready while the table is still on show. */
     private var ready: InsideScene? = null
@@ -319,6 +330,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
         // and to begin the short visit: --ez visit true
         // and to see the last scene at once: --ez window true
+        // and what comes after it: --ez shadow true
         // The garden asks for its table through this activity too: then the visit and a tour go on.
         if (!Visit.shrinking) {
             startAfresh()
@@ -338,8 +350,9 @@ class LaunchActivity : SpatialLaunchActivity() {
         if (level > 0 && intent.getBooleanExtra("solved", false)) Visit.game.run { garden.beds.forEach { dayLived(it.id) } }
         Visit.tour.wanted = intent.getBooleanExtra("tour", false)
         val window = intent.getBooleanExtra("window", false)
-        Visit.turnToWindow(window)
-        Visit.stepInAtOnce = window || intent.getBooleanExtra("inside", false)
+        val shadow = intent.getBooleanExtra("shadow", false)
+        Visit.turnToWindow(window || shadow, toHisThings = shadow)
+        Visit.stepInAtOnce = window || shadow || intent.getBooleanExtra("inside", false)
         if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
         val visits = intent.getBooleanExtra("visit", false) && !Visit.tour.wanted && !Visit.stepInAtOnce
         if (visits) Visit.short.start()
@@ -424,6 +437,7 @@ private fun Table() {
         me.again = null
         // By the time it has failed, nobody may know any more where it led.
         val toWindow = Visit.atWindow != null
+        val toHisThings = Visit.atWindow?.own == true
         Visit.tour.steppingInside()
         Visit.short.steppingInside()
         scope.launch {
@@ -459,7 +473,7 @@ private fun Table() {
             Visit.short.steppedBack()
             opening = false
             Visit.onTheWay = false
-            if (missed) me.again = WayAgain(toWindow) { if (toWindow) Visit.lookOut() else stepInside(toBed) }
+            if (missed) me.again = WayAgain(toWindow && !toHisThings) { if (toHisThings) Visit.lookBehind() else if (toWindow) Visit.lookOut() else stepInside(toBed) }
         }
     }
     fun goes() {
@@ -567,7 +581,7 @@ private fun Table() {
 /** The garden of the game around the player, or the last scene, which comes and goes in the same way. */
 @Composable
 private fun AtFullSize(atWindow: Game?, made: InsideScene, onShow: suspend () -> Boolean, onLeave: suspend () -> Unit, onBack: suspend (suspend (() -> Unit) -> Unit) -> Unit) =
-    if (atWindow != null) WindowGarden(atWindow, made, onShow, onLeave, onBack) else InsideGarden(Visit.game, made, onShow, onLeave, onBack)
+    if (atWindow?.own == true) ShadowGarden(atWindow, made, onShow, onLeave, onBack) else if (atWindow != null) WindowGarden(atWindow, made, onShow, onLeave, onBack) else InsideGarden(Visit.game, made, onShow, onLeave, onBack)
 
 @Composable
 private fun Inside() {

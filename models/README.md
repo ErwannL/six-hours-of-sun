@@ -30,6 +30,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
 | `player.py` | the player, of whom only the shadow is ever seen (`python3 player.py look.png` also draws it under three suns), and `arm.glb`, the piece that its moving arms are made of |
 | `window.py`, `figures.py` | the last scene: who is seen behind the curtain, his shadow, the kitchen with its light, four tomatoes and one in a pot (`python3 window.py`, about fifteen minutes) |
+| `heap.py` | the father's things behind the house, whose shadow is a man at one hour and a woman at another (`python3 heap.py look.png` draws both before and after their hours). It also writes the two figures that `ShadowGardenTest` compares with. After a change, run that test: it reads the finished model |
 | `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
 
 ## The rule that comes first: a true shadow
@@ -52,7 +53,7 @@ fewer than 350 dots to the metre.
   picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow and one land together 54,900 (without the pieces `spread_0` to `spread_4`, which only show on the way in), a house 9,200, the pergola 12,000, a border 50,000, a visitor 1,700, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow and one land together 54,900 (without the pieces `spread_0` to `spread_4`, which only show on the way in), a house 9,200, the pergola 12,000, a border 50,000, a visitor 1,700, the heap of his things 8,500, all else 8,000. Textures 1024, houses 2048.
 
 ## The six lands
 

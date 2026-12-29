@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.askingPlace
 import sixhours.lookAt
 import sixhours.BED_LARGER
+import sixhours.BEFORE_HIS_WALL
 import sixhours.BEES_SPARED
 import sixhours.CONTROL_LARGER
 import sixhours.CROWN_LEANS
@@ -880,7 +881,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val turned = place.land.turned(place.latitude)
         val greenery = Greenery(plants, breeze, turned)
         breathe()
-        val feet = garden.things.mapNotNull { thing -> greenery.footOf(thing.kind)?.let { thing.id to it } }
+        // The flowers at his wall would hide the feet of whoever is on it.
+        val feet = if (spot == BEFORE_HIS_WALL) emptyList() else garden.things.mapNotNull { thing -> greenery.footOf(thing.kind)?.let { thing.id to it } }
         breathe()
         if (closed) return (feet.map { it.second } + plants).forEach { it.destroy(true) }
         // All of it in one frame: none of it stands about alone.

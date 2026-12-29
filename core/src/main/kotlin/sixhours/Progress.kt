@@ -10,6 +10,7 @@ private const val OWN = "own"
 private const val LETTER = "letter"
 private const val HIS_CHAIR = "chair"
 private const val PASSED = "days"
+private const val SHADOW = "shadow"
 
 /**
  * What the player has done so far. Gardens go by title, as in [save], so that a new one in the middle
@@ -29,6 +30,8 @@ data class Progress(
     val chair: Pair<Double, Double>? = null,
     /** In a garden without numbers that is [playing]: the wrong days, and words about the others, which Game.kt in the app writes and reads. */
     val days: Pair<Int, List<String>>? = null,
+    /** Who was found on the wall behind the house, after the last scene. */
+    val shadows: Set<OnHisWall> = emptySet(),
 ) {
     fun solvedIn(level: Level, moves: Int) = copy(best = best + (level.title to minOf(moves, best[level.title] ?: moves)))
 
@@ -50,7 +53,8 @@ data class Progress(
         (best.map { (title, moves) -> "$SOLVED $moves $title" } +
                 listOfNotNull(reached?.let { "$REACHED $it" }, playing?.let { (title, moves) -> "$PLAYING $moves $title" }) +
                 own?.save()?.lines()?.map { "$OWN $it" }.orEmpty() +
-                letters.map { "$LETTER $it" } + listOfNotNull(chair?.let { (x, z) -> "$HIS_CHAIR $x $z" }, days?.let { (n, words) -> (listOf(PASSED, n) + words).joinToString(" ") }))
+                letters.map { "$LETTER $it" } + listOfNotNull(chair?.let { (x, z) -> "$HIS_CHAIR $x $z" }, days?.let { (n, words) -> (listOf(PASSED, n) + words).joinToString(" ") }) +
+                shadows.map { "$SHADOW ${it.name}" })
             .joinToString("\n")
 
     companion object {
@@ -68,6 +72,7 @@ data class Progress(
                 letters = all(LETTER).filter { it.isNotBlank() }.toSet(),
                 chair = all(HIS_CHAIR).firstNotNullOfOrNull(::placeOnPlot),
                 days = all(PASSED).firstNotNullOfOrNull(::counted)?.let { (words, days) -> days to words.split(' ').filter { it.isNotEmpty() } },
+                shadows = all(SHADOW).mapNotNull { name -> OnHisWall.entries.find { it.name == name } }.toSet(),
             )
         }
     }

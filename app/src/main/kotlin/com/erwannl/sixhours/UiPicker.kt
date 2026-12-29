@@ -65,7 +65,8 @@ fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, o
         }
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             WayOn(SHORT_VISIT, Modifier.fillMaxWidth(), quiet = true) { onVisit?.invoke() }
-            LastSceneCard(knows = LAST_LETTER in game.found, Modifier.fillMaxWidth(), enabled = !opening) {
+            if (LAST_LETTER in game.found) EndingCards(game, Modifier.fillMaxWidth(), enabled = !opening, onClose)
+            else LastSceneCard(knows = false, Modifier.fillMaxWidth(), enabled = !opening) {
                 // The page says that it is on its way. It leaves the garden on the table as it is.
                 Visit.lookOut()
                 onClose()
