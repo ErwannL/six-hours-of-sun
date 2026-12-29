@@ -18,8 +18,10 @@ internal class StripLines(val words: Int, val dates: Int, val hour: Int, val sea
     val all = listOf(words, dates, hour, seat, back).filter { it > 0 }.let { it.sum() + gap * (it.size - 1) }
 }
 
-internal val ONE_DATE = StripLines(words = 52, dates = 0, hour = 76, seat = 76, back = 76, gap = 8)
-internal val TWO_DATES = StripLines(words = 52, dates = 50, hour = 64, seat = 52, back = 62, gap = 6)
+internal val ONE_DATE = StripLines(words = 60, dates = 0, hour = 76, seat = 76, back = 72, gap = 8)
+
+/** Whatever is pressed is at least 2.5 degrees high: 58 dots, from where the strip hangs. */
+internal val TWO_DATES = StripLines(words = 52, dates = 58, hour = 58, seat = 58, back = 58, gap = 6)
 
 /** The dates of a garden that has two, side by side on the strip. Each is a button and says whether all beds are happy then, as beside the table. */
 @Composable
@@ -35,8 +37,8 @@ internal fun StripDates(game: Game, high: Int, onDate: (Season) -> Unit) =
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Words(shortDate(season), 18, color = ink, weight = FontWeight.Bold)
-                Sketch(if (happy) CHECK else NOT_YET, Modifier.size(18.dp), ink)
+                Words(shortDate(season), 22, color = ink, weight = FontWeight.Bold)
+                Sketch(if (happy) CHECK else NOT_YET, Modifier.size(20.dp), ink)
             }
         }
     }

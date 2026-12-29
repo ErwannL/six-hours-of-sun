@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,17 +54,17 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, playing: Boolean, asked:
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {
-            Words(words, 20, color = if (game.solved) Leaf else BrassInk, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center)
+            StripLine(words, color = if (game.solved) Leaf else BrassInk)
         }
         if (dates) StripDates(game, high.dates, onDate)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            PlayHour(game, playing, onPlay, Modifier.weight(1f).height(high.hour.dp))
-            Tool(UNDO, "Undo", Modifier.width(68.dp).height(high.hour.dp), enabled = chair.canUndo || game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { if (chair.canUndo) chair.undo() else game.undo() }
+            PlayHour(game, playing, onPlay, Modifier.weight(1f).height(high.hour.dp), low = dates)
+            Tool(UNDO, "Undo", Modifier.width(68.dp).height(high.hour.dp), low = dates, enabled = chair.canUndo || game.previous?.let { game.garden.canGoBackTo(it, spot) } == true) { if (chair.canUndo) chair.undo() else game.undo() }
         }
         val bed by remember(spot) { derivedStateOf { game.garden.bedToTry(spot, asked()) } }
         if (chair.offered && asked() == null) SitInChair(onChair)
         else bed?.let { it.crop?.let { crop -> SeeItAs(crop, high.seat, enabled = game.sun.dayLength > 0) { onSit(it) } } }
-        Tool(BACK, "To the table", Modifier.fillMaxWidth().height(high.back.dp), primary = true, onClick = onBack)
+        WayOn("To the table", Modifier.fillMaxWidth().height(high.back.dp), BACK, onClick = onBack)
     }
 }
 
@@ -83,26 +84,31 @@ fun BedControl(game: Game, bed: Thing, playing: Boolean, onPlay: () -> Unit, onS
 @Composable
 internal fun Strip(gap: Int = ONE_DATE.gap, lines: @Composable ColumnScope.() -> Unit) =
     Column(
-        Modifier.width(216.dp).height(332.dp).page().padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.width(216.dp).height(332.dp).page(rules = 1).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(gap.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = lines,
     )
 
+/** One line to read on the strip. It has room for two of 17 letters. */
+@Composable
+internal fun StripLine(words: String, color: Color) =
+    Sentence(words, Modifier.fillMaxWidth(), color = color, weight = FontWeight.Bold, lines = 2, largest = 24, smallest = 20, align = TextAlign.Center)
+
 /** The hour, which is also what lets the day go by. On its own, so that nothing else is drawn again for every step of the sun. */
 @Composable
-internal fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier: Modifier) {
+internal fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier: Modifier, low: Boolean = false) {
     val can = game.sun.dayLength > 0
     val name = if (playing) "Stop" else "Play"
     Column(
-        modifier.height(76.dp).alpha(if (can) 1f else 0.45f).press(if (playing) name else "Play the day", enabled = can, onClick = onPlay),
+        modifier.height(76.dp).alpha(if (can) 1f else NOT_NOW).press(if (playing) name else "Play the day", enabled = can, onClick = onPlay),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Words(clock(game.hour), 32, weight = FontWeight.Bold, book = true)
+        Words(clock(game.hour), if (low) 26 else 32, weight = FontWeight.Bold, book = true)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Sketch(if (playing) STOP else PLAY, Modifier.size(22.dp), Ink)
-            Words(name, 18, weight = FontWeight.SemiBold)
+            Sketch(if (playing) STOP else PLAY, Modifier.size(if (low) 20.dp else 22.dp), Ink)
+            Words(name, if (low) 20 else 22, weight = FontWeight.SemiBold)
         }
     }
 }
@@ -114,10 +120,10 @@ private fun SeeItAs(crop: Crop, high: Int, enabled: Boolean, onClick: () -> Unit
 @Composable
 internal fun WayToSeat(name: String, inTwo: String, enabled: Boolean, high: Int = ONE_DATE.seat, onClick: () -> Unit) =
     Row(
-        Modifier.fillMaxWidth().height(high.dp).alpha(if (enabled) 1f else 0.45f).press(name, edge = Leaf, edgeWidth = 2.dp, enabled = enabled, onClick = onClick),
+        Modifier.fillMaxWidth().height(high.dp).alpha(if (enabled) 1f else NOT_NOW).press(name, edge = Leaf, edgeWidth = 2.dp, enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words(inTwo, 19, Modifier.weight(1f), color = Leaf, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+        Words(inTwo, 21, Modifier.weight(1f), color = Leaf, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
     }
 
 /** "See it as the" stands on a line of its own: what follows is as long as that. */

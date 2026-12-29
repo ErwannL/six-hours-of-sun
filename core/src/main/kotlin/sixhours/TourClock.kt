@@ -120,7 +120,7 @@ fun List<TourStep>.handAt(i: Int, seconds: Double): Ghost? {
 // ---------------------------------------------------------------- where its fingers are
 
 /** The buttons that it presses, from the middle of their page to the right and up, in dots: on the strip, and beside the table. */
-val SEE_IT_AS = 0.0 to -30.0
+val SEE_IT_AS = 0.0 to -36.0
 val STAND_UP = -41.0 to -114.0
 private val STEP_IN = 0.0 to -158.0
 

@@ -4,8 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import sixhours.APRIL
+import sixhours.CONTROL_AWAY
+import sixhours.CONTROL_LARGER
 import sixhours.Crop
 import sixhours.DECEMBER
+import sixhours.DOTS_PER_METRE
 import sixhours.JUNE
 import sixhours.LEVELS
 import sixhours.SEPTEMBER
@@ -61,14 +64,17 @@ class StripTest {
 
     @Test
     fun `the dates fit on the strip, which never grows`() {
-        // Its paper is 332 high, with a margin of 14.
-        assertEquals(listOf(304, 304), listOf(ONE_DATE.all, TWO_DATES.all))
-        // A line of so many dots takes 1.26 times that, and the drawings of the buttons are 18, 22 and 32 high.
+        // Its paper is 332 high, with a margin of 12.
+        assertEquals(listOf(308, 308), listOf(ONE_DATE.all, TWO_DATES.all))
+        // Fingers and rays need 2.5 degrees, and the letters of a label capitals of 0.6: what is read there is 0.85 m away.
+        fun degrees(dots: Double) = Math.toDegrees(dots / DOTS_PER_METRE * CONTROL_LARGER / CONTROL_AWAY)
+        for (high in listOf(ONE_DATE, TWO_DATES)) assertTrue(listOf(high.dates, high.hour, high.seat, high.back).filter { it > 0 }.all { degrees(it.toDouble()) >= 2.5 })
+        assertTrue(degrees(20 * CAPITALS) >= 0.6)
+        // A line of so many dots takes 1.26 times that, and the drawings of the dates are 20 high.
         fun line(size: Int) = size * 1.26
-        assertTrue(line(18) + 18 <= TWO_DATES.dates)
-        assertTrue(line(32) + maxOf(line(18), 22.0) <= TWO_DATES.hour)
-        assertTrue(line(19) * 2 <= TWO_DATES.seat && line(20) * 2 <= TWO_DATES.words)
-        assertTrue(32 + 3 + line(20) <= TWO_DATES.back)
+        assertTrue(line(22) + 20 <= TWO_DATES.dates)
+        assertTrue(line(26) + line(20) <= TWO_DATES.hour && line(32) + line(22) <= ONE_DATE.hour)
+        assertTrue(line(21) * 2 <= TWO_DATES.seat && line(20) * 2 <= TWO_DATES.words)
         assertEquals(listOf("1 April", "21 June", "21 Sep", "21 Dec"), listOf(APRIL, JUNE, SEPTEMBER, DECEMBER).map(::shortDate))
         assertEquals(3, LEVELS.count { it.seasons.size == 2 })
         assertTrue(LEVELS.none { it.seasons.size > 2 })
@@ -82,3 +88,6 @@ class StripTest {
         }
     }
 }
+
+/** The height of a capital, as a part of the size of its letters. */
+private const val CAPITALS = 0.71

@@ -27,13 +27,13 @@ import sixhours.Seen
 fun ChairControl(game: Game, chair: ChairInside, playing: Boolean, onPlay: () -> Unit, onStandUp: () -> Unit, onBack: () -> Unit) =
     Strip {
         Column(Modifier.fillMaxWidth().height(136.dp), Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            if (chair.thanked) return@Column Handwriting(CHAIR_THANKS, 24, Modifier.fillMaxWidth().height(136.dp))
+            if (chair.thanked) return@Column Handwriting(CHAIR_THANKS, 30, Modifier.fillMaxWidth().height(136.dp))
             val look by remember(chair) { derivedStateOf { chair.look } }
             val four by remember(chair) { derivedStateOf { abs(game.hour - CHAIR_HOUR) < 0.05 } }
             val seen = look ?: return@Column
             val hidden = seen.sun == Seen.HIDDEN || seen.sun == Seen.DOWN
-            Words(seen.words, 21, color = if (hidden) ShadeInk else BrassInk, weight = FontWeight.Bold, lines = 3, align = TextAlign.Center)
-            seen.more(four)?.let { Words(it, 19, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center) }
+            Words(seen.words, 22, color = if (hidden) ShadeInk else BrassInk, weight = FontWeight.Bold, lines = 3, align = TextAlign.Center)
+            seen.more(four)?.let { Words(it, 21, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center) }
         }
         PlayHour(game, playing, onPlay, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
