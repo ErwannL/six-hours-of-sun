@@ -76,11 +76,11 @@ suspend fun chairBehindPlayer(game: Game, scene: InsideScene) {
     scene.land.addChild(chair)
 }
 
-/** What the player wants, among the cards of the beds. */
+/** What the player wants, among the cards of the beds. It is not known how they fare while something is in hand. */
 @Composable
-fun SeatCard(shaded: Boolean, modifier: Modifier) =
+fun SeatCard(shaded: Boolean?, modifier: Modifier) =
     Row(
-        modifier.fillMaxWidth().bedCard(shaded).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().bedCard(shaded == true).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -89,7 +89,8 @@ fun SeatCard(shaded: Boolean, modifier: Modifier) =
             Words("You, in your chair", 24, weight = FontWeight.Bold, book = true)
             Words("ask for shade at noon", 22, color = InkSoft)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (shaded == null) Words(NOT_NOW_SAID, 28, color = InkSoft, weight = FontWeight.Bold)
+        else Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Sketch(if (shaded) CHECK else SUN, Modifier.size(24.dp), if (shaded) Leaf else Rust)
             Words(if (shaded) "in the shade" else "in the sun", 22, color = if (shaded) Leaf else Rust, weight = FontWeight.Bold)
         }

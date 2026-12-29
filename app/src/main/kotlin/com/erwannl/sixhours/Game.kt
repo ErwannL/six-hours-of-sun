@@ -215,6 +215,9 @@ class Game {
     /** Whether the player has ever been in the place of a bed. Until then a solved garden offers it: see [bedToOffer]. */
     var satInBed by mutableStateOf(false)
 
+    /** Whether the player has ever turned the table. Until then the page says how, in the first two gardens. */
+    var turnedTable by mutableStateOf(false)
+
     /** The bed whose place the page offers when all are happy, once. With two dates there is no room for it. */
     val bedToOffer: Thing?
         get() = if (satInBed || touring || own || !solved || level.seasons.size > 1 || sun.dayLength == 0.0) null else garden.beds.firstOrNull { it.crop != null }
@@ -239,7 +242,8 @@ class Game {
 
     /** The garden was solved just now, and she writes back. */
     fun answerComes() {
-        answering = solved && letter != null
+        // On a short visit the page says what is next, and no letter lies over it.
+        answering = solved && letter != null && !visiting
     }
 
     fun openLetter() {
@@ -314,6 +318,7 @@ class Game {
         val tableTurn: Float,
         val saved: String,
         val progress: String,
+        val byHand: Boolean,
     )
 
     /** The player's game, while the tour plays with this one. */
@@ -321,6 +326,10 @@ class Game {
 
     val touring
         get() = kept != null
+
+    /** Whether it is the player who plays meanwhile: see [ShortVisit]. */
+    val visiting
+        get() = kept?.byHand == true
 
     /** Where the father's chair was given its shade, if it was. See FathersChair.kt. */
     val chairPlace: Pair<Double, Double>?
@@ -337,12 +346,12 @@ class Game {
     val page
         get() = if (touring) -1 - levelIndex else levelIndex
 
-    /** Puts the player's game aside. Whatever happens until [endTour] leaves no trace, not even in [saved] and [progress]. */
-    fun startTour() {
+    /** Puts the player's game aside, for a tour or, [byHand], for a short visit. Whatever happens until [endTour] leaves no trace, not even in [saved] and [progress]. */
+    fun startTour(byHand: Boolean = false) {
         if (touring) return
         // Something in hand is put down first, as when the table closes.
         if (inHand != null) release()
-        kept = Kept(levelIndex, mine, done, season, history, dayCount, putAway, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress())
+        kept = Kept(levelIndex, mine, done, season, history, dayCount, putAway, hint, placeShown, reading, answering, hour, tableTurn, saved(), progress(), byHand)
         // It waits with the rest of the player's game.
         putLetterAway()
     }

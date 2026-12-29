@@ -61,7 +61,7 @@ val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, onTour: (() -> Unit)? = null, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, onTour: (() -> Unit)? = null, onVisit: (() -> Unit)? = null, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
@@ -97,9 +97,9 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                 // After the last letter the way leads to the player's own garden.
                 if (game.own) picking = false
             }
-            else if (picking) Picker(game, opening, onTour, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
+            else if (picking) Picker(game, opening, onTour, onVisit, onLetters = { book = game.found.find { it == game.letter } ?: game.found.lastOrNull() }) { picking = false }
             else {
-                Header(game, bare = steps.inGarden, opening, onTour, onStepInside) { picking = true }
+                Header(game, bare = steps.inGarden, opening, onTour, onVisit, onStepInside) { picking = true }
                 if (steps.inGarden) {
                     FirstLesson(steps, Modifier.weight(1f))
                     return@Column
@@ -159,6 +159,7 @@ private fun Header(
     bare: Boolean,
     opening: Boolean,
     onTour: (() -> Unit)?,
+    onVisit: (() -> Unit)?,
     onStepInside: (() -> Unit)?,
     onPick: () -> Unit,
 ) =
@@ -180,6 +181,7 @@ private fun Header(
         }
         if (bare) {
             // At the very first start, beside the first lesson: whoever wants to play just goes on.
+            onVisit?.let { TakeVisit(it) }
             onTour?.let { WatchTour(it) }
             return@Row
         }
@@ -251,7 +253,7 @@ private fun SeasonTabs(game: Game) {
 private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
     val shown = season == game.season
     val beds = game.level.garden.beds.size
-    val happy = game.happy.count { it.first == season } == beds
+    val happy = game.happy.count { it.first == season } == beds && !game.placing
     val ink = if (shown) PaperLight else Ink
     Row(
         modifier.height(TARGET).press(season.label, paper = if (shown) Ink else PaperLight) { game.show(season) },
@@ -260,7 +262,7 @@ private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
     ) {
         Sketch(if (happy) CHECK else NOT_YET, Modifier.size(22.dp), ink)
         Words(season.label, 22, color = ink, weight = FontWeight.Bold)
-        Words(if (happy) "happy" else "not yet", 22, color = ink)
+        Words(if (game.placing) NOT_NOW_SAID else if (happy) "happy" else "not yet", 22, color = ink)
     }
 }
 
@@ -279,9 +281,9 @@ fun ColumnScope.Beds(game: Game, onSit: (Thing) -> Unit = {}) =
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             beds.forEach { (bed, day) ->
                 if (game.uncounted) bed.crop?.let { UncountedCard(it, game.fares(bed), Modifier.height(height)) { onSit(bed) } }
-                else BedCard(bed, day, game.sun, shown, { game.hour }, detail, Modifier.height(height))
+                else BedCard(bed, day, game.sun, shown, { game.hour }, detail, Modifier.height(height), waits = game.placing)
             }
-            if (game.level.seat != null) SeatCard(game.seatShaded, Modifier.height(height))
+            if (game.level.seat != null) SeatCard(game.seatShaded.takeUnless { game.placing }, Modifier.height(height))
         }
     }
 
@@ -310,7 +312,8 @@ private fun Tools(game: Game) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (game.canUndo) SmallTool(UNDO, "Undo") { game.undo() }
         if (changed) SmallTool(PUT_BACK, "Reset") { game.restart() }
-        if (changed || game.canUndo) Spacer(Modifier.weight(1f))
+        // Once the table has been turned nobody has to say how, and after two gardens there is enough to read.
+        if (changed || game.canUndo || game.turnedTable || game.levelIndex > 1) Spacer(Modifier.weight(1f))
         else {
             Sketch(TURN, Modifier.padding(start = 6.dp).size(28.dp), InkSoft)
             Words("Pull the edge to turn the table", 22, Modifier.weight(1f), color = InkSoft)

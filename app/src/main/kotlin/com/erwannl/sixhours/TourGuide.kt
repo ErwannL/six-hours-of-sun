@@ -3,7 +3,6 @@ package com.erwannl.sixhours
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import kotlin.math.roundToInt
@@ -93,11 +92,7 @@ interface TourGarden {
  * Plays [TOUR] in the real game, on the table and in the full-size garden, and knows where it is on the way
  * from one to the other. The player's own game waits in [Game] until [tidyUp].
  */
-class TourGuide(private val game: Game) {
-    /** Whether the tour goes on. The game is only the player's again after [tidyUp]. */
-    var on by mutableStateOf(false)
-        private set
-
+class TourGuide(game: Game) : Guide(game) {
     private var clock = TourClock()
 
     /** The step on show, for whoever draws its words. */
@@ -114,10 +109,6 @@ class TourGuide(private val game: Game) {
     /** Asked for on the command line, to film the tour without a hand on the button. */
     var wanted = false
 
-    /** Whether it is the tour, not the player, that asked for the full-size garden. */
-    var entering = false
-        private set
-
     fun start() {
         if (on) return
         game.startTour()
@@ -128,30 +119,10 @@ class TourGuide(private val game: Game) {
     }
 
     /** Ends the tour. Whoever plays it lets go, and the garden on the table is the player's again. */
-    fun stop() {
+    override fun stop() {
         clock.stop()
-        on = false
+        super.stop()
     }
-
-    /** Gives the game back to the player, as it was. */
-    fun tidyUp() {
-        stop()
-        game.endTour()
-    }
-
-    /** To be told whenever the full-size garden is asked for. */
-    fun steppingInside() {
-        entering = on
-    }
-
-    /** To be told when the way in has come to an end: from now on nothing waits for a tour that is over. */
-    fun steppedBack() {
-        if (!on) entering = false
-    }
-
-    /** Whether the full-size garden was asked for by a tour that is over. */
-    val calledOff
-        get() = entering && !on
 
     /** Plays on as far as the steps on the table go. */
     suspend fun playOnTable(table: TourTable) = coroutineScope {
