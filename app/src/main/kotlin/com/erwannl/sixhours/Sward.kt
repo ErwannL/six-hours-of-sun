@@ -95,15 +95,19 @@ class Sward(private val grass: IntArray, private val side: Int, private val map:
         }
     }
 
-    /** Paints the rows [from] until [until] into [picture]. */
-    fun paint(picture: Bitmap, from: Int, until: Int) {
+    /** Paints the rows [from] until [until] into [picture]. It has a [rest] now and then, for as long as that takes. */
+    suspend fun paint(picture: Bitmap, from: Int, until: Int, rest: suspend () -> Unit) {
         val row = IntArray(dots)
         for (y in from until until) {
+            if (y % ROWS == 0) rest()
             row(y, row)
             picture.setPixels(row, 0, dots, 0, y, dots, 1)
         }
     }
 }
+
+/** So many rows are painted before a rest. */
+private const val ROWS = 32
 
 /** As many strips of lawn are painted side by side. */
 private const val STRIPS = 4
@@ -132,13 +136,13 @@ class Greenkeeper(context: Context) {
     /** The same lanes, patches and worn places in the same colours, and only its blades are blurred. */
     suspend fun quickly(garden: Garden, map: SunMap) = paint(garden, map, QUICK)
 
-    suspend fun paint(garden: Garden, map: SunMap, wide: Int = FINEST): Bitmap {
+    suspend fun paint(garden: Garden, map: SunMap, wide: Int = FINEST, rest: suspend () -> Unit = {}): Bitmap {
         val picture = Bitmap.createBitmap(wide, wide, Bitmap.Config.ARGB_8888)
         val grass = if (wide == FINEST) dots else if (wide == FINE) half else quarter
         coroutineScope {
             for (strip in 0 until STRIPS) {
                 launch(Dispatchers.Default) {
-                    Sward(grass, side * wide / FINEST, map, garden, wide).paint(picture, wide * strip / STRIPS, wide * (strip + 1) / STRIPS)
+                    Sward(grass, side * wide / FINEST, map, garden, wide).paint(picture, wide * strip / STRIPS, wide * (strip + 1) / STRIPS, rest)
                 }
             }
         }
@@ -202,14 +206,14 @@ class FineLawn(val garden: Garden, val sun: Sun, val texture: TextureResource, v
 class LawnAhead {
 
     private val oneAtATime = Mutex()
+    private val oneKeeper = Mutex()
     private var keeper: Greenkeeper? = null
     private var last: FineLawn? = null
     private var small: Lawn? = null
     private val oneSmall = Mutex()
 
-    suspend fun keeper(context: Context) = oneAtATime.withLock { withContext(Dispatchers.Default) { hire(context) } }
-
-    private fun hire(context: Context) = keeper ?: Greenkeeper(context).also { keeper = it }
+    /** Whoever needs the quick picture does not wait until a fine one is painted. */
+    suspend fun keeper(context: Context) = oneKeeper.withLock { keeper ?: withContext(Dispatchers.Default) { Greenkeeper(context) }.also { keeper = it } }
 
     /** For the table, which needs nothing else from here. */
     suspend fun onTable(context: Context): Lawn =
@@ -220,16 +224,25 @@ class LawnAhead {
     /** The one for [garden] on the day of [sun], if it is there already. Beds cast no shadow: they may have moved since. */
     fun ready(garden: Garden, sun: Sun) = last?.takeIf { it.garden.casting == garden.casting && it.sun === sun && it.texture.valid }
 
-    /** The same, painted now if it is not, or has fewer dots than are [wide]. */
-    suspend fun paint(context: Context, garden: Garden, sun: Sun, wide: Int): FineLawn =
+    /**
+     * The same, painted now if it is not, or has fewer dots than are [wide]. That is asked again before the headset gets
+     * it: somebody may have stepped into the garden meanwhile, and the finest would hold them up for half a second. It
+     * [rest]s when that is wanted, between two rows and before it is handed over.
+     */
+    suspend fun paint(context: Context, garden: Garden, sun: Sun, wide: () -> Int, rest: suspend () -> Unit): FineLawn =
         oneAtATime.withLock {
-            ready(garden, sun)?.let { if (it.wide >= wide) return it }
-            val picture = withContext(Dispatchers.Default) { hire(context).paint(garden, Visit.light.of(garden, sun), wide) }
+            ready(garden, sun)?.let { if (it.wide >= wide()) return it }
+            val keeper = keeper(context)
+            val dots = wide()
+            val painted = withContext(Dispatchers.Default) { keeper.paint(garden, Visit.light.of(garden, sun), dots, rest) }
+            rest()
+            val most = wide()
+            val picture = if (most >= dots) painted else withContext(Dispatchers.Default) { Bitmap.createScaledBitmap(painted, most, most, true) }.also { if (it !== painted) painted.recycle() }
             // To copy it takes seconds too.
             val texture = notLost { TextureResource.create(picture) }
             texture.toGlobal()
             last?.newer()
-            FineLawn(garden, sun, texture, wide).also { last = it }
+            FineLawn(garden, sun, texture, picture.width).also { last = it }
         }
 }
 

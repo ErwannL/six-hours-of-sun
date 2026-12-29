@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import java.util.concurrent.CountDownLatch
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,9 +19,29 @@ class WayInTest {
     fun `the table answers the press in its first frame`() {
         assertTrue(bloom(0f) > 0.25f)
         assertEquals(WAY_IN, bloom(0.3f), 1e-6f)
-        assertEquals(WAY_IN, bloom(20f), 1e-6f)
         val steps = (0..30).map { bloom(it / 60f) }
         assertTrue(steps.zipWithNext().all { (a, b) -> b - a in 0f..0.05f })
+    }
+
+    @Test
+    fun `the light of a table that waits longer never stands still, and never leaps`() {
+        val steps = (0..20 * 60).map { bloom(it / 60f) }
+        assertTrue(steps.all { it in 0.3f..WAY_IN + 1e-6f })
+        assertTrue(steps.drop(20).zipWithNext().all { (a, b) -> abs(b - a) < 0.02f })
+        for (second in 1..19) assertTrue(steps.subList(second * 60, second * 60 + 60).distinct().size > 3, "second $second")
+        // Not in every frame either.
+        assertTrue(steps.zipWithNext().count { (a, b) -> a != b } < steps.size / 2)
+    }
+
+    @Test
+    fun `the land that the headset gets to know before it grows is hidden in the soil`() {
+        for (place in LEVELS.map { it.place }.distinct()) for (file in listOf(MEADOW, place.country, place.border)) {
+            for (part in ModelFile(file).parts.filter { file == place.border || it.name in COUNTRY }) {
+                val corners = ModelFile(file).corners(part.name)
+                assertTrue(corners.maxOf { (x, _, z) -> maxOf(abs(x), abs(z)) } * IN_SOIL < EDGING, "$file ${part.name} is too wide")
+                assertTrue(corners.maxOf { (_, y, _) -> abs(y) } * IN_SOIL < SOIL_DEEP / 2, "$file ${part.name} is too high")
+            }
+        }
     }
 
     @Test

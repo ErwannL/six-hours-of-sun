@@ -31,13 +31,15 @@ import sixhours.Style
 import sixhours.Thing
 
 /** How long each step of something takes, in the log: a run on a headset then shows where the time goes. */
-class Steps(private val what: String) {
+class Steps(private val what: String, private val frames: Boolean = false) {
     private val start = SystemClock.elapsedRealtime()
     private var last = start
 
     fun done(step: String) {
         val now = SystemClock.elapsedRealtime()
-        Log.i(LOG, "$what: $step, ${now - last} ms, ${now - start} ms in all")
+        // Of the table and of the garden, whichever was held up for longer.
+        val held = if (frames && FrameMeter.on) ", longest frame ${FrameMeter.takeLongest()} ms" else ""
+        Log.i(LOG, "$what: $step, ${now - last} ms, ${now - start} ms in all$held")
         FrameMeter.lastStep = "$what: $step"
         last = now
     }

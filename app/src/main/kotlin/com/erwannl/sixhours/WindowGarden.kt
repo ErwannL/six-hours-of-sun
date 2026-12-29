@@ -124,7 +124,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val hand = remember { WindowHand(game, scene, window) { story.part } }
     val sounds = remember {
         val spot = scene.spot
-        Sounds(scene.land, still = scene.root, metre = 1f, score = Vec(spot.x, 5.0, spot.z).metres(), effects = LAST_EFFECTS, ear = Vec(spot.x, EYE_HEIGHT, spot.z), gust = scene::gust)
+        Sounds(scene.land, still = scene.root, metre = 1f, score = Vec(spot.x, 5.0, spot.z).metres(), effects = LAST_EFFECTS, ear = Vec(spot.x, EYE_HEIGHT, spot.z), gust = scene::gust, mayLoad = { Visit.arrived })
     }
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()

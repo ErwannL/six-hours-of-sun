@@ -76,6 +76,8 @@ class Sounds(
     private var ear: Vec? = null,
     private val calm: () -> Boolean = { true },
     private val gust: (() -> Double)? = null,
+    /** Whether a frame may be held up now for a sound. */
+    private val mayLoad: () -> Boolean = { !Visit.onTheWay && if (Visit.inside) Visit.arrived else Visit.tableStands },
 ) {
     private class Player(val source: Entity, val player: AudioPlayerController) {
         var volume = 0f
@@ -115,12 +117,12 @@ class Sounds(
      * A game without sound is still a game, so a sound that cannot be loaded is only left out.
      *
      * Each one holds the main thread for a sixth of a second in the emulator, and so every picture too. So nothing
-     * is loaded before the player sees a garden: then the score, and the rest with [glide].
+     * is loaded before the player sees a garden, nor while one grows around them: then the score, and the rest with [glide].
      */
     suspend fun load() {
         val steps = Steps("sounds")
         // However long that takes: a garden that comes slowly needs all the memory there is.
-        while (!(if (Visit.inside) Visit.arrived else Visit.tableStands)) delay(100)
+        while (!mayLoad()) delay(100)
         fetch(SCORE)
         ready = true
         if (on) startScore()
@@ -152,6 +154,7 @@ class Sounds(
         for (name in names) {
             // A few frames between two sounds, or the garden stands still all the while.
             delay(BREATH)
+            while (!mayLoad()) delay(100)
             try {
                 val resource = recording(name)
                 val source = Entity()
