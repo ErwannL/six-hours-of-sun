@@ -387,7 +387,7 @@ fun sixHours(scope: SpatialAppScope) =
     }
 
 /** The activity that shows this, or none. */
-private tailrec fun Context.activity(): Activity? =
+internal tailrec fun Context.activity(): Activity? =
     when (this) {
         is Activity -> this
         is ContextWrapper -> baseContext.activity()

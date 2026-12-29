@@ -113,6 +113,9 @@ class Sounds(
     /** The birds and the bees fall quiet in the shade. */
     var shaded = false
 
+    /** The same while the player's own hand takes the light of a bed. */
+    var underHand = false
+
     /**
      * A game without sound is still a game, so a sound that cannot be loaded is only left out.
      *
@@ -194,7 +197,7 @@ class Sounds(
             for (name in SCORE) voices[name]?.let { glide(it, (goals[name] ?: 0f) * music) }
             for ((name, life) in LIFE) {
                 val voice = voices[name] ?: continue
-                val shade = if (shaded && life !in BOLD) SUNK else 1f
+                val shade = if ((shaded || underHand) && life !in BOLD) SUNK else 1f
                 val goal = (goals[name] ?: 0f) * shade * voice.near * if (life == Voice.WIND) wind() else 1f
                 if (life.rests != null) takeTurns(life, voice, goal)
                 // The score plays on unheard, to stay in time. A bee just comes and goes.

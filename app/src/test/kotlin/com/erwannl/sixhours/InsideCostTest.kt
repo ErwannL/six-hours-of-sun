@@ -2,6 +2,7 @@ package com.erwannl.sixhours
 
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import sixhours.ARM_PIECES
 import sixhours.Kind
 import sixhours.LEVELS
 import sixhours.arrival
@@ -33,8 +34,9 @@ class InsideCostTest {
             val props = level.garden.propsAround(spot, Sun(level.place.latitude, level.seasons[0].dayOfYear)).sumOf { triangles(it.prop.name.lowercase()) }
             // The father's chair comes with the answer of one garden, and is reckoned everywhere.
             val chair = triangles("chair")
-            // Never drawn itself, but it throws a shadow.
-            val player = triangles(PLAYER)
+            // Never drawn itself, but it throws a shadow. Its arms hang, or others move in their place.
+            val arms = ModelFile(PLAYER).parts.filter { it.name.startsWith("arm_") }.sumOf { it.triangles }
+            val player = triangles(PLAYER) - arms + maxOf(arms, 2 * ARM_PIECES * triangles(ARM_PIECE))
             val animals = triangles("robin") + 3 * triangles("bee") + triangles("cat") + triangles("hedgehog")
             // The meadow that spreads while the garden grows is gone when all the rest is there.
             val around = ModelFile(MEADOW).atRest + triangles(level.place.country)

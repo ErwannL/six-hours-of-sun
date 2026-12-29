@@ -28,7 +28,7 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | `visitors.py` | who comes by in each place: `visitor_toulon` and five more (`python3 visitors.py`) |
 | `animals.py` | robin, cat, hedgehog, bee |
 | `hand.py` | the hand of light that shows the first garden, in metres of the room. Its shade is in its picture coordinates, so it needs no picture |
-| `player.py` | the player, of whom only the shadow is ever seen (`python3 player.py look.png` also draws it under three suns) |
+| `player.py` | the player, of whom only the shadow is ever seen (`python3 player.py look.png` also draws it under three suns), and `arm.glb`, the piece that its moving arms are made of |
 | `window.py`, `figures.py` | the last scene: who is seen behind the curtain, his shadow, the kitchen with its light, four tomatoes and one in a pot (`python3 window.py`, about fifteen minutes) |
 | `table.py` | the twins in the folder `table`: the same shapes with pictures as fine as the table shows them |
 

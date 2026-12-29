@@ -52,8 +52,11 @@ fun sizeUnder(tall: Double, sun: Vec): Double {
     return if (long <= LONGEST_SHADOW) 1.0 else LONGEST_SHADOW / long
 }
 
-/** Where the figure stands in the garden, its [turn] as [facing] has it, and its size: so many times as [wide] and as [tall] as it was made. */
-data class Figure(val at: Vec, val turn: Double, val wide: Double, val tall: Double)
+/**
+ * Where the figure stands in the garden, its [turn] as [facing] has it, and its size: so many times as [wide] and as [tall] as it
+ * was made. [size] is how much of the player it shows: all of them, but under a low sun, and while it comes or goes.
+ */
+data class Figure(val at: Vec, val turn: Double, val wide: Double, val tall: Double, val size: Double = 1.0)
 
 /** Who throws the player's shadow. */
 class OwnShadow {
@@ -83,7 +86,7 @@ class OwnShadow {
         val high = eyes.y.coerceIn(FIGURE_EYES) / EYE_HEIGHT
         val size = softly(there) * sizeUnder(FIGURE_TALL * high, sun)
         // Whoever crouches or is small is not as thin as they are short.
-        val next = if (size < STILL_SIZE) null else Figure(at!!, turn, size * (1 + high) / 2, size * high)
+        val next = if (size < STILL_SIZE) null else Figure(at!!, turn, size * (1 + high) / 2, size * high, size)
         if (next == null || shown?.isLike(next) != true) shown = next
         return shown
     }
