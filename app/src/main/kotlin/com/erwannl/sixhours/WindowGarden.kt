@@ -78,6 +78,9 @@ private const val OPEN = 0.7
 /** How long the table has to go behind the closed sky, in milliseconds. */
 private const val TABLE_GOES = 450L
 
+/** The longest that the sky stays closed because the country is still on its way, in milliseconds. */
+private const val COUNTRY_COMES = 5000L
+
 /** After so many seconds without a hand the day goes on by itself. */
 private const val HANDS_OFF = 1.2f
 
@@ -227,7 +230,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         scene.land.enabled = true
         delay(TABLE_GOES)
         // The country may still be on its way, and nobody shall see the garden without it.
-        withTimeoutOrNull(LAND_WAITS) { while (!scene.landed) withFrameNanos {} }
+        withTimeoutOrNull(COUNTRY_COMES) { while (!scene.landed) withFrameNanos {} }
         repeat(3) { withFrameNanos {} }
         animate(OPEN) { scene.sky.cover(1 - it.toFloat()) }
         scene.arrive()

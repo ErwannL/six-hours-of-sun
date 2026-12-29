@@ -54,7 +54,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BedDay
 import sixhours.CHAIR
 import sixhours.Celebrations
@@ -69,6 +68,7 @@ import sixhours.Thing
 import sixhours.Vec
 import sixhours.bedToTry
 import sixhours.behind
+import sixhours.landHoldsUp
 import sixhours.leavesRoom
 import sixhours.until
 
@@ -90,8 +90,8 @@ private const val ARM = 0.9f
 /** The table stays until the garden that rises from it hides it. Before that, the player would see an empty room. */
 private const val TABLE_GOES = 1300L
 
-/** The longest that the small garden waits for its country before it grows, in milliseconds. */
-internal const val LAND_WAITS = 5000L
+/** How long a picture of the sky stays while the sun is pulled, in milliseconds. */
+private const val AIR_RESTS = 60L
 
 /**
  * How long the garden takes to stand upright, and to grow, in seconds. The way back is shorter, but no faster than a
@@ -135,7 +135,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val sounds = remember {
         // The music has no place of its own here, so it comes from above.
         val above = Vec(spot.x, 5.0, spot.z).metres()
-        Sounds(scene.land, still = scene.root, metre = 1f, score = above, ear = Vec(spot.x, EYE_HEIGHT, spot.z), calm = { scene.atRest }, gust = scene::gust)
+        Sounds(scene.land, still = scene.root, metre = 1f, score = above, ear = Vec(spot.x, EYE_HEIGHT, spot.z), calm = { scene.atRest }, gust = scene::gust, quiet = scene::quietMoment)
     }
     val thieves = remember { InsideThieves(game, scene) }
     val chair = remember { ChairInside(game, scene) }
@@ -264,11 +264,14 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         if (!met.isCompleted) {
             // It stands before the player, small and upright, and has its petals until there is a country to grow into.
             if (!scene.landed) scene.celebrate()
-            withTimeoutOrNull(LAND_WAITS) {
-                // The meadow comes long before the rest of the country, and spreads for as long as that takes.
-                while (!scene.landed && !scene.hasMeadow) withFrameNanos {}
-                val start = withFrameNanos { it }
-                while (!met.isCompleted) scene.waitInMeadow((withFrameNanos { it } - start) / 1e9)
+            // The meadow comes long before the rest of the country, and spreads for as long as that takes. Land that comes
+            // later still grows out of the ground around the player: see [InsideScene.addCountry].
+            val start = withFrameNanos { it }
+            var spreads: Long? = null
+            var now = start
+            while (landHoldsUp(scene.landed, met.isCompleted, (now - start) / 1e9)) {
+                now = withFrameNanos { it }
+                if (scene.hasMeadow) scene.waitInMeadow((now - (spreads ?: now.also { spreads = it })) / 1e9)
             }
             Visit.steps.done(if (scene.landed) "the land is there" else "the land comes later")
         }
@@ -321,13 +324,19 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) {
         snapshotFlow { dawn.sun ?: game.sun.direction(game.hour) }
             .conflate()
-            .collect { if (scene.sky.needsAir(it)) scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }, it) }
+            .collect {
+                if (!scene.sky.needsAir(it)) return@collect
+                scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }, it)
+                // Each is a new picture for the headset, and the light around the sun goes with it in every frame. The last one always comes.
+                delay(AIR_RESTS)
+            }
     }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
+            game.readHour(seconds.toDouble(), pages = !holding && !game.holding && !chair.held)
             scene.tick(seconds)
             thieves.tick(seconds)
             chair.tick(seconds)
@@ -432,6 +441,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
     }
     LaunchedEffect(holding || playing) { scene.sunMoves = holding || playing }
+    LaunchedEffect(holding) { scene.sunHeld = holding }
     LaunchedEffect(holding || playing, seat.bed) {
         // The page says it to somebody in a bed: over there the sign would hang before roofs that hide the sun.
         if (seat.bed != null) return@LaunchedEffect scene.showHour(false)
@@ -534,8 +544,8 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, WORDS_WIDTH, LARGE_LETTERS) }
-            AttachmentPanel(HOUR) { HourSign { game.hour } }
-            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot) { hands.bed == bed.id } } } }
+            AttachmentPanel(HOUR) { HourSign { game.hourRead } }
+            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot, hour = { if (aside.hides(bed.id)) game.hourOnPage else game.hourRead }) { hands.bed == bed.id } } } }
             if (asks) AttachmentPanel(HANDS) { Box(Modifier.fades { aside.seen }) { HandsQuestion(hands::answer) } }
             thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
         },
@@ -556,13 +566,13 @@ internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
 
 /** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */
 @Composable
-private fun BedSign(game: Game, id: String, spot: Spot, underHand: () -> Boolean) {
+private fun BedSign(game: Game, id: String, spot: Spot, hour: () -> Double, underHand: () -> Boolean) {
     val bed = game.garden.things.firstOrNull { it.id == id } ?: return
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
     // In tenths of an hour: the sign is only drawn again when a number on it changes.
-    val soFar by remember(day) { derivedStateOf { oneDigit(day.until(game.hour, game.sun)) } }
-    val lit by remember(bed) { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(game.hour)) } }
+    val soFar by remember(day) { derivedStateOf { oneDigit(day.until(hour(), game.sun)) } }
+    val lit by remember(bed) { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(hour())) } }
     // Where nobody sees the bed, the sign hangs before what hides it, and has to say so.
     val behind = remember(game.garden) { game.garden.behind(spot, bed)?.let { "behind the ${it.label.lowercase()}" } }
     // The hours do not change for it: the rules know nothing of hands.

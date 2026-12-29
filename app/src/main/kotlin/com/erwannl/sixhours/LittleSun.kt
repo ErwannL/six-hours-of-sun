@@ -45,6 +45,7 @@ class LittleSun {
     val ball = ball(RADIUS, gold)
     private val halo = Entity()
     private var direction = Vec(0.0, 1.0, 0.0)
+    private var sight: Vec? = null
     private var room = 1f
     private var size = 1f
 
@@ -62,9 +63,11 @@ class LittleSun {
     fun show(direction: Vec, stand: Stand) {
         this.direction = direction
         ball.position = direction.onArc()
-        halo.quaternion = lightTowards(stand.sight)
+        // It only turns when the table does.
+        if (stand.sight != sight) halo.quaternion = lightTowards(stand.sight)
+        sight = stand.sight
+        // As wide as that leaves it: with the next breath, in the same frame.
         room = (glowRadius(direction, stand) / GLOW_RADIUS).toFloat()
-        spread(1f)
     }
 
     /** Swells a little in the hand. */
@@ -85,6 +88,7 @@ class LittleSun {
 
     /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. */
     fun colour(clear: Float) {
+        repeat(3) { Told.one() }
         gold.setBaseColor(Color4(1f, 0.58f + 0.17f * clear, 0.15f + 0.20f * clear, 1f))
         light.setBaseColor(Color4(1f, 0.56f + 0.19f * clear, 0.20f + 0.38f * clear, 1f))
         veil.setBaseColor(Color4(1f, 0.53f + 0.19f * clear, 0.12f + 0.08f * clear, 1f))

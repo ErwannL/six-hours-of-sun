@@ -190,7 +190,7 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
             if (secret) return@Canvas if (fares == Mood.HAPPY) tick() else if (fares != null) droop() else Unit
             arc(Coming, 0f, day.hours.toFloat(), 0.36f, 0.085f)
             // Read while drawing: a sun on the move then only redraws, and lays out nothing.
-            arc(Sunny, 0f, day.until(game.hour, game.sun).toFloat(), 0.36f, 0.085f)
+            arc(Sunny, 0f, day.until(game.hourRead, game.sun).toFloat(), 0.36f, 0.085f)
             // Where the day ends up, to hold against the green band.
             arc(Print, day.hours.toFloat() - 0.07f, day.hours.toFloat() + 0.07f, 0.385f, 0.15f)
             if (happy) tick() else droop()

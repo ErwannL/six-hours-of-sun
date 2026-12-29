@@ -33,6 +33,7 @@ import sixhours.Thing
 import sixhours.Vec
 import sixhours.Voice
 import sixhours.Wind
+import sixhours.isHeard
 import sixhours.musicHeard
 import sixhours.nearness
 import sixhours.windHeard
@@ -78,9 +79,14 @@ class Sounds(
     private val gust: (() -> Double)? = null,
     /** Whether a frame may be held up now for a sound. */
     private val mayLoad: () -> Boolean = { !Visit.onTheWay && if (Visit.inside) Visit.arrived else Visit.tableStands },
+    /** Waits for a moment in which nobody notices that a picture stands still, one for each part of the score. Without it the score comes first. */
+    private val quiet: (suspend () -> Unit)? = null,
 ) {
     private class Player(val source: Entity, val player: AudioPlayerController) {
         var volume = 0f
+
+        /** The volume that the player was last told: see [isHeard]. */
+        var told = -1f
         var playing = false
 
         /** What the distance leaves of it. */
@@ -99,6 +105,9 @@ class Sounds(
     private var goals = emptyMap<String, Float>()
     private var on = false
     private var ready = false
+
+    /** Whether all of the score is here. Its parts have to begin together. */
+    private var scored = false
     private var hushedUntil = 0L
     private var hush = HUSHED
 
@@ -126,16 +135,24 @@ class Sounds(
         val steps = Steps("sounds")
         // However long that takes: a garden that comes slowly needs all the memory there is.
         while (!mayLoad()) delay(100)
-        fetch(SCORE)
         ready = true
+        if (quiet == null) loadScore(steps)
+    }
+
+    private suspend fun loadScore(steps: Steps) {
+        fetch(SCORE, quiet)
+        scored = true
         if (on) startScore()
         steps.done("score")
     }
 
     private suspend fun loadTheRest() {
         waitUntil { !Visit.models.busy && calm() && !Memory.short }
-        // What the hand does comes first: the birds can wait, a silent knock cannot.
-        fetch(effects)
+        coroutineScope {
+            if (quiet != null) launch { loadScore(Steps("music")) }
+            // What the hand does comes first: the birds can wait, a silent knock cannot.
+            fetch(effects)
+        }
         Log.i(LOG, "sounds ready: ${voices.size} of ${effects.size + SCORE.size}")
         // Another garden may be in another country. Nobody waits for its birds, and a hand on the date may still go on.
         here.collectLatest { them ->
@@ -153,13 +170,16 @@ class Sounds(
         withTimeoutOrNull(LONGEST_WAIT) { while (!so()) delay(100) }
     }
 
-    private suspend fun fetch(names: List<String>) {
+    private suspend fun fetch(names: List<String>, wait: (suspend () -> Unit)? = null) {
         for (name in names) {
             // A few frames between two sounds, or the garden stands still all the while.
             delay(BREATH)
             while (!mayLoad()) delay(100)
+            wait?.invoke()
             try {
+                val start = SystemClock.elapsedRealtime()
                 val resource = recording(name)
+                val here = SystemClock.elapsedRealtime()
                 val source = Entity()
                 // The volumes are set by hand, for a table within reach and for a garden around the player: the other
                 // mode, INVERSE_SQUARED, does not say from which distance on it counts. See [heardFrom].
@@ -170,6 +190,7 @@ class Sounds(
                 (if (name == Sound.PAGE.file) still else garden).addChild(source)
                 if (name in SCORE) source.position = score
                 val player = source.prepareAudio(resource) ?: continue
+                if (FrameMeter.on) Log.i(LOG, "sound $name: ${here - start} ms to read, ${SystemClock.elapsedRealtime() - here} ms to prepare")
                 val life = LIFE[name]
                 if (name in SCORE || life != null && life.rests == null) player.setLoop(true)
                 val voice = Player(source, player)
@@ -212,6 +233,8 @@ class Sounds(
         if (voice.volume == goal) return
         val step = (goal - voice.volume) * GLIDE
         voice.volume = if (abs(step) < 0.0005f) goal else voice.volume + step
+        if (!isHeard(voice.told, voice.volume, goal)) return
+        voice.told = voice.volume
         quietly { voice.player.setVolume(voice.volume) }
     }
 
@@ -225,6 +248,7 @@ class Sounds(
         voice.rests = life.seconds + life.rest((goals[life.file] ?: 1f).toDouble(), chance.nextDouble())
         put(life, voice)
         voice.volume = goal
+        voice.told = goal
         voice.playing = true
         quietly {
             voice.player.stop()
@@ -314,12 +338,13 @@ class Sounds(
     fun turn(on: Boolean) {
         if (on == this.on) return
         this.on = on
-        if (!on) voices.values.forEach(::stop) else if (ready) startScore()
+        if (!on) voices.values.forEach(::stop) else if (scored) startScore()
     }
 
     fun close() {
         on = false
         ready = false
+        scored = false
         voices.values.forEach {
             stop(it)
             quietly { it.player.close() }
@@ -332,6 +357,7 @@ class Sounds(
 
     private fun start(voice: Player) {
         voice.volume = 0f
+        voice.told = 0f
         voice.playing = true
         quietly {
             voice.player.setVolume(0f)

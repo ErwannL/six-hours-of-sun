@@ -105,7 +105,7 @@ internal fun PlayHour(game: Game, playing: Boolean, onPlay: () -> Unit, modifier
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Words(clock(game.hour), if (low) 26 else 32, weight = FontWeight.Bold, book = true)
+        Words(clock(game.hourOnPage), if (low) 26 else 32, weight = FontWeight.Bold, book = true)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Sketch(if (playing) STOP else PLAY, Modifier.size(if (low) 20.dp else 22.dp), Ink)
             Words(name, if (low) 20 else 22, weight = FontWeight.SemiBold)

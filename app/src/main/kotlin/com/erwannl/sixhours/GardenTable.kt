@@ -266,6 +266,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             val now = withFrameNanos { it }
             // After a pause, life goes on from where it stopped.
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
+            game.readHour(seconds.toDouble(), pages = !game.holding)
             scene.tick(seconds)
             thieves.tick(seconds)
             // While the hand of light has something to show, the sparks wait.
@@ -365,7 +366,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                 Box(Modifier.onAnyTouch(blocked = { Visit.inside || tour.on }) { if (tour.on) tour.stop() else moment.skip() }) { LetterSheet(letter, game, onSeeAs = { if (!opening) onSeeAs(it) }) }
             }
             AttachmentPanel(CAPTION) { TableCaption(tour) }
-            AttachmentPanel(HOUR) { HourSign { dawn ?: lesson?.hour ?: game.hour } }
+            AttachmentPanel(HOUR) { HourSign { dawn ?: lesson?.hour ?: game.hourRead } }
             scene.signs.forEachIndexed { i, sign ->
                 AttachmentPanel("$BED_SIGN $i") {
                     Box(Modifier.fades { aside.seen(sign.bed) }) {

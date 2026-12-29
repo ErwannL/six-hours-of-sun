@@ -38,6 +38,7 @@ class MistLand(room: Entity) {
     private var reach = 0f
     private var low = 0f
     private var lit = -1.0
+    private var sun = Vec(0.0, 1.0, 0.0)
 
     /** It [reach]es from 0, not there, to 1, the horizon, and the ground of the garden is [low], in metres of the room. */
     fun show(reach: Double, low: Float) {
@@ -49,14 +50,22 @@ class MistLand(room: Entity) {
         }
         if (next == this.reach) return
         if ((next == 0f) != (this.reach == 0f)) land.enabled = next > 0f
+        val comes = this.reach == 0f
         this.reach = next
+        if (comes) light()
         if (next > 0f) land.scale = Vector3(next, 1f, next)
     }
 
     fun moveSun(direction: Vec) {
-        if (abs(direction.y - lit) < 0.02 || !paint.valid) return
-        lit = direction.y
-        mistLight(direction).let { paint.setBaseColor(Color4(it.r.toFloat(), it.g.toFloat(), it.b.toFloat(), 1f)) }
+        sun = direction
+        if (reach > 0f) light()
+    }
+
+    /** Only while it is there. */
+    private fun light() {
+        if (abs(sun.y - lit) < 0.02 || !paint.valid) return
+        lit = sun.y
+        mistLight(sun).let { paint.setBaseColor(Color4(it.r.toFloat(), it.g.toFloat(), it.b.toFloat(), 1f)) }
     }
 
     /** After the entities are gone. */

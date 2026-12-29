@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.runtime.withFrameNanos
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
@@ -27,6 +28,7 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.sin
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BED_LARGER
@@ -57,6 +59,7 @@ import sixhours.Place
 import sixhours.Pose
 import sixhours.Prop
 import sixhours.PropAt
+import sixhours.QuietMoment
 import sixhours.Solid
 import sixhours.Spot
 import sixhours.Stand
@@ -296,12 +299,15 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     var sunNearby = Vector3.ZERO
         private set
 
-    /** The hour, just above the sun while a hand moves it. In its direction, but not as far away. */
-    private val hourSign = Entity()
+    /** The hour, just above the sun while a hand moves it. In its direction, but not as far away: at the end of [hourArm], which turns with the sun. */
+    private val hourSign = Entity().at(0f, 0f, -HOUR_AWAY.toFloat())
+    private val hourArm = Entity().at(0f, EYE_HEIGHT.toFloat(), 0f)
+    private var hourShown = false
 
     init {
         hourSign.shown(false)
-        root.addChild(hourSign)
+        hourArm.addChild(hourSign)
+        root.addChild(hourArm)
         root.addChild(land)
         root.addChild(pages)
         root.addChild(desk)
@@ -512,7 +518,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun depart(tableTurn: Float, back: Boolean = false) {
         atRest = false
         pages.shown(false)
-        hourSign.shown(false)
+        showHour(false)
         // Whoever leaves has stood up before. If not, the way back begins in their own place all the same.
         if (seat != null) sitIn(null)
         if (back) walked = Walked.between(firstHead, head.now?.let(::inRoot))
@@ -688,8 +694,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         if (seen < 1) part.rises()
     }
 
-    /** Land that comes when the player is there already does not pop up either: it grows around them, more slowly. */
+    /** Land that comes when the player is there already does not pop up either: it grows around them, more slowly, once the headset knows it. */
     private var late = 1.0
+    private var lateWaits = false
 
     /** Nothing of it is ever see-through: all grows out of the ground where it stands. A few dozen parts, and only while they move. */
     private fun showCountry(comes: Double) {
@@ -718,6 +725,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 
     fun showHour(on: Boolean) {
+        hourShown = on
+        if (on) placeHour(sunNow)
         hourSign.shown(on, HOUR_SIZE)
     }
 
@@ -725,9 +734,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val sun = spot.around(direction + Vec(spot.x, 0.0, spot.z))
         val up = (asin(sun.y.coerceIn(-1.0, 1.0)) + HOUR_ABOVE).coerceAtMost(1.45)
         val side = atan2(sun.x, -sun.z)
-        hourSign.position = (Vec(sin(side) * cos(up), sin(up), -cos(side) * cos(up)) * HOUR_AWAY + Vec(0.0, EYE_HEIGHT, 0.0)).metres()
         // Its face to the player.
-        hourSign.quaternion = aboutY(-Math.toDegrees(side).toFloat()) * aboutX(Math.toDegrees(up).toFloat())
+        hourArm.quaternion = aboutY(-Math.toDegrees(side).toFloat()) * aboutX(Math.toDegrees(up).toFloat())
     }
 
     /**
@@ -758,7 +766,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** The clouds and the soft light of the sky, once their pictures are there. */
     fun showSky() {
         if (closed) return
-        sky.showClouds()
+        sky.showClouds(softly = entered)
         if (entered) sky.fillShadows()
     }
 
@@ -803,10 +811,22 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         plantBorder()
         if (closed) return
         around.forEach { it.enabled = true }
-        if (atRest && entered) late = 0.0
+        // The garden has not waited for it. It comes softly then, out of the ground around the player.
+        val behind = entered && (atRest || countryAim > 0)
+        if (behind) late = 0.0
         // As it comes from the file, all of it is seen. Now it is as far as the rest.
         seen = 1.0
         showCountry(countryAim)
+        // Behind a closed sky nobody sees it come.
+        if (!behind || indoors) return
+        lateWaits = true
+        try {
+            whileItRests()
+            // Here nobody can wait for a frame: so long two of them take.
+            meetLand(late = true) { delay(TWO_FRAMES) }
+        } finally {
+            lateWaits = false
+        }
     }
 
     /**
@@ -814,22 +834,21 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
      * for the first time in one frame, while it grows. So each part is there for two frames before that: tiny,
      * and inside the soil under the small garden, where nobody can see it. For who [enter]ed, before the garden grows.
      */
-    suspend fun meetLand() {
+    suspend fun meetLand(late: Boolean = false, twoFrames: suspend () -> Unit = { repeat(2) { withFrameNanos {} } }) {
         val parts = country.filter { it.getName() in COUNTRY || it === borderPlants }
         for (part in parts) {
-            if (closed || growing || atRest || seen > 0 || !part.valid) return
+            if (closed || growing || atRest && !late || seen > 0 || !part.valid) return
             part.position = Vector3(0f, -SOIL_DEEP / 2 - 0.04f, 0f)
             part.scale = Vector3(IN_SOIL, IN_SOIL, IN_SOIL)
             part.enabled = true
-            var longest = 0L
+            val start = SystemClock.elapsedRealtime()
             try {
-                var last = withFrameNanos { it }
-                repeat(2) { withFrameNanos { longest = maxOf(longest, it - last); last = it } }
+                twoFrames()
             } finally {
                 // It comes out of the ground from there as if nothing had been: [riseFromGround] puts it into its place.
                 if (part.valid && seen == 0.0) part.enabled = false
             }
-            Visit.steps.done("the headset knows ${part.getName()}, held up for ${longest / 1_000_000} ms")
+            Visit.steps.done("the headset knows ${part.getName()}, ${SystemClock.elapsedRealtime() - start} ms for two frames")
         }
     }
 
@@ -1281,6 +1300,9 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             path?.pulled = value
         }
 
+    /** Whether a hand has the sun. Then the wind gives it some of its frames: see [Breeze]. */
+    var sunHeld = false
+
     fun drawPath(sun: Sun) {
         val before = path
         if (closed || before?.day == sun.dayOfYear) return
@@ -1357,26 +1379,41 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         fine = null
     }
 
+    /** Where the sun is that the headset does not know of yet. A hand can move it more than once in a frame. */
+    private var sunAhead: Vec? = null
+
     fun moveSun(direction: Vec) {
         stirred = true
-        sky.moveSun(direction)
-        mist.moveSun(direction)
         sunNow = direction
         placeSunNearby()
         animals.showSun(direction)
-        placeHour(direction)
+        // Before the stage is open there are no frames to wait for.
+        if (entered) sunAhead = direction else showSun(direction)
+    }
+
+    private fun showSun(direction: Vec) {
+        sky.moveSun(direction, atOnce = !entered)
+        mist.moveSun(direction)
+        if (hourShown) placeHour(direction)
         // Somebody turns the lamps on at the ends of the day.
         val lamps = (1 - clearness(direction) * 2.2f).coerceIn(0f, 1f)
-        if (lamps == this.lamps || abs(lamps - this.lamps) < 0.01f) return
+        if (lamps == this.lamps || abs(lamps - this.lamps) < 0.02f && lamps in 0.01f..0.99f) return
         this.lamps = lamps
+        Told.one()
         window.setEmissiveColor(Color4(1.0f * lamps, 0.62f * lamps, 0.25f * lamps, 1f))
     }
+
+    private val quiet = QuietMoment()
+    private var quietComes: CompletableDeferred<Unit>? = null
+
+    /** Waits until the player does nothing and hardly moves their head, or until they have not done so for some seconds. */
+    suspend fun quietMoment() = CompletableDeferred<Unit>().also { quietComes = it }.await()
 
     /** How strong the wind is where the player is, for the ear to hear what the eye sees. */
     fun gust() = breeze.strength(view.x, view.z)
 
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
-    fun tick(seconds: Float) = meter.frame { live(seconds) }
+    fun tick(seconds: Float) = meter.frame(pulled = sunMoves) { live(seconds) }
 
     private val meter = FrameMeter("stage", root)
 
@@ -1413,8 +1450,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     private fun live(seconds: Float) {
         time += seconds
+        sunAhead?.let {
+            sunAhead = null
+            showSun(it)
+        }
         walk(seconds)
-        if (late < 1) {
+        if (late < 1 && !lateWaits) {
             late = (late + seconds / LATE).coerceAtMost(1.0)
             showCountry(countryAim)
             showMeadow()
@@ -1422,7 +1463,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         newcomers.tick(seconds)
         if (atRest) feelNext()
         if (atRest && seat == null) moveSigns(seconds)
-        breeze.tick(seconds, blows = atRest)
+        breeze.tick(seconds, blows = atRest, inTurn = sunHeld && seat == null)
         for (thing in garden.things) {
             val it = things[thing.id] ?: continue
             it.mover.tick(seconds, time)
@@ -1442,6 +1483,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         sky.tick(time, seconds)
         path?.tick(seconds)
         pools.tick(seconds)
+        quietComes?.let {
+            val idle = atRest && !stirred && held == null && !sunMoves && party == 0f && late >= 1
+            if (quiet.tick(headNow, idle, seconds.toDouble())) {
+                quietComes = null
+                it.complete(Unit)
+            }
+        }
         spare(seconds)
     }
 
@@ -1496,6 +1544,9 @@ private const val BESIDE_SIZE = 1f
 
 /** How long the land takes to come out of the ground for a player who is there before it, in seconds. */
 private const val LATE = 3f
+
+/** In milliseconds. */
+private const val TWO_FRAMES = 40L
 
 /** How long fine pictures wait for memory, in milliseconds. Then they come one by one all the same. */
 private const val MEMORY_COMES = 15_000L

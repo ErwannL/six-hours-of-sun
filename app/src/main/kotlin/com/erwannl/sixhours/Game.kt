@@ -31,6 +31,7 @@ import sixhours.Season
 import sixhours.Solver
 import sixhours.Sun
 import sixhours.Thing
+import sixhours.ToRead
 import sixhours.Vec
 import sixhours.add
 import sixhours.bestTurn
@@ -105,6 +106,23 @@ class Game {
     /** Solar time, always between sunrise and sunset. Where the sun never sets it goes round the clock. */
     var hour by mutableDoubleStateOf(10.0)
         private set
+
+    /** The same for what is read: words and pages are drawn again some times a second while the sun moves, and not in every frame. See [readHour]. */
+    var hourRead by mutableDoubleStateOf(10.0)
+        private set
+
+    /** And for the pages, which stand still for as long as they have stepped aside and nobody sees them. */
+    var hourOnPage by mutableDoubleStateOf(10.0)
+        private set
+
+    private val onSun = ToRead(1 / 12.0)
+    private val onPage = ToRead(1 / 30.0)
+
+    /** For whoever has frames, in each of them. The [pages] can be seen, or not. */
+    fun readHour(seconds: Double, pages: Boolean) {
+        onSun.tick(hour, hourRead, seconds)?.let { hourRead = it }
+        if (pages) onPage.tick(hour, hourOnPage, seconds)?.let { hourOnPage = it }
+    }
 
     /** Whether the sun has just set. Where it never does there is no evening. */
     val evening

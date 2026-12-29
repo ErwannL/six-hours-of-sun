@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
 import sixhours.Garden
+import sixhours.InTurn
 import sixhours.Kind
 import sixhours.LARGER
 import sixhours.Landing
@@ -167,7 +168,10 @@ class Scene(private val models: Models) {
 
     private val littleSun = LittleSun()
     private val sunBall = littleSun.ball
-    private val sunLight = Entity()
+
+    /** The light stands at the end of this, outside the garden: the shadow map is drawn from there. */
+    private val beam = Entity()
+    private val sunLight = Entity().at(0f, 0f, SHADOW_FROM)
     private val sunLamp = DirectionalLightComponent(Color4(1f, 0.93f, 0.8f, 1f), SUNLIGHT, true).apply {
         // The whole shadow map on the garden: by default it is spread over metres of empty room.
         shadowProjectionType = ShadowProjectionType.Fixed(0.05f, 1.4f * DRAWN, 1.05f * DRAWN, 1.05f * DRAWN)
@@ -220,7 +224,8 @@ class Scene(private val models: Models) {
         sunBall.canBeDragged(ShapeResource.createSphere(0.055f * DRAWN))
         table.addChild(sunBall)
         sunLight.components.set(sunLamp)
-        table.addChild(sunLight)
+        beam.addChild(sunLight)
+        table.addChild(beam)
         butterflies.forEach { air.addChild(it.entity) }
         air.scale = Vector3(DRAWN, DRAWN, DRAWN)
         table.addChild(air)
@@ -608,7 +613,10 @@ class Scene(private val models: Models) {
 
     private fun callOut() = things.forEach { (id, it) -> it.mover.callOut(id == hinted || id == loose) }
 
+    private var sunHeld = false
+
     fun grabSun(held: Boolean) {
+        sunHeld = held
         littleSun.grab(held)
     }
 
@@ -655,9 +663,7 @@ class Scene(private val models: Models) {
     /** While the day begins the light changes in steps that are [coarse]: the models are coming at the same time. */
     fun moveSun(direction: Vec, coarse: Boolean = false) {
         littleSun.show(direction, stand)
-        sunLight.quaternion = lightTowards(direction)
-        // The shadow map is drawn from where the light stands, so it has to stand outside the garden.
-        sunLight.position = Vector3(direction.x.toFloat(), direction.y.toFloat(), direction.z.toFloat()) * SHADOW_FROM
+        beam.quaternion = lightTowards(direction)
         sunNow = direction
         animals.showSun(direction)
         shine(if (coarse) 0.05f else 0.01f)
@@ -679,6 +685,8 @@ class Scene(private val models: Models) {
     }
 
     private var shown = -1f to -1f
+    private val turns = InTurn(3)
+    private var clearNow = 1f
 
     private fun shine(step: Float = 0.01f) {
         // Low sun shines through more air: it turns orange. It weakens less than a real one, because it only
@@ -687,14 +695,23 @@ class Scene(private val models: Models) {
         val clear = (height / 0.5f).coerceAtMost(1f).let { it * (2 - it) }
         // Each of these waits for the render thread, so only a change that shows is worth it.
         if (abs(clear - shown.first) < step && golden == shown.second) return
+        val first = shown.first < 0
         shown = clear to golden
+        clearNow = clear * (1 - 0.4f * golden)
+        for (part in 0..2) turns.ask(part)
+        // Then one of them in each frame. The first time there is nothing to look at yet.
+        if (first) while (true) lightPart(turns.next() ?: break)
+    }
+
+    private fun lightPart(part: Int) {
+        if (part == 1) return littleSun.colour(clearNow)
+        Told.one()
+        if (part == 2) return paint.showSun(clearNow)
+        val (clear, golden) = shown
+        Told.one()
         // A garden to celebrate has the light of the evening all day long.
         sunLamp.color = Color4(1f, 0.52f + (0.41f - 0.2f * golden) * clear, 0.22f + (0.60f - 0.36f * golden) * clear, 1f)
         sunLamp.intensity = SUNLIGHT * (0.65f + 0.35f * clear) * (1 + 0.2f * golden)
-        (clear * (1 - 0.4f * golden)).let {
-            littleSun.colour(it)
-            paint.showSun(it)
-        }
     }
 
     /** The little sign with the hour, which stays above the sun and upright. */
@@ -723,10 +740,11 @@ class Scene(private val models: Models) {
     }
 
     /** What moves by itself: leaves in the wind, plants that perk up, butterflies. */
-    fun tick(seconds: Float) = meter.frame { live(seconds) }
+    fun tick(seconds: Float) = meter.frame(pulled = sunHeld) { live(seconds) }
 
     private fun live(seconds: Float) {
         time += seconds
+        turns.next()?.let(::lightPart)
         if (!swinging && turned != aimedTurn) {
             turned += (aimedTurn - turned) * (1 - exp(-seconds * 7.0))
             if (abs(aimedTurn - turned) < 0.05) turned = aimedTurn

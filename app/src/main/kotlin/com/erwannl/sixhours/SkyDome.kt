@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import sixhours.CLOUDS_BY_A_HAIR
 import sixhours.Hair
+import sixhours.InTurn
 import sixhours.Vec
 import sixhours.daylight
 import sixhours.haloColour
@@ -61,6 +62,15 @@ private const val LAMP_AWAY = 30.0
 private const val LAMP_WIDTH = 19f
 private const val LAMP_REACH = 110f
 
+/** The three parts of the light that take turns, and by how much the air has to be clearer before one of them is told. */
+private const val LIT = 0
+private const val SEEN = 1
+private const val CLOUDED = 2
+private const val PARTS = 3
+private const val A_HAIR_CLEARER = 0.01
+
+/** How long clouds take to come that are late, in seconds. */
+private const val CLOUDS_COME = 2.5f
 
 /**
  * The sky over the full-size garden, and all the light that comes from it. North is -z, as in the garden.
@@ -86,9 +96,12 @@ class SkyDome {
     private val airDome = ModelEntity(meshes[1], air)
     private val hazeDome = ModelEntity(meshes[1], haze)
     private val cloudDome = ModelEntity(meshes[0], clouds)
+
+    /** The sun hangs at the end of this, and its light at the end of [beam]: so each of them is one turn, and not a turn and a place. */
     private val sun = Entity()
     private val ball = ModelEntity(meshes[2], disc)
-    private val lamp = Entity()
+    private val beam = Entity()
+    private val lamp = Entity().at(0f, 0f, LAMP_AWAY.toFloat())
     private val sunlight = DirectionalLightComponent(Color4(1f, 0.91f, 0.74f, 1f), SUNLIGHT, true)
     private var picture: TextureResource? = null
 
@@ -102,8 +115,8 @@ class SkyDome {
         hazeDome.enabled = false
         entity.addChild(cloudDome)
         cloudDome.enabled = false
-        sun.addChild(ball)
-        sun.addChild(ModelEntity(meshes[3], glow))
+        // Its glow is a flat picture that faces the player.
+        for (it in listOf(ball, ModelEntity(meshes[3], glow))) sun.addChild(it.at(0f, 0f, -SUN_AWAY.toFloat()))
         glow.setBaseColorTexture(
             kept("sunshine") { TextureResource.create(glowPicture(::sunHalo)) }
         )
@@ -113,6 +126,7 @@ class SkyDome {
         // feet. This one covers the plot only. Whatever lies in its shadow outside is in the same beam.
         fitShadows(1f)
         lamp.components.set(sunlight)
+        beam.addChild(lamp)
     }
 
     private var fitted = 0f
@@ -136,8 +150,9 @@ class SkyDome {
     fun appear(spread: Float, lights: Float) {
         if (spread != this.spread) {
             this.spread = spread
+            if (hazy) wearAir()
             haze.setOpacity(spread)
-            hazeDome.enabled = spread > 0f && spread < 1f
+            hazeDome.enabled = hazy
             airDome.enabled = spread >= 1f
         }
         if (lights != this.lights) {
@@ -148,6 +163,10 @@ class SkyDome {
             showLights()
         }
     }
+
+    /** Whether the room still shows through the sky. */
+    private val hazy
+        get() = spread > 0f && spread < 1f
 
     /**
      * The sky once more, close around the player: it covers everything when the garden has to change its size. One is
@@ -178,12 +197,14 @@ class SkyDome {
         if (covered == 0f) leafy = withLeaves && leaves.ready
         if (leafy) {
             covered = part
-            if (part == 0f) wearAir()
             leaves.show(part)
             // The sun and the clouds would shine through.
             return appear(1f, 1 - part)
         }
-        if (covered == 0f) veil.quaternion = entity.quaternion
+        if (covered == 0f) {
+            wearAir()
+            veil.quaternion = entity.quaternion
+        }
         // Then also what is nearer than the veil goes behind it.
         if (covered == 0f || part == 0f) {
             try {
@@ -193,8 +214,6 @@ class SkyDome {
             }
         }
         covered = part
-        // Whatever hour it is by now behind the veil: that shows as the sky opens, and nobody sees the day race by.
-        if (part == 0f) wearAir()
         haze.setOpacity(part)
         veils.forEach { it.enabled = part > 0f }
         // The sun and the clouds would shine through.
@@ -217,16 +236,33 @@ class SkyDome {
 
     /** Both are added to the sky: black is nothing. */
     private fun showLights() {
-        clouds.setBaseColor((cloudColour * (lights * cloudLight)).let { Color4(it.x, it.y, it.z, 1f) })
+        lightClouds()
+        lightGlow()
+    }
+
+    private fun lightClouds() {
+        Told.one()
+        clouds.setBaseColor((cloudColour * (lights * cloudLight * cloudsCame)).let { Color4(it.x, it.y, it.z, 1f) })
+    }
+
+    private fun lightGlow() {
+        Told.one()
         glow.setBaseColor((glowColour * lights).let { Color4(it.x, it.y, it.z, 1f) })
     }
 
     /** The lamp belongs to the garden, not to the sky around the player: its beam is centred on the plot. */
-    fun lightUp(garden: Entity) = garden.addChild(lamp)
+    fun lightUp(garden: Entity) = garden.addChild(beam)
 
-    /** Once the pictures are there. */
-    fun showClouds() {
+    /** How much of the clouds has come, for a player who is there before them. */
+    private var cloudsCame = 1f
+
+    /** Once the pictures are there. [softly], if somebody already looks at the sky. */
+    fun showClouds(softly: Boolean = false) {
         clouds.setBaseColorTexture(cloudPicture ?: return)
+        if (softly && lights > 0f) {
+            cloudsCame = 0f
+            lightClouds()
+        }
         clouded = true
         cloudDome.enabled = lights > 0f
     }
@@ -245,32 +281,50 @@ class SkyDome {
     }
 
     private var softness = SOFT_LIGHT
-    private var shown = Vec(0.0, -1.0, 0.0)
+    private var day = 1f
 
-    /** Everything about the sun that costs next to nothing: done on every step. */
-    fun moveSun(direction: Vec) {
-        sun.position = (direction * SUN_AWAY).metres()
-        lamp.position = (direction * LAMP_AWAY).metres()
-        lamp.quaternion = lightTowards(direction)
-        // Its glow is a flat picture that faces the player.
+    /** What each part of the light was last told of how clear the air is, or, for the clouds, how much of the day it is. */
+    private val shown = List(PARTS) { Hair(A_HAIR_CLEARER) }
+    private val turns = InTurn(PARTS)
+    private var clear = 1f
+
+    /**
+     * Where the sun and its shadows are: told with every step. Its colours wait for the render thread one after the other,
+     * so they take turns: see [tick]. Before there are frames, all of it is done [atOnce].
+     */
+    fun moveSun(direction: Vec, atOnce: Boolean = false) {
+        beam.quaternion = lightTowards(direction)
         sun.quaternion = lightTowards(direction * -1.0)
-
-        // Each of the rest waits for the render thread, so only a change that shows is worth it.
-        if (abs(direction.y - shown.y) < 0.004) return
-        shown = direction
-        // The same colours as on the table: low sun shines through more air, turns orange and weakens.
-        val clear = clearness(direction)
-        sunlight.color = Color4(1f, 0.46f + 0.45f * clear, 0.16f + 0.58f * clear, 1f)
-        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
-        // The brightest thing there is, in a golden light that no sky swallows.
-        disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
+        clear = clearness(direction)
+        day = daylight(direction).toFloat()
         glowColour = haloColour(direction).let { Vector3(it.r.toFloat(), it.g.toFloat(), it.b.toFloat()) }
-        val day = daylight(direction).toFloat()
         val bright = 0.72f + 0.1f * day
         cloudColour = Vector3(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day))
-        showLights()
-        softness = SOFT_LIGHT - 1.5f * (1 - day)
-        everywhere?.intensityExponent = softness
+        // While the sun is high nothing of this changes at all.
+        for (part in 0 until PARTS) if (shown[part].moves((if (part == CLOUDED) day else clear).toDouble())) turns.ask(part)
+        if (atOnce) while (true) lightPart(turns.next() ?: break)
+    }
+
+    private fun lightPart(part: Int) {
+        when (part) {
+            // The same colours as on the table: low sun shines through more air, turns orange and weakens.
+            LIT -> {
+                sunlight.color = Color4(1f, 0.46f + 0.45f * clear, 0.16f + 0.58f * clear, 1f)
+                sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
+                Told.one()
+            }
+            // The brightest thing there is, in a golden light that no sky swallows.
+            SEEN -> {
+                disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
+                lightGlow()
+            }
+            else -> {
+                lightClouds()
+                softness = SOFT_LIGHT - 1.5f * (1 - day)
+                everywhere?.intensityExponent = softness
+            }
+        }
+        Told.one()
     }
 
     /** The sun under which the picture of the sky was painted that is there. */
@@ -285,10 +339,12 @@ class SkyDome {
         air.setBaseColorTexture(next)
         picture?.let { if (it !== worn) it.close() }
         picture = next
-        if (covered == 0f) wearAir()
+        Told.one()
+        // Nobody sees the veil, so it does not need every one of them.
+        if (hazy && covered == 0f) wearAir()
     }
 
-    /** The veil keeps its colours for as long as it is seen, and then takes those of the hour. */
+    /** The veil takes the colours of the hour when it begins to be seen, and keeps them for as long as it is. */
     private fun wearAir() {
         val next = picture ?: return
         if (next === worn) return
@@ -300,6 +356,11 @@ class SkyDome {
     /** Clouds drift too slowly to be felt, only noticed after a while. */
     fun tick(time: Float, seconds: Float) {
         leaves.tick(seconds)
+        turns.next()?.let(::lightPart)
+        if (cloudsCame < 1f && clouded) {
+            cloudsCame = (cloudsCame + seconds / CLOUDS_COME).coerceAtMost(1f)
+            lightClouds()
+        }
         val turn = cloudTurn + time * 0.02f
         if (drift.moves(turn.toDouble())) cloudDome.quaternion = aboutY(turn)
     }
@@ -347,14 +408,17 @@ class SkyDome {
         /** A power of two. Eight is what PICO's own sample room uses, but shade out of doors is brighter. */
         private const val SOFT_LIGHT = 8.4f
 
+        /** Where each dot of the picture is in the sky. The first and the last column are the same direction, so that no seam shows. */
+        private val looks by lazy {
+            Array(ACROSS * UP) { i -> towards(2 * PI * (i % ACROSS) / (ACROSS - 1), PI / 2 * (1 - (i / ACROSS) / (UP - 1.0))) }
+        }
+
         /** Slow enough for a frame to be missed: call it away from the main thread. */
         fun paintAir(sun: Vec): TextureResource {
+            val looks = looks
             val pixels =
                 IntArray(ACROSS * UP) { i ->
-                    // The first and the last column are the same direction, so that no seam shows.
-                    val around = 2 * PI * (i % ACROSS) / (ACROSS - 1)
-                    val height = PI / 2 * (1 - (i / ACROSS) / (UP - 1.0))
-                    val c = skyColour(towards(around, height), sun)
+                    val c = skyColour(looks[i], sun)
                     (0xFF shl 24) or (c.r.level() shl 16) or (c.g.level() shl 8) or c.b.level()
                 }
             return TextureResource.create(Bitmap.createBitmap(pixels, ACROSS, UP, Bitmap.Config.ARGB_8888))

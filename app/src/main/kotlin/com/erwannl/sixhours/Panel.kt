@@ -118,7 +118,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                 DayRuler(
                     game.sun,
                     game.dayShown,
-                    { game.hour },
+                    { game.hourOnPage },
                     game.level.nap?.hours ?: NOON.takeIf { game.level.seat != null },
                     play = { place -> PlayDay(game, playing, wanted = !playing && !game.solved && (steps.reading || game.nothingToMove), place) { playing = !playing } },
                 ) {
@@ -279,7 +279,7 @@ fun ColumnScope.Beds(game: Game, onSit: (Thing) -> Unit = {}) =
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             beds.forEach { (bed, day) ->
                 if (game.uncounted) bed.crop?.let { UncountedCard(it, game.fares(bed), Modifier.height(height)) { onSit(bed) } }
-                else BedCard(bed, day, game.sun, shown, { game.hour }, detail, Modifier.height(height))
+                else BedCard(bed, day, game.sun, shown, { game.hourOnPage }, detail, Modifier.height(height))
             }
             if (game.level.seat != null) SeatCard(game.seatShaded, Modifier.height(height))
         }
@@ -295,7 +295,7 @@ private fun PlayDay(game: Game, playing: Boolean, wanted: Boolean, modifier: Mod
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Words(clock(game.hour), 26, weight = FontWeight.Bold)
+        Words(clock(game.hourOnPage), 26, weight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
             Sketch(if (playing) STOP else PLAY, Modifier.size(22.dp), Leaf)
             Words(name, 22, color = Leaf, weight = FontWeight.Bold)

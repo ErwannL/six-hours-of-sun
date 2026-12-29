@@ -4,11 +4,14 @@ import android.util.Log
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import java.util.Locale
+import sixhours.FrameCount
+import sixhours.PullCount
 
 /**
  * Counts the frames of the table or the stage while [on], and writes them to the log every ten seconds:
  * how many a second, the longest one, how long our own part of a frame takes on the main thread, and how much
- * there is to draw. These are the frames of the app. The headset may show its last picture again in between.
+ * there is to draw. After each pull of the sun it writes how fast that was, and how fast the frames were before it. These
+ * are the frames of the app. The headset may show its last picture again in between.
  */
 class FrameMeter(private val where: String, private val root: Entity) {
     private var since = 0L
@@ -21,28 +24,34 @@ class FrameMeter(private val where: String, private val root: Entity) {
     private var before = 0L
     private var longestOurs = 0L
 
-    /** Does the [work] of one frame, and writes down how long it took. */
-    inline fun frame(work: () -> Unit) {
+    private val pulls = PullCount()
+    private var told = 0
+
+    /** Does the [work] of one frame, and writes down how long it took. The sun is on its way in it if it is [pulled]. */
+    inline fun frame(pulled: Boolean, work: () -> Unit) {
         val start = if (on) System.nanoTime() else 0L
         work()
-        if (on) done(start, System.nanoTime())
+        if (on) done(start, System.nanoTime(), pulled)
     }
 
     @PublishedApi
-    internal fun done(start: Long, end: Long) {
+    internal fun done(start: Long, end: Long, pulled: Boolean) {
         val gap = start - last
         last = start
+        val calls = Told.count - told
+        told = Told.count
         // The first frame, and the first after the app was put away: that was no slow frame.
         if (since == 0L || gap > PAUSE) return begin(start)
         frames++
+        pulls.frame(gap / 1e9, pulled, calls)?.let { (rest, pull) -> Log.i(LOG, "the sun was pulled, $where: ${pull.words()}. At rest before that: ${rest.words()}") }
         if (gap > LONG) Log.i(LOG, "a long frame, $where: ${gap / 1_000_000} ms, of them ours ${before / 1_000_000} ms, after \"$lastStep\"")
         before = end - start
         longest = maxOf(longest, gap)
         longestOfAll = maxOf(longestOfAll, gap)
         ours += end - start
         longestOurs = maxOf(longestOurs, end - start)
-        // To count takes longer than a frame, so never while the garden comes.
-        if (start - since < EVERY || Visit.onTheWay) return
+        // To count takes longer than a frame, so never while the garden comes or the sun is pulled.
+        if (start - since < EVERY || Visit.onTheWay || pulled) return
         val rate = frames * 1e9 / (start - since)
         val seen = root.family().filter { it.enabledInHierarchy }
         val drawn = seen.count { it.components[ModelComponent::class.java] != null }
@@ -54,6 +63,9 @@ class FrameMeter(private val where: String, private val root: Entity) {
         // Counting is slow. It belongs to no frame.
         since = 0L
     }
+
+    private fun FrameCount.words() =
+        "%.1f a second for %.1f s, longest %d ms, %d late, %.0f calls each".format(Locale.ROOT, rate, seconds, (longest * 1000).toInt(), late, callsEach)
 
     private fun begin(start: Long) {
         since = start

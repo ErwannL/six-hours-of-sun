@@ -27,6 +27,9 @@ class Aside(out: Boolean) {
     /** How much of the sign of [bed] is seen. */
     fun seen(bed: String?) = if (about == null || about == bed) 1f else seen
 
+    /** Whether the sign of [bed] is one of those that go. */
+    fun hides(bed: String) = about != null && about != bed
+
     val gone
         get() = seen < TOO_FAINT
 

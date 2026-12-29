@@ -87,21 +87,34 @@ class Pose(private val entity: Entity) {
         }
 }
 
+/** How many times the headset was told something by a frame, for [FrameMeter]: where things are, and the light and the colours of the sun. */
+object Told {
+    var count = 0
+        private set
+
+    fun one() {
+        count++
+    }
+}
+
 var Entity.position: Vector3
     get() = components[TransformComponent::class.java]?.position ?: Vector3.ZERO
     set(value) {
+        Told.one()
         components[TransformComponent::class.java]?.position = value
     }
 
 var Entity.quaternion: Quat
     get() = components[TransformComponent::class.java]?.quaternion ?: NO_TURN
     set(value) {
+        Told.one()
         components[TransformComponent::class.java]?.quaternion = value
     }
 
 var Entity.scale: Vector3
     get() = components[TransformComponent::class.java]?.scaleVector ?: Vector3(1f, 1f, 1f)
     set(value) {
+        Told.one()
         components[TransformComponent::class.java]?.scaleVector = value
     }
 

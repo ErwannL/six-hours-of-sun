@@ -36,8 +36,11 @@ const val MEADOW = "meadow"
 suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
     while (wanted()) {
         models.leaveOthers(game.level.place)
-        // Whoever comes before it is here has the meadow on its way while all the rest is worked out.
-        if (mayComeEarly(game, models)) models.start(listOf(MEADOW))
+        // Whoever comes before it is here has the land and its sky on their way while all the rest is worked out.
+        if (mayComeEarly(game, models)) {
+            models.start(listOf(MEADOW, game.level.place.country, game.level.place.border))
+            Visit.later { SkyDome.fetchPictures(context) }
+        }
         val spot = if (game === Visit.atWindow) BEHIND_THE_HOUSE else withContext(Dispatchers.Default) { game.level.arrival(game.garden, game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
@@ -96,7 +99,7 @@ suspend fun InsideScene.refine(context: Context, game: Game): Boolean {
 
 /**
  * All that nobody sees before the garden is large: the light of the sky, the country, and the lawn blade by blade. As a
- * rule it is there before the stage is open. If not, the garden waits a moment, small: see [LAND_WAITS].
+ * rule it is there before the stage is open. If not, the garden waits a moment, small: see core Smooth.kt.
  */
 suspend fun InsideScene.bringLand(context: Context, models: Models) {
     val steps = Steps("the land of ${place.label}")

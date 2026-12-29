@@ -10,6 +10,7 @@ import sixhours.CROWN_BY_A_HAIR
 import sixhours.Hair
 import sixhours.LEANS_BY_A_HAIR
 import sixhours.Lean
+import sixhours.THIRDS
 import sixhours.Thing
 import sixhours.Vec
 import sixhours.Wind
@@ -182,10 +183,14 @@ class Breeze(val wind: Wind, stage: Entity) {
         return aboutY(wind.turn.toFloat()) * aboutZ(-lean.toFloat()) * aboutY(-wind.turn.toFloat())
     }
 
-    fun tick(seconds: Float, blows: Boolean) {
+    private var turn = 0
+
+    /** While the sun is pulled they lean [inTurn], a third of them in each frame: what the eye follows then is the edge of a shadow. */
+    fun tick(seconds: Float, blows: Boolean, inTurn: Boolean = false) {
         if (blows && trial?.over() == true) trial = null
         time += seconds
         up = (up + (if (blows) seconds else -seconds) / GETS_UP).coerceIn(0f, 1f)
-        for (it in sways) it.tick(time, up.toDouble())
+        turn++
+        for ((i, it) in sways.withIndex()) if (!inTurn || (i + turn) % THIRDS == 0) it.tick(time, up.toDouble())
     }
 }
