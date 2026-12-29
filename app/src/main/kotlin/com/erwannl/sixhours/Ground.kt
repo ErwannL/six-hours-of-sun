@@ -3,6 +3,7 @@ package com.erwannl.sixhours
 import android.graphics.Bitmap
 import sixhours.FULL_SUN
 import sixhours.Garden
+import sixhours.LAWN_DOTS
 import sixhours.PLOT
 import sixhours.SunMap
 import sixhours.TABLE_DOTS
@@ -31,9 +32,11 @@ class Lawn(turf: Bitmap) {
     /** The same as coarse as the light that falls on it while something is in hand. */
     val grass = halved(fine, TABLE_DOTS)
 
-    /** Runs again for every step of a shed that is dragged. */
-    fun paint(map: SunMap, garden: Garden): Bitmap =
-        Bitmap.createBitmap(lawnPicture(fine, map, garden.tableGround(TABLE_DOTS / SQUARE)), TABLE_DOTS, TABLE_DOTS, Bitmap.Config.ARGB_8888)
+    /** Runs again for every step of a shed that is dragged: then it is [coarse], a quarter of the work and of the picture. */
+    fun paint(map: SunMap, garden: Garden, coarse: Boolean): Bitmap {
+        val dots = if (coarse) LAWN_DOTS else TABLE_DOTS
+        return Bitmap.createBitmap(lawnPicture(if (coarse) grass else fine, map, garden.tableGround(dots / SQUARE)), dots, dots, Bitmap.Config.ARGB_8888)
+    }
 }
 
 /** The lawn of the table without its grass, [squares] each way: mown in lanes, and dark where a wall or a trunk meets it. */

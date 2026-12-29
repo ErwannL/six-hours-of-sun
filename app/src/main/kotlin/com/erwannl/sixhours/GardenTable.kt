@@ -288,13 +288,17 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         val lawn = Visit.lawn.onTable(context)
         // The shadows are the real sun's work. The picture only holds the light of a whole day.
         var shown: SunMap? = null
+        var coarse = false
         snapshotFlow { Triple(game.garden, game.sun, game.placing) }
             .conflate()
             .collect { (garden, sun, placing) ->
                 val map = withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }
                 if (placing && !game.level.byEye) scene.pools.show(lawn.grass, garden, map, game.carried) else scene.pools.hide()
-                // A bed changes nothing about it.
-                if (map !== shown) scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map, garden) })
+                // A bed changes nothing about it. Its tufts come back once the hand has let go.
+                if (map !== shown || coarse && !placing) {
+                    coarse = placing
+                    scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map, garden, coarse = placing) })
+                }
                 shown = map
                 painted = true
             }
