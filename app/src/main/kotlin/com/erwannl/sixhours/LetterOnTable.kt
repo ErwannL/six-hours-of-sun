@@ -231,7 +231,7 @@ private fun LetterWriting(letter: LetterOnTable, game: Game, onSeeAs: (Thing) ->
         val ends = letter.page == letter.words.lastIndex
         Handwriting(passage, LARGE, Modifier.weight(1f).fillMaxWidth().tells { letter.drew(passage) })
         // The page with the way on is behind this letter: what is best to see next can be pressed right here.
-        val bed = game.bedToOffer?.takeIf { game.answering }
+        val bed = game.bedToOffer?.takeIf { game.answering && ends }
         Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Handwriting(if (ends && !passage.endsWith(GARDENER)) GARDENER else "", 46, Modifier.weight(1f))
             if (bed != null) Quietly("Thank you", onClick = game::putLetterAway)
