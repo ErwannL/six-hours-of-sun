@@ -32,11 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.EulerAngles
-import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.platform.metersToDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import sixhours.EASEL_AT
 import sixhours.EYE
 import sixhours.Ghost

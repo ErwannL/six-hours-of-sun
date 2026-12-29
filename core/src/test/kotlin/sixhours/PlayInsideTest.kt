@@ -17,19 +17,22 @@ class PlayInsideTest {
             )
         )
 
+    /** Whether it may stand there while the player is at [spot]: Game asks the same, see Game.landing. */
+    private fun beside(landing: Landing) = landing.free && landing.thing.leavesRoom(spot)
+
     private fun near(a: Vec, b: Vec) = assertTrue(hypot(a.x - b.x, a.z - b.z) < 1e-6 && a.y == b.y, "$a is not $b")
 
     @Test
     fun `nothing is put down on the player`() {
         for (thing in garden.things) {
-            assertFalse(garden.landingBeside(spot, thing.id, spot.x, spot.z).free, thing.id)
+            assertFalse(beside(garden.landing(thing.id, spot.x, spot.z)), thing.id)
             assertTrue(garden.landing(thing.id, spot.x, spot.z).free, "${thing.id}: the table allows it")
-            assertTrue(garden.landingBeside(spot, thing.id, 0.0, -1.5).free, thing.id)
+            assertTrue(beside(garden.landing(thing.id, 0.0, -1.5)), thing.id)
         }
         // Everywhere the rule says yes, there is room to stand.
         for (x in -20..20) for (z in -20..20) for (thing in garden.things) {
-            val landing = garden.landingBeside(spot, thing.id, x / 4.0, z / 4.0)
-            if (landing.free) assertTrue(landing.thing.distance(spot.x, spot.z) >= ELBOW_ROOM)
+            val landing = garden.landing(thing.id, x / 4.0, z / 4.0)
+            if (beside(landing)) assertTrue(landing.thing.distance(spot.x, spot.z) >= ELBOW_ROOM)
         }
     }
 
@@ -44,7 +47,7 @@ class PlayInsideTest {
     fun `turning asks for the same room`() {
         val fence = Garden(listOf(Thing("fence", Kind.FENCE, 0.0, 3.5, movable = true)))
         assertTrue(fence.things[0].leavesRoom(spot))
-        assertFalse(fence.turningBeside(spot, "fence").free)
+        assertFalse(beside(fence.turning("fence")))
     }
 
     @Test

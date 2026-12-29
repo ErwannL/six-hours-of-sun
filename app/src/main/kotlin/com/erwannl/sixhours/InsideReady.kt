@@ -11,7 +11,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.CHAIR_GARDEN
-import sixhours.Kind
 import sixhours.Prop
 import sixhours.Sun
 import sixhours.Wind

@@ -31,9 +31,7 @@ import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.EASEL_AT
 import sixhours.Garden
@@ -977,8 +975,7 @@ private fun plotMesh(): MeshResource {
     )
 }
 
-/** The sun's way across the sky from sunrise to sunset, as a thin rod. */
-/** The way of the sun, or a part of it that is so many times as [thick]. */
+/** The sun's way across the sky as a thin rod: from sunrise to sunset, or a part of it that is so many times as [thick]. */
 internal fun pathMesh(sun: Sun, from: Double = sun.sunrise, to: Double = from + sun.dayLength, steps: Int = ARC_STEPS, thick: Float = 1f): MeshResource {
     val rings =
         (0..steps).map { i ->
