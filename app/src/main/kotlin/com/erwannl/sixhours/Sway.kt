@@ -119,13 +119,13 @@ private class Trial(private val stage: Entity) {
                 if (abs(known.x) + abs(known.y - 1) + abs(known.z) > 0.02 && frames < LONGEST) return false
                 val at = inner.convertPositionTo(Vector3(0.5f, 1f, 0f), stage)
                 val (x, y) = Lean(DEGREES).of(0.5, 1.0)
-                Log.i("SixHours", "the trial of the wind, after $frames frames: control $known, seen $at, bent $x $y")
+                Log.i(LOG, "the trial of the wind, after $frames frames: control $known, seen $at, bent $x $y")
                 abs(at.x - x) + abs(at.y - y) + abs(at.z) < 0.02
             } catch (e: Exception) {
-                Log.w("SixHours", "no way to tell how the wind bends things", e)
+                Log.w(LOG, "no way to tell how the wind bends things", e)
                 false
             }
-        Log.i("SixHours", if (Sway.shears) "the wind bends the plants" else "the wind presses the plants down")
+        Log.i(LOG, if (Sway.shears) "the wind bends the plants" else "the wind presses the plants down")
         control.destroy(true)
         outer.destroy(true)
         return true

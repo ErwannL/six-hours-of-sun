@@ -55,7 +55,7 @@ class SixHoursApp : Application() {
         Memory.watch(this)
         // In a build for players: adb shell setprop log.tag.SixHours DEBUG
         Visit.models.assets = assets
-        FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || Log.isLoggable(TAG, Log.DEBUG)
+        FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || Log.isLoggable(LOG, Log.DEBUG)
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
         Visit.game.resume(saved.getString(LAST_GARDEN, null))
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
@@ -130,7 +130,7 @@ object Visit {
     fun warmUp(context: Context) {
         if (warm) return
         if (Memory.justStarted || Memory.short) {
-            Log.i(TAG, "nothing comes ahead: the headset is short of memory, or was only just switched on")
+            Log.i(LOG, "nothing comes ahead: the headset is short of memory, or was only just switched on")
             return
         }
         warm = true
@@ -226,9 +226,9 @@ object Visit {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "something is left out", e)
+                Log.e(LOG, "something is left out", e)
             } catch (e: OutOfMemoryError) {
-                Log.e(TAG, "no memory for something that nobody has to have", e)
+                Log.e(LOG, "no memory for something that nobody has to have", e)
             } finally {
                 working--
             }
@@ -285,7 +285,6 @@ private const val PROGRESS = "progress"
 private const val SOUND = "sound"
 private const val SAT_IN_BED = "sat in bed"
 private const val SAW_ENDING = "saw ending"
-private const val TAG = "SixHours"
 
 /** Writes down where the player is and what they have done so far. */
 fun saveGame(context: Context, game: Game) =
@@ -417,15 +416,15 @@ private fun Table() {
                         withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.inside }.first { it } }
                         snapshotFlow { Visit.inside }.first { !it }
                     } else {
-                        Log.w(TAG, "the garden did not open: $answer")
+                        Log.w(LOG, "the garden did not open: $answer")
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "the garden did not open", e)
+                Log.e(LOG, "the garden did not open", e)
             } catch (e: OutOfMemoryError) {
-                Log.e(TAG, "no memory for the garden", e)
+                Log.e(LOG, "no memory for the garden", e)
                 Visit.giveBack()
             }
             Visit.drop()
@@ -470,7 +469,7 @@ private fun Table() {
             // Who comes late finds the garden anyway: see [InsideScene.decorate].
             delay(GUESTS_LATER)
             Visit.models.fetchQuietly(GUESTS) { notNow() || Visit.busy }
-            Log.i(TAG, "everything for the full-size garden is loaded")
+            Log.i(LOG, "everything for the full-size garden is loaded")
             Visit.decorateAhead()
         }
         snapshotFlow { listOf(game.garden, game.sun, game.hour, game.placing, Visit.teaching) }
@@ -486,10 +485,10 @@ private fun Table() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Log.w(TAG, "the garden is not made ahead", e)
+                        Log.w(LOG, "the garden is not made ahead", e)
                     } catch (e: OutOfMemoryError) {
                         // Nobody has asked for it yet. The table must stay.
-                        Log.e(TAG, "no memory to make the garden ahead", e)
+                        Log.e(LOG, "no memory to make the garden ahead", e)
                         Visit.giveBack()
                     }
                 }
@@ -498,7 +497,7 @@ private fun Table() {
     LaunchedEffect(Unit) {
         // The app was opened once more, and has another table now. One is enough.
         snapshotFlow { Visit.table }.first { it != null && it !== me }
-        Log.i(TAG, "another table takes over")
+        Log.i(LOG, "another table takes over")
         // Both can be in one task, and the navigator closes whole tasks. So only this activity goes.
         activity?.finish()
     }
@@ -552,7 +551,7 @@ private fun Inside() {
                 try {
                     app.openWindowContainer(TABLE)
                 } catch (e: RuntimeException) {
-                    Log.w(TAG, "the table did not open again", e)
+                    Log.w(LOG, "the table did not open again", e)
                 }
             }
         }
@@ -571,16 +570,16 @@ private fun Inside() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "the garden could not be made", e)
+                Log.e(LOG, "the garden could not be made", e)
             } catch (e: OutOfMemoryError) {
-                Log.e(TAG, "no memory for the garden", e)
+                Log.e(LOG, "no memory for the garden", e)
                 Visit.giveBack()
             }
         }
         if (scene == null) return@LaunchedEffect navigator.closeStage()
         // A garden that is never seen, perhaps because the app was put away just now, must not keep the table waiting.
         if (withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.arrived }.first { it } } == null) {
-            Log.w(TAG, "the garden was not seen in time")
+            Log.w(LOG, "the garden was not seen in time")
             navigator.closeStage()
         }
     }
@@ -612,7 +611,7 @@ private fun Inside() {
                 if (e is CancellationException) throw e
                 // None is on its way: if the system closes the garden now, that has to open one.
                 returning = false
-                Log.w(TAG, "the table did not open yet", e)
+                Log.w(LOG, "the table did not open yet", e)
             }
         },
         onBack = { vanish ->
@@ -631,7 +630,7 @@ private fun Inside() {
                 Visit.inside = false
             } catch (e: RuntimeException) {
                 if (e is CancellationException) throw e
-                Log.w(TAG, "the table did not open", e)
+                Log.w(LOG, "the table did not open", e)
                 // Closing the stage opens it another way.
                 returning = false
                 navigator.closeStage()

@@ -82,7 +82,7 @@ class Haptics(private val motor: SpatialHandControllerHaptic) {
 
     private fun tick(type: HandControllerHapticType, why: String) {
         if (holding == HandController.Unknown || !pace.ready(SystemClock.uptimeMillis())) return
-        Log.i("SixHours", "a tick in the $holding controller: $why")
+        Log.i(LOG, "a tick in the $holding controller: $why")
         motor.feedback(type, holding)
     }
 }

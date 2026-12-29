@@ -1,11 +1,9 @@
 package com.erwannl.sixhours
 
 import android.content.Context
-import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import sixhours.EYE_HEIGHT
@@ -59,12 +57,8 @@ class HisMorning(private val context: Context, private val scene: InsideScene, p
                 day.showHour(hisHour(0.0))
                 scene.behindLeaves(Visit.game.sun.direction(Visit.game.hour), day.sun.direction(day.hour)) {
                     val made = WindowScene(context, scene, day, Visit.models).also { window = it }
-                    try {
+                    orElseMissing("the morning is not complete") {
                         made.prepareHim()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w("SixHours", "the morning is not complete", e)
                     }
                     for (i in 0 until FOUR) made.redden(i, 1.0)
                     scene.sitIndoors(FROM_AFAR, FROM_AFAR.standing())

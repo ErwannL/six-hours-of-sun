@@ -276,7 +276,7 @@ class GhostLesson(
     private fun turn() {
         putBack()
         part = lesson.part
-        Log.i("SixHours", "first lesson: $part")
+        Log.i(LOG, "first lesson: $part")
         before = game.hour
         if (shows) clear()
         scene.hush(shows)

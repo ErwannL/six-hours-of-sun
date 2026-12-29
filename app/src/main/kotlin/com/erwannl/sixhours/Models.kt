@@ -37,7 +37,7 @@ class Steps(private val what: String) {
 
     fun done(step: String) {
         val now = SystemClock.elapsedRealtime()
-        Log.i("SixHours", "$what: $step, ${now - last} ms, ${now - start} ms in all")
+        Log.i(LOG, "$what: $step, ${now - last} ms, ${now - start} ms in all")
         FrameMeter.lastStep = "$what: $step"
         last = now
     }
@@ -156,7 +156,7 @@ class Models {
             model?.let {
                 originals[file] = it
                 came++
-            } ?: Log.w("SixHours", "model $file did not come")
+            } ?: Log.w(LOG, "model $file did not come")
         } finally {
             coming.remove(file)
         }
@@ -168,17 +168,17 @@ class Models {
             val entity = Entity.loadSuspend("asset://models/$file.glb")
             Original(entity, share(entity, file) + listOfNotNull(shadeWalls(entity, file, assets))).also { steps.done("loaded") }
         } catch (e: ResourceLoadingException) {
-            Log.e("SixHours", "no model $file", e)
+            Log.e(LOG, "no model $file", e)
             null
         } catch (e: UninitializedPropertyAccessException) {
             // Asked for before the engine is there. The table asks again.
-            Log.w("SixHours", "too early for model $file", e)
+            Log.w(LOG, "too early for model $file", e)
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Whatever it was: a garden without its bench is still a garden, and an app that is closed is none.
-            Log.e("SixHours", "model $file is left out", e)
+            Log.e(LOG, "model $file is left out", e)
             null
         }
     }
@@ -194,7 +194,7 @@ class Models {
             shared.forEach { it.toGlobal() }
         } catch (e: Exception) {
             // It can still be shown. At worst its copies go when the first of them goes.
-            Log.w("SixHours", "the parts of $name are not shared", e)
+            Log.w(LOG, "the parts of $name are not shared", e)
         }
         return shared.distinct()
     }
@@ -212,7 +212,7 @@ class Models {
         fetch(listOf(name))
         // A twin may have gone just now, because the model itself has come.
         val copy = (originals[name] ?: originals[name.model])?.entity?.clone(Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true))
-        if (copy == null) Log.w("SixHours", "left out: $name")
+        if (copy == null) Log.w(LOG, "left out: $name")
         return copy
     }
 }

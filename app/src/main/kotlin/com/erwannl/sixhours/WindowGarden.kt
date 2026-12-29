@@ -36,7 +36,6 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.geometry.Offset3D
 import kotlin.math.sqrt
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
@@ -68,7 +67,6 @@ import sixhours.pace
 import sixhours.redness
 import sixhours.seenFromKitchen
 
-private const val TAG = "SixHours"
 private const val WAY_BACK = "way back"
 private const val LINE = "line"
 
@@ -213,12 +211,8 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     }
     LaunchedEffect(Unit) {
         // Before the sky spreads: behind it nobody should wait.
-        try {
+        orElseMissing("the last scene begins without all of its things") {
             window.prepare()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "the last scene begins without all of its things", e)
         }
         snapshotFlow { entered }.first { it }
         repeat(2) { withFrameNanos {} }
@@ -239,23 +233,15 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         scene.arrive()
         busy = false
         Visit.steps.done("at the window")
-        try {
+        orElseMissing("the last scene is not complete") {
             scene.decorate()
             scene.invite()
             launch {
-                try {
+                orElseMissing("the garden keeps its small pictures") {
                     scene.sharpen { !leaving && (nights.dark || story.part >= Part.NOW && !busy && !hand.holds) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "the garden keeps its small pictures", e)
                 }
             }
             window.furnishKitchen(nights::work)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "the last scene is not complete", e)
         }
     }
     LaunchedEffect(Unit) {
@@ -538,7 +524,7 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
         val clear = far in 0.3..30.0
         val fingers = kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke
         reach = if (fingers || kind == InteractionKind.GazePinch || !clear) ARM else far.coerceAtLeast(0.6)
-        Log.i(TAG, "at the window: grab in ${part()}, $kind, $far m away")
+        Log.i(LOG, "at the window: grab in ${part()}, $kind, $far m away")
         if (part() != Part.NOW || window.goesHome) return
         stretched = Stretched()
         lastHand = null

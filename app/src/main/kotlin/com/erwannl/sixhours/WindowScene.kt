@@ -48,7 +48,6 @@ import sixhours.shadowOnWall
 import sixhours.slantOnGrass
 import sixhours.softly
 
-private const val TAG = "SixHours"
 
 /** What this scene shows and no other does. The models are given back when it closes. */
 internal const val FOUR_PLANTS = "tomato_four"
@@ -136,7 +135,7 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "no picture $file", e)
+            Log.w(LOG, "no picture $file", e)
             null
         }
 

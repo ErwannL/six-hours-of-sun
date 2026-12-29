@@ -327,7 +327,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { at, value ->
-                            Log.i(TAG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
+                            Log.i(LOG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
                             if (!touch.drags() && !Visit.inside) hand.grab(value.targetEntity, at)
                         },
                         onDragEnd = {
@@ -339,7 +339,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                             hand.release()
                         },
                         onDrag = {
-                            Log.i(TAG, "drag ${it.interactionKind} ${it.dragAmount}")
+                            Log.i(LOG, "drag ${it.interactionKind} ${it.dragAmount}")
                             hand.drag(it.dragAmount, it.interactionKind)
                         },
                     )
@@ -349,7 +349,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value ->
-                            Log.i(TAG, "tap ${value.targetEntity?.id}")
+                            Log.i(LOG, "tap ${value.targetEntity?.id}")
                             if (!touch.taps() && !Visit.inside) value.targetEntity?.let { hand.tap(it, value.position) }
                         },
                     )
@@ -445,7 +445,6 @@ internal fun needsLesson(game: Game, steps: FirstSteps, going: Boolean = false) 
     Visit.teaching && !game.touring && game.levelIndex == 0 && steps.step < (if (going) DONE else READ) &&
         game.stars(0) == 0 && (going || game.garden == game.level.garden)
 
-private const val TAG = "SixHours"
 private const val PANEL = "panel"
 private const val NOTE = "note"
 private const val LETTER = "letter"

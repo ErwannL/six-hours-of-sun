@@ -54,9 +54,8 @@ suspend fun Sounds.feelShade(game: Game, watch: RayWatch, metre: Float, spot: Sp
         .collect { now ->
             shaded = now?.shaded == true
             val felt = light.see(now?.name, shaded, SystemClock.uptimeMillis()) ?: return@collect
-            Log.i(TAG, "the light: ${if (felt == Felt.COOL) "a shadow comes" else "the sun is back"} at ${game.hour} h")
+            Log.i(LOG, "the light: ${if (felt == Felt.COOL) "a shadow comes" else "the sun is back"} at ${game.hour} h")
             feel(felt, (now!!.at + sideOf(game.sun.direction(game.hour)) * ASIDE).metres() * metre)
         }
 }
 
-private const val TAG = "SixHours"

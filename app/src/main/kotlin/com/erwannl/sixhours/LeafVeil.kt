@@ -40,7 +40,7 @@ class LeafVeil(parent: Entity) {
             // Nothing is so near that it stays before it.
             setDepthTest(false)
         } catch (e: RuntimeException) {
-            Log.w("SixHours", "the leaves pass behind what is near", e)
+            Log.w(LOG, "the leaves pass behind what is near", e)
         }
     }
     private val room = Entity().apply { enabled = false }

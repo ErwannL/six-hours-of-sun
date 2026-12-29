@@ -131,7 +131,7 @@ class Sounds(
         waitUntil { !Visit.models.busy && calm() && !Memory.short }
         // What the hand does comes first: the birds can wait, a silent knock cannot.
         fetch(effects)
-        Log.i(TAG, "sounds ready: ${voices.size} of ${effects.size + SCORE.size}")
+        Log.i(LOG, "sounds ready: ${voices.size} of ${effects.size + SCORE.size}")
         // Another garden may be in another country. Nobody waits for its birds, and a hand on the date may still go on.
         here.collectLatest { them ->
             val missing = them.map { it.file } - voices.keys
@@ -139,7 +139,7 @@ class Sounds(
             delay(SETTLES)
             waitUntil { !Visit.models.busy && calm() && !Memory.short && !Visit.game.holding }
             fetch(missing)
-            Log.i(TAG, "heard in $land: ${them.joinToString { it.file }}")
+            Log.i(LOG, "heard in $land: ${them.joinToString { it.file }}")
         }
     }
 
@@ -174,7 +174,7 @@ class Sounds(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "no sound $name", e)
+                Log.w(LOG, "no sound $name", e)
             }
         }
     }
@@ -380,7 +380,7 @@ class Sounds(
         try {
             act()
         } catch (e: Exception) {
-            Log.w(TAG, "a sound failed", e)
+            Log.w(LOG, "a sound failed", e)
         }
     }
 }
@@ -435,7 +435,6 @@ private fun ramp(value: Float, from: Float, to: Float): Float {
     return x * x * (3 - 2 * x)
 }
 
-private const val TAG = "SixHours"
 
 private val SCORE = listOf("dawn", "noon", "dusk", "company", "full")
 private val LIFE = Voice.entries.associateBy { it.file }

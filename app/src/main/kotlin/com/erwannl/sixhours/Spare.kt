@@ -57,7 +57,7 @@ class Sparing(private val casters: (step: Int) -> List<Caster>) {
             Spared.step = steady.step
             going += casters(steady.step)
             since = 0f
-            Log.i("SixHours", "the headset is spared, step ${steady.step}: ${going.size} shadows go")
+            Log.i(LOG, "the headset is spared, step ${steady.step}: ${going.size} shadows go")
         }
         if (going.isEmpty()) return
         since += seconds

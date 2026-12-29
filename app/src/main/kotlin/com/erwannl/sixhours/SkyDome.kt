@@ -61,7 +61,6 @@ private const val LAMP_AWAY = 30.0
 private const val LAMP_WIDTH = 19f
 private const val LAMP_REACH = 110f
 
-private const val TAG = "SixHours"
 
 /**
  * The sky over the full-size garden, and all the light that comes from it. North is -z, as in the garden.
@@ -190,7 +189,7 @@ class SkyDome {
             try {
                 haze.setDepthTest(part == 0f)
             } catch (e: RuntimeException) {
-                Log.w(TAG, "the veil lies behind what is near", e)
+                Log.w(LOG, "the veil lies behind what is near", e)
             }
         }
         covered = part
@@ -340,7 +339,7 @@ class SkyDome {
                     skylight = picture
                     return
                 } catch (e: ResourceLoadingException) {
-                    Log.w(TAG, "no light from the sky at $path", e)
+                    Log.w(LOG, "no light from the sky at $path", e)
                 }
             }
         }

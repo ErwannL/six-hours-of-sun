@@ -27,7 +27,7 @@ object Memory {
             val short = now.lowMemory || isShort(now.availMem, now.threshold) || isSwapShort(swap, free)
             if (short != last) {
                 val state = if (short) "short" else "there again"
-                Log.i("SixHours", "memory is $state: ${now.availMem.mega} MB free, Android closes apps at ${now.threshold.mega} MB; ${free / 1000} of ${swap / 1000} MB of swap free")
+                Log.i(LOG, "memory is $state: ${now.availMem.mega} MB free, Android closes apps at ${now.threshold.mega} MB; ${free / 1000} of ${swap / 1000} MB of swap free")
             }
             last = short
             return short
