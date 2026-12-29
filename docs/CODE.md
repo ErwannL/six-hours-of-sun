@@ -1,0 +1,51 @@
+# Where to find what in the code
+
+`core` (package `sixhours`) is plain Kotlin and knows neither Android nor the PICO SDK. A file there is named after its rule:
+`Sun.kt`, `Garden.kt`, `Light.kt`, `Solver.kt`, `Levels.kt`, `Letters.kt`, `Walk.kt`. Most have a test of the same name.
+
+Inside `app`, `Game.kt` holds the state, and everything else shows it or changes it:
+
+| Files | What they do |
+| --- | --- |
+| `App.kt` | The volume, the stage, and the way from one to the other |
+| `GardenTable.kt`, `TableHand.kt`, `Scene.kt`, `Signs.kt`, `Touch*.kt` | The model: hands, shadows, signs, the solved moment |
+| `Entities.kt`, `Models.kt`, `Failures.kt` | What all of them use: materials and small shapes, the models with their memory, and how to go on without something that failed |
+| `GhostHand.kt`, `UiFirstSteps.kt` | The first lesson |
+| `Rays*.kt` | The sun thieves |
+| `Inside*.kt`, `Sward.kt`, `Sky*.kt` | The full-size garden, its lawn, its sky and the sun's path |
+| `Sway.kt`, `Greenery.kt`, `Visitors.kt`, `Nooks.kt` | What makes it live: wind, borders, birds that come by, and the dark foot of walls |
+| `PlayersShadow.kt` | The player's own shadow |
+| `BedView.kt` | The same garden from the place of a bed |
+| `Tour*.kt` | The tour |
+| `Panel.kt`, `Ui*.kt` | The page beside the garden, and the strip in the full-size one |
+| `LetterOnTable.kt`, `FathersChair.kt` | The letter that opens and folds, and what one answer changes |
+| `Aside.kt` | Whatever steps aside while something is in hand |
+| `UiRules.kt` | The two gardens with a rule of their own. The rules are in `Rules.kt` in core |
+| `UiSeat.kt` | The garden where the player wants shade too. The rule is in `Seat.kt` in core |
+| `Pools.kt` | The light of a day on the lawn, while something is in hand |
+| `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
+| `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
+| `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
+| `WindowGarden.kt`, `WindowScene.kt` | The last scene: what the player does, and what is shown. Its days are in `LastScene.kt` in core |
+
+## Rules that hold everywhere
+
+- `Game` holds the state of the puzzle. Views read it through `snapshotFlow`, so no view tells another one what has changed.
+- What can be decided without the headset is decided in `core`, as a function with a test. `app` turns the answer into entities.
+- Entities live on the main thread. Pictures are read and painted beside it, and nobody who leaves meanwhile loses one: `notLost { }`. A mesh or picture that every visit needs is made once: `kept(name) { }`. Both are in `Models.kt`.
+- What can fail on a device (a model, a sound, the head's place) costs only itself. The log says what is missing.
+- One entity change is one message to the renderer. Per-frame code tells only what has moved: `Pose`, `Hair`.
+
+## Starting in one place
+
+It can be started in one place, after `adb shell am force-stop com.erwannl.sixhours`:
+
+| Extra | What it opens |
+| --- | --- |
+| `--ei level 4` | Garden 4, of 12 |
+| `--ei level 4 --ez solved true` | Garden 4, solved |
+| `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
+| `--ez tour true` | The tour |
+| `--ez window true` | The last scene, "Four was enough", which is also on the "Gardens" page |
+
+To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.
