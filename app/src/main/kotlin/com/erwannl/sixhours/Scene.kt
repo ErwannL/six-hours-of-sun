@@ -37,6 +37,7 @@ import sixhours.MELTS
 import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
 import sixhours.PLOT
+import sixhours.QuietMoment
 import sixhours.RAIL_REACH
 import sixhours.Nap
 import sixhours.Place
@@ -314,11 +315,27 @@ class Scene(private val models: Models) {
         ground.enabled = true
     }
 
+    /** Whether the player has only just come back to this table. What can wait, waits until it has come out of its light. */
+    var arriving = false
+
+    suspend fun arrived() {
+        withTimeoutOrNull(LONGEST_ARRIVAL) { while (arriving) delay(100) }
+    }
+
+    private val quiet = QuietMoment()
+    private var quietComes: CompletableDeferred<Unit>? = null
+
+    /** Waits until nothing is in anybody's hand, and nothing is celebrated. */
+    suspend fun quietMoment() = CompletableDeferred<Unit>().also { quietComes = it }.await()
+
     /** The animals come when the garden stands, and never keep it waiting. */
     suspend fun loadAnimals() {
         standing.await()
         while (!box.open) delay(100)
-        animals.load()
+        arrived()
+        val steps = Steps("animals of the table")
+        animals.load(::breathe)
+        steps.done("loaded")
     }
 
     /**
@@ -507,7 +524,10 @@ class Scene(private val models: Models) {
         // A lid that came too late is not wanted any more.
         if (box.open) models.forget(LID)
         for (thing in things.values.toList()) for (piece in thing.pieces.toList()) {
-            if (piece.shown == null) put(piece, thing)
+            if (piece.shown != null) continue
+            // Each copy takes the main thread a moment, and after a trip all their models are here already.
+            breathe()
+            put(piece, thing)
         }
         things.values.forEach { it.plants?.complete() }
         for (thing in built.values.toList()) for (piece in thing.pieces) {
@@ -551,7 +571,8 @@ class Scene(private val models: Models) {
     /** Twins that nobody shows any more, and whose better halves are here, only take room. */
     private fun forgetTwins() = models.names.filter { it.isTwin && models.has(listOf(it.model)) }.forEach(models::forget)
 
-    private var nextHouse: String? = null
+    /** The house that stays besides the one on show: that of the garden that comes next. */
+    var nextHouse: String? = null
 
     /** Fetches the models of the garden that comes next, while the player is busy with this one. */
     suspend fun prepare(all: List<Thing>, place: Place) {
@@ -809,6 +830,11 @@ class Scene(private val models: Models) {
         petals.tick(goldenTime, golden)
         sendRobin()
         animals.tick(seconds)
+        val idle = held == null && !sunHeld && !swinging && !building && golden == 0f
+        if (quietComes != null && quiet.tick(null, idle, seconds.toDouble())) {
+            quietComes?.complete(Unit)
+            quietComes = null
+        }
     }
 
     private var closed = false
@@ -900,6 +926,9 @@ private const val LEAF_LEANS = 4.0
 
 /** The lawn before its picture is there. */
 private const val FRESH = 0x6B7F42
+
+/** The longest that anything waits for a table to come out of its light, in milliseconds. */
+private const val LONGEST_ARRIVAL = 8000L
 
 /** The longest that the others wait for the house, in milliseconds. */
 private const val HOUSE_FIRST = 2500L

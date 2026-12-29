@@ -102,8 +102,10 @@ class RoomDuskTest {
     @Test
     fun `stars and fireflies are whole, also while they drift`() {
         assertEquals(46, STARS.size)
-        for (it in STARS) assertTrue(roomAround(it.at) > 3 * it.size, "${it.at}")
-        for (it in FIREFLIES) assertTrue(roomAround(it.at) > 3 * it.size + DRIFTS, "${it.at}")
+        val nearer = Vec(0.0, 0.0, BEFORE_DUSK)
+        for (it in STARS) assertTrue(roomAround(it.at + nearer) > 3 * it.size, "${it.at}")
+        for (it in FIREFLIES) assertTrue(roomAround(it.at + nearer) > 3 * it.size + DRIFTS, "${it.at}")
+        assertTrue(BEFORE_DUSK > DRIFTS)
     }
 
     @Test

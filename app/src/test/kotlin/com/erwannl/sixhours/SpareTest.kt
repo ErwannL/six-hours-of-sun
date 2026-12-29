@@ -29,7 +29,7 @@ class SpareTest {
             assertTrue(rule.part !in listOf("house", "wall", "foot", "shed", "boards", "bed", "leaves", "trunk"), "${rule.file} ${rule.part}")
         }
         // Only plants that are lower than a hand is long.
-        for (crop in NO_SHADOW.filter { it.from == 1 && ModelFile("bed").parts.none { p -> p.name == it.part } && it.file.removeSuffix("_sad") in listOf("fern", "lettuce", "strawberry") }) {
+        for (crop in NO_SHADOW.filter { it.from == 1 && ModelFile("bed").parts.none { p -> p.name == it.part } && it.file.substringBefore("_") in listOf("fern", "lettuce", "strawberry") }) {
             val corners = ModelFile(crop.file).corners(crop.part!!)
             assertTrue(corners.maxOf { it.second } - corners.minOf { it.second } < 0.36f, crop.file)
         }

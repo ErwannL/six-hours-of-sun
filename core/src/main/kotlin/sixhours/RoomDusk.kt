@@ -137,6 +137,9 @@ val FIREFLIES: List<Spark> by lazy {
     }
 }
 
+/** So much nearer than the dusk is all that shines before it, in metres: more than the fireflies drift. */
+const val BEFORE_DUSK = 0.03
+
 /** How far the fireflies drift, in metres of the volume. */
 const val DRIFTS = 0.016
 

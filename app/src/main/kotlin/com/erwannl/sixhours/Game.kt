@@ -28,6 +28,7 @@ import sixhours.Letter
 import sixhours.Level
 import sixhours.MOST_THINGS
 import sixhours.OwnGarden
+import sixhours.Place
 import sixhours.Progress
 import sixhours.OnHisWall
 import sixhours.Season
@@ -365,6 +366,10 @@ class Game {
     /** Whether it is the player who plays meanwhile: see [ShortVisit]. */
     val visiting
         get() = kept?.byHand == true
+
+    /** The player's own garden, while a tour or a visit has another one on show. */
+    val waiting: Pair<Garden, Place>?
+        get() = kept?.run { history.garden to (if (levelIndex == OWN) mine.level else LEVELS[levelIndex]).place }
 
     /** Where the father's chair was given its shade, if it was. See FathersChair.kt. */
     val chairPlace: Pair<Double, Double>?

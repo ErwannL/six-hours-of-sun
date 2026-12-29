@@ -89,5 +89,6 @@ suspend fun Scene.welcomeBack(busy: () -> Boolean) {
         animate(WELCOMES) { if (!busy()) celebrate((it * WELCOMES).toFloat() + 1f, welcome(it * WELCOMES).toFloat()) }
     } finally {
         if (!busy()) celebrate(0f, 0f)
+        arriving = false
     }
 }

@@ -29,6 +29,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sixhours.BEFORE_DUSK
 import sixhours.BOWL_EYE
 import sixhours.FIREFLIES
 import sixhours.InTurn
@@ -113,17 +114,21 @@ private class DuskInVolume(private val scene: Scene) {
 
     private fun light() = shining(0x000000, BlendingMode.ADD).apply { setDepthWrite(false) }
 
+    /** The picture is the same for every table: after a trip it is still there. */
+    private suspend fun painted(name: String, paint: () -> Bitmap): TextureResource =
+        keptAlready(name) ?: withContext(Dispatchers.Default) { paint() }.let { kept(name) { TextureResource.create(it) } }
+
     /** One thing in a frame, while the garden goes on. */
     suspend fun make() {
-        val pictures = withContext(Dispatchers.Default) { listOf(veilPicture(), emberPicture(), windowPicture()) }
+        val steps = Steps("dusk over the room")
         // The middle is far back, for whatever is see-through is drawn from the back to the front.
         room.position = BEHIND
         withFrameNanos {}
-        veil.setBaseColorTexture(kept("dusk") { TextureResource.create(pictures[0]) })
+        veil.setBaseColorTexture(painted("dusk", ::veilPicture))
         withFrameNanos {}
-        ember.setBaseColorTexture(kept("ember") { TextureResource.create(pictures[1]) })
+        ember.setBaseColorTexture(painted("ember", ::emberPicture))
         withFrameNanos {}
-        window.setBaseColorTexture(kept("light of windows") { TextureResource.create(pictures[2]) })
+        window.setBaseColorTexture(painted("light of windows", ::windowPicture))
         withFrameNanos {}
         val glow = kept("spark") { TextureResource.create(glowPicture { far -> (exp(-(far * 3).pow(2)) * 0.9 + 0.16 * (1 - far).coerceAtLeast(0.0).pow(2)).coerceAtMost(1.0).pow(1 / 2.2) }) }
         star.setBaseColorTexture(glow)
@@ -138,6 +143,8 @@ private class DuskInVolume(private val scene: Scene) {
             it.addChild(ModelEntity(kept("fireflies $i") { sparksMesh(FIREFLIES.filterIndexed { n, _ -> n % 2 == i }, "fireflies", BEHIND) }, fly))
             nights.addChild(it)
         }
+        // Before the dusk itself, or that might be drawn over them.
+        nights.position = Vector3(0f, 0f, BEFORE_DUSK.toFloat())
         room.addChild(nights)
         withFrameNanos {}
         val sheet = kept("sheet of light") { sheetMesh() }
@@ -148,6 +155,7 @@ private class DuskInVolume(private val scene: Scene) {
         }
         (sheets + room).forEach { it.shadows(casts = false, receives = false) }
         scene.root.addChild(room)
+        steps.done("made")
     }
 
     fun show(evening: Double, house: Thing?, seconds: Double) {

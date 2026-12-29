@@ -62,11 +62,22 @@ import sixhours.Vec
 fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {}, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     val context = LocalContext.current
     val steps = remember { Steps("table") }
-    val scene = remember { Scene(Visit.models).also { steps.done("scene") } }
+    // Whether the player comes back from the full-size garden, which is still small before them.
+    val back = remember { Visit.shrinking }
+    val scene = remember {
+        Scene(Visit.models).also {
+            it.arriving = back
+            it.nextHouse = game.waiting?.second?.house
+            steps.done("scene")
+        }
+    }
     val thieves = remember { SunThieves(game, scene) }
     val asking = remember { Asking({ thieves.watch.figures }, thieves.watch::toggle) }
     val save = remember { context.getSharedPreferences("hands", Context.MODE_PRIVATE) }
-    val sounds = remember { Sounds(scene.table, still = scene.root, metre = SCALE) }
+    val sounds = remember {
+        // Each sound holds up a picture. After a trip the music waits for moments in which nobody notices.
+        Sounds(scene.table, still = scene.root, metre = SCALE, calm = { !scene.arriving }, quiet = if (back) scene::quietMoment else null)
+    }
     val moment = remember { SolvedMoment(game, scene) }
     // Once the player has moved the sun, nobody has to show how.
     var knowsSun by remember { mutableStateOf(save.getBoolean(KNOWS_SUN, false)) }
@@ -215,13 +226,15 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     // Once for each garden: whoever is on its way is not sent back because the table turns.
     LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveWalk(game.tableTurn) } }
     LaunchedEffect(Unit) {
-        // A solved garden: the next one can be on its way while the player looks around.
-        snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved && !game.visiting } }
+        // A solved garden: the next one can be on its way while the player looks around. On a short visit it is the
+        // player's own, which has to be on the table as soon as they leave.
+        snapshotFlow { game.waiting?.takeIf { game.visiting } ?: LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved && !game.visiting }?.let { it.garden to it.place } }
             .collectLatest { next ->
+                next?.let { scene.nextHouse = it.second.house }
                 // Never together with the garden that the player still waits for.
                 snapshotFlow { standing >= 0 && painted }.first { it }
                 while (Memory.short) delay(1000)
-                next?.let { scene.prepare(it.garden.things, it.place) }
+                next?.let { (garden, place) -> scene.prepare(garden.things, place) }
             }
     }
     LaunchedEffect(Unit) {
@@ -262,7 +275,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             }
     }
     LaunchedEffect(Unit) { thieves.follow() }
-    LaunchedEffect(Unit) { roomTakesHour(context, game, scene, { snapshotFlow { standing >= 0 && painted && dawn == null }.first { it } }) { openingNow || Visit.rising || Visit.shrinking || Visit.inside } }
+    LaunchedEffect(Unit) { roomTakesHour(context, game, scene, { snapshotFlow { standing >= 0 && painted && dawn == null }.first { it }.also { scene.arrived() } }) { openingNow || Visit.rising || Visit.shrinking || Visit.inside } }
     PlaySounds(game, scene, sounds)
     LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = SCALE) }
     LaunchedEffect(Unit) { haptics.feelHappy(game) }

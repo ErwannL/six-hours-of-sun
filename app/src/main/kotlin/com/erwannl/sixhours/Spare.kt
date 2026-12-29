@@ -21,7 +21,7 @@ internal val NO_SHADOW =
     listOf(NoShadow("bed", "tufts", 0)) +
         HOUSES.map { NoShadow(it, "glass", 0) } +
         HOUSES.map { NoShadow(it, "vine", 1) } +
-        listOf("fern", "lettuce", "strawberry").flatMap { listOf(NoShadow(it, "plants", 1), NoShadow("${it}_sad", "plants", 1)) } +
+        listOf("fern", "fern_sad", "lettuce", "lettuce_sad", "lettuce_dry", "strawberry", "strawberry_sad", "strawberry_dry").map { NoShadow(it, "plants", 1) } +
         listOf(NoShadow("shed", "plants", 1), NoShadow("barrel", "plants", 1), NoShadow("cold_frame", "plants", 1), NoShadow("cold_frame", "glass", 1), NoShadow("stepping_stones", null, 1))
 
 /** What was spared so far, for as long as the app runs. A new garden is made without it, so that nothing goes before the player's eyes twice. */
