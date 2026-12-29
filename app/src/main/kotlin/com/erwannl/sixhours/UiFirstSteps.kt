@@ -132,7 +132,7 @@ fun rememberFirstSteps(game: Game): FirstSteps {
 
 /** What to do while the hand of light shows the garden, below the letter: there is no page yet. */
 @Composable
-fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -> Unit) =
+fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onVisit: () -> Unit, onSkip: () -> Unit) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Column(
             Modifier.width(NOTE_WIDTH).height(NOTE_HEIGHT).page().padding(PANEL_PAD),
@@ -143,13 +143,19 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
                 Words(who, 24, color = if (lesson.shows) BrassInk else Leaf, weight = FontWeight.Bold)
                 Words(what, 28, weight = FontWeight.Bold, book = true, lines = 2)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WayOn("Watch the tour", Modifier.weight(1.6f), PLAY, onClick = onTour)
-                Row(Modifier.weight(1f).height(TARGET).press("Skip the first steps", onClick = onSkip), verticalAlignment = Alignment.CenterVertically) {
-                    Words("Skip", 22, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
-                }
-            }
+            OtherWays(onTour, onVisit, onSkip)
         }
+    }
+
+/** What else there is for whoever does not want to be shown the garden now. */
+@Composable
+internal fun OtherWays(onTour: () -> Unit, onVisit: () -> Unit, onSkip: () -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        WayOn("Watch the tour", Modifier.weight(1f), PLAY, sides = 6.dp, onClick = onTour)
+        for ((name, label, act) in listOf(Triple(SHORT_VISIT, SHORT_VISIT, onVisit), Triple("Skip", "Skip the first steps", onSkip)))
+            Row(Modifier.width(if (act === onVisit) 200.dp else 86.dp).height(TARGET).press(label, onClick = act), verticalAlignment = Alignment.CenterVertically) {
+                Words(name, 22, Modifier.weight(1f), weight = FontWeight.Bold, align = TextAlign.Center)
+            }
     }
 
 private val NOTE_WIDTH = 580.dp

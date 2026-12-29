@@ -31,6 +31,8 @@ import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.askingPlace
+import sixhours.lookAt
 import sixhours.BED_LARGER
 import sixhours.BEES_SPARED
 import sixhours.CONTROL_LARGER
@@ -463,15 +465,17 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** The head of a player who has a shadow in the garden now. */
     val headInGarden get() = headNow?.takeIf { atRest && seat == null && !indoors && sunNow.y > 0 }
 
-    /** Hangs a small page beside what the player looks at now, where nothing stands in its way. False if there is no such place. */
-    fun showBeside(panel: Entity): Boolean {
-        val ahead = eyesNow.toStage(Vec(0.0, 0.0, -1.0))
-        val right = Vec(-ahead.z, 0.0, ahead.x)
-        val at = listOf(1, -1).map { eyesNow.at + ahead * BESIDE_AHEAD + right * (BESIDE * it) - Vec(0.0, BESIDE_LOW, 0.0) }.firstOrNull(::hasRoom) ?: return false
-        panel.face(at.metres(), BESIDE_SIZE)
+    /** Hangs a small page upright before the player, where it hides no bed, no sign and not the strip. Says where, or null if there is no such place. */
+    fun showUpright(panel: Entity): Vec? {
+        val from = view.toGarden(Vec(eyesNow.at.x, 0.0, eyesNow.at.z))
+        val at = garden.askingPlace(view.copy(x = view.x + from.x, z = view.z + from.z), eyesNow, signsAim.values, onStrip(0.0 to 0.0), ::hasRoom) ?: return null
+        panel.face(at.metres(), 1f)
         panel.lookAt(at.metres(), eyesNow.at)
-        return true
+        return at
     }
+
+    /** Whether the player looks more or less where a page hangs [at] a place on the stage, however high. */
+    fun facesTo(at: Vec) = abs(eyesNow.lookAt(at).side) < FACES
 
     /** Whether the page would leave every bed and every sign in sight at this place on the stage. */
     private fun hidesNothing(at: Vec): Boolean {
@@ -1536,11 +1540,8 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     }
 }
 
-/** Where a small page beside the player's shadow hangs, from their eyes, in metres, and how many times larger it is than its dots make it. */
-private const val BESIDE_AHEAD = 0.65
-private const val BESIDE = 0.34
-private const val BESIDE_LOW = 0.75
-private const val BESIDE_SIZE = 1f
+/** So far to the side of where they look, in radians, the player still reads a page. */
+private const val FACES = 0.6
 
 /** How long the land takes to come out of the ground for a player who is there before it, in seconds. */
 private const val LATE = 3f

@@ -215,6 +215,7 @@ fun TourOnTable(
                 when {
                     Visit.inside -> Now.NOTHING
                     tour.on -> Now.PLAY
+                    Visit.short.on -> Now.NOTHING
                     game.touring -> Now.TIDY_UP
                     else -> Now.NOTHING
                 }

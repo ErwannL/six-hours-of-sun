@@ -160,7 +160,10 @@ internal class TableHand(
                 sounds.play(Sound.PUT, thing.spot())
             }
             scene.isSun(entity) -> scene.grabSun(false)
-            scene.isEdge(entity) -> game.turnTableTo(scene.restTable())
+            scene.isEdge(entity) -> {
+                game.turnTableTo(scene.restTable())
+                if (way.isDrag && !game.touring) game.turnedTable = true
+            }
         }
     }
 

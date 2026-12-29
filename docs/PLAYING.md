@@ -25,11 +25,12 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   nor sink into the ground. The game asks the headset where your head is, and the garden goes along instead of
   letting you through. The page with the hour comes after you when you walk away from it.
   Sit down to play if you like: whoever sits when the garden comes gets the eyes of somebody who stands.
-- **The hands of your shadow.** At full size you have a shadow. Look down at it, and a small page asks once whether it may lift its hands with
-  you. Say yes, and the headset asks for your leave to follow your bare hands. Then hold one between the sun and a bed: its sign says
+- **The hands of your shadow.** At full size you have a shadow. From your second visit to a full-size garden on, look down at it, and a small page
+  before you asks once whether it may lift its hands with you. Say yes, and the headset asks for your leave to follow your bare hands. Then hold one between the sun and a bed: its sign says
   "your hand takes it", and the birds fall quiet. The rules do not count it. Without leave, or with controllers, the arms of the shadow hang at its side.
 - **An empty view.** While you hold something, everything there is to read fades away, but the hour by the sun and the
-  sign of the bed you hold. In the full-size garden a narrow strip low at your side is all there is.
+  sign of the bed you hold. No sign and no page tells hours or a verdict while you carry a thing: there is "..." until you let go, and
+  the light on the grass is what you have to read. In the full-size garden a narrow strip low at your side is all there is.
 - **Two gardens with a rule of their own.** In garden 3 Odile's father guards his shed. It moves only while he sleeps after lunch, from
   13:00 to 15:00, so the sun has to be pulled there first: that part of its path is thick and bright. Garden 7 is understood from inside.
   It has no numbers, and the table shows only shadows. "Sit here" beside a bed takes you into its place; the day goes by in twelve seconds,
@@ -41,7 +42,11 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   the crown of the tree does. The garden can be solved from the table as well.
 - **The ear.** Each place has its own voices, and they follow the sun: cicadas only in the heat of a summer's day, crickets and
   a small owl after sunset in Toulon, gulls in Tromsø, a robin where it is autumn. The wind is heard as it bends the grass.
-- **The table.** Pull its edge to turn it.
+- **The table.** Pull its edge to turn it. The page says so in the first two gardens, until you have done it once.
+- **A 5-minute visit.** For whoever has no more time. Its button is below the first letter, beside the first lesson and on the "Gardens" page.
+  You do everything yourself, and one button names the next step: pull the sun and move the bed in garden 1, sit in its place for a day, sit in
+  one bed of garden 7, and see the last scene. The page says before that scene that it tells the ending. Your own game waits untouched, and you can
+  leave at any time. If the app is closed meanwhile, the visit is over and starts from the beginning.
 - **The page.** One number for each bed, and one bar: its day from sunrise to sunset, gold where it has sun, and in the shade the name of what takes it.
 - **Help.** "Hint" names one thing and what is wrong with the light there. Press it again, and the thing appears in pale light where it can go, on the table and,
   if you step in, at full size. The page says the same by what stands there: "Put the ferns right behind the house, on its shady side." "Undo" takes back one step, and also a "Reset".

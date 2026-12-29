@@ -30,7 +30,7 @@ internal fun StripDates(game: Game, high: Int, onDate: (Season) -> Unit) =
         for (season in game.level.seasons) {
             val shown = season == game.season
             val ink = if (shown) PaperLight else Ink
-            val happy = game.happy.count { it.first == season } == game.garden.beds.size
+            val happy = game.happy.count { it.first == season } == game.garden.beds.size && !game.placing
             Column(
                 Modifier.weight(1f).height(high.dp)
                     .press("${season.label}, ${if (happy) "happy" else "not yet"}", paper = if (shown) Ink else PaperLight) { onDate(season) },

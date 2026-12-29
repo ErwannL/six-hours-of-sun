@@ -86,7 +86,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val pageAside = rememberAside { game.holding || game.reading || game.answering }
     val hand = remember {
         TableHand(game, scene, sounds, haptics, moment, thieves, lesson) {
-            if (!knowsSun) {
+            // What somebody learns on a short visit belongs to that.
+            if (!knowsSun && !game.touring) {
                 knowsSun = true
                 save.edit().putBoolean(KNOWS_SUN, true).apply()
             }
@@ -112,6 +113,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     var dawn by remember { mutableStateOf(Visit.sunrise()) }
     val openingNow by rememberUpdatedState(opening)
     TourOnTable(tour, game, scene, sounds, { standing }, { letter.ink >= 1f && !game.answering }, opening, onStepInside, { thieves.watch.show(it) }) { moment.skip(takesSun = true) }
+    VisitOnTable(Visit.short)
     GardenLooksForward(scene, sounds, opening)
     val signWidth = SIGN_WIDTH.metersToDp.let { if (it.value in 30f..300f) it else (SIGN_WIDTH * DOTS_PER_METRE).dp }
 
@@ -146,7 +148,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         // What the player does not see yet, and better pictures for what they see.
         snapshotFlow { standing to Visit.models.came }
             .collectLatest { (level, _) ->
-                if (level >= 0) scene.finish { !game.placing && !game.touring && !openingNow && !Visit.inside && lesson?.shows != true }
+                if (level >= 0) scene.finish { !game.placing && (!game.touring || game.visiting) && !openingNow && !Visit.inside && lesson?.shows != true }
             }
     }
     LaunchedEffect(Unit) {
@@ -207,7 +209,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
     LaunchedEffect(Unit) {
         // A solved garden: the next one can be on its way while the player looks around.
-        snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved } }
+        snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved && !game.visiting } }
             .collectLatest { next ->
                 // Never together with the garden that the player still waits for.
                 snapshotFlow { standing >= 0 && painted }.first { it }
@@ -245,7 +247,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     LaunchedEffect(Unit) {
         // A drag goes through many gardens: only one where the hand rests is worth writing down.
-        snapshotFlow { Triple(game.saved(), game.progress(), game.soundOn) }
+        snapshotFlow { listOf(game.saved(), game.progress(), game.soundOn, game.turnedTable) }
             .collectLatest {
                 delay(300)
                 saveGame(context, game)
@@ -342,8 +344,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         attachments = {
             AttachmentPanel(PANEL) {
                 Box(Modifier.fades { pageAside.seen }.onAnyTouch(blocked = { Visit.inside }) { if (tour.on) tour.stop() else moment.skip() }) {
-                    if (game.touring) TourPage(tour, game, opening)
-                    else Panel(game, firstSteps, opening, thieves.watch.chosen, onTour = { tour.start() }.takeIf { !opening }, onSeeAs = onSeeAs, onStepInside = onStepInside)
+                    if (game.visiting) VisitPage(Visit.short, game, opening, onSit = onSeeAs)
+                    else if (game.touring) TourPage(tour, game, opening)
+                    else Panel(game, firstSteps, opening, thieves.watch.chosen, onTour = { tour.start() }.takeIf { !opening }, onVisit = { Visit.short.start() }.takeIf { !opening }, onSeeAs = onSeeAs, onStepInside = onStepInside)
                 }
             }
             if (lesson != null) AttachmentPanel(NOTE) {
@@ -354,6 +357,10 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
                         onTour = {
                             lesson.stop()
                             tour.start()
+                        },
+                        onVisit = {
+                            lesson.stop()
+                            Visit.short.start()
                         },
                         onSkip = {
                             lesson.stop()

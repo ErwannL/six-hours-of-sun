@@ -21,7 +21,7 @@ With JDK 17 or newer, the Android SDK (platform 35) and an emulator or headset o
 adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ez tour true
 ```
 
-The tour plays the real game by itself in less than two minutes. Any touch stops it. Without `--ez tour true` the game starts as for a player.
+The tour plays the real game by itself in less than two minutes. Any touch stops it. With `--ez visit true` you play the best of it yourself in about five. Without `--ez tour true` the game starts as for a player.
 
 ## How it is built
 

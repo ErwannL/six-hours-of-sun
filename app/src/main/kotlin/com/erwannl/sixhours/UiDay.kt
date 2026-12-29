@@ -95,13 +95,18 @@ enum class Mood(val words: String, val drawing: Drawing, val color: Color) {
     }
 }
 
-/** One bed: what grows there, how many hours of sun it gets and whether it likes that, and below it the same day as a bar. */
+/** What stands for the hours of a bed while something is carried: the shadow on the lawn is to be read then, not a number. */
+internal const val NOT_NOW_SAID = "..."
+
+/** One bed: what grows there, how many hours of sun it gets and whether it likes that, and below it the same day as a bar. While it [waits], neither is told. */
 @Composable
-fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier) {
+fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier, waits: Boolean = false) {
     val crop = bed.crop ?: return
     val mood = Mood.of(crop, day.hours)
+    val number = if (waits) NOT_NOW_SAID else hours(day)
+    val ink = if (waits) InkSoft else mood.color
     Row(
-        modifier.fillMaxWidth().bedCard(mood == Mood.HAPPY).padding(horizontal = CARD_PAD),
+        modifier.fillMaxWidth().bedCard(mood == Mood.HAPPY && !waits).padding(horizontal = CARD_PAD),
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -114,22 +119,22 @@ fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Doub
                         Words(crop.wants, detail.wants, color = InkSoft)
                     }
                     if (detail == Detail.LARGE) Column(horizontalAlignment = Alignment.End) {
-                        Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
-                        MoodWords(mood, 24)
+                        Words(number, detail.hours, color = ink, weight = FontWeight.Bold)
+                        if (!waits) MoodWords(mood, 24)
                     } else {
-                        MoodWords(mood, 22)
-                        Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
+                        if (!waits) MoodWords(mood, 22)
+                        Words(number, detail.hours, color = ink, weight = FontWeight.Bold)
                     }
                 } else {
                     // Strawberries leave less room for what they ask for.
                     val long = crop.label.length > 10
                     Words(crop.label, if (long) 22 else detail.title, weight = FontWeight.Bold, book = true)
                     Words(if (long) crop.wish.replace(" to ", "–") else crop.wish, detail.wants, Modifier.weight(1f), color = InkSoft)
-                    MoodWords(mood, 22)
-                    Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
+                    if (!waits) MoodWords(mood, 22)
+                    Words(number, detail.hours, color = ink, weight = FontWeight.Bold)
                 }
             }
-            DayStrip(day, sun, shown, hour, detail.bar)
+            DayStrip(day, sun, shown, hour, detail.bar, waits)
         }
     }
 }
@@ -150,7 +155,7 @@ fun hours(day: BedDay) = "${oneDigit(day.hours)} h"
 
 /** The day of a bed, from sunrise to sunset: gold as high as the share of the bed in the sun, and in the shade the name of what throws it. */
 @Composable
-private fun DayStrip(day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, height: Dp) {
+private fun DayStrip(day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, height: Dp, waits: Boolean) {
     val measurer = rememberTextMeasurer()
     val names =
         remember(day, height) {
@@ -170,8 +175,8 @@ private fun DayStrip(day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double,
         val whole = Path().apply { addRoundRect(RoundRect(rise, 0f, set, size.height, round)) }
         // Night is no part of it, so that nobody takes it for shade.
         clipPath(whole) {
-            drawRect(Shade, Offset(rise, 0f), Size(set - rise, size.height))
-            for (h in floor(shown.from).toInt() until ceil(shown.to).toInt()) {
+            drawRect(if (waits) PaperDeep else Shade, Offset(rise, 0f), Size(set - rise, size.height))
+            if (!waits) for (h in floor(shown.from).toInt() until ceil(shown.to).toInt()) {
                 // The sun rises and sets within an hour, and what is missing of that one is night, not shade.
                 val light = (minOf(h + 1.0, sun.sunrise + sun.dayLength) - maxOf(h.toDouble(), sun.sunrise)).toFloat()
                 if (light <= 0) continue
@@ -184,7 +189,7 @@ private fun DayStrip(day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double,
         }
         // Read while drawing, so that a sun on the move only redraws.
         val now = at(hour())
-        for ((room, words) in names) {
+        if (!waits) for ((room, words) in names) {
             // The line of the hour must not cross a name out: the name stands on one side of it, or waits until it has gone by.
             val from = at(room.start)
             val to = at(room.endInclusive)

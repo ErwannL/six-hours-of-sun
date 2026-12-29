@@ -70,7 +70,6 @@ import sixhours.bedToTry
 import sixhours.behind
 import sixhours.landHoldsUp
 import sixhours.leavesRoom
-import sixhours.until
 
 private const val TAG = "SixHours"
 private const val CONTROL = "control"
@@ -148,6 +147,9 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val hand = remember { InsideHand(game, scene, sounds, haptics, thieves, chair) }
     // Decided once: a page that comes later is never seen.
     val asks = remember { hands.mayAsk }
+
+    // What the visit came here for: once the player goes on, it is ahead of them.
+    val visited = remember { Visit.short.step }
     var playing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
@@ -228,6 +230,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         playing = false
         game.show(season)
         sounds.play(Sound.PAGE)
+    }
+    LaunchedEffect(Unit) {
+        // A short visit that was left here: the player's own garden waits at the table.
+        if (game.visiting) snapshotFlow { Visit.short.on || !Visit.arrived }.first { !it }.let { leave() }
     }
     TourInside(tour, game, scene, seat, dawn, playing, onLeave = ::leave)
 
@@ -537,7 +543,13 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                     Box(Modifier.fades { aside.seen }.onAnyTouch { tour.stop() }) {
                         val play = { playing = !playing && !leaving && seat.still }
                         val bed = seat.bed?.let { id -> game.garden.beds.firstOrNull { it.id == id } }
-                        if (seat.bed == CHAIR) ChairControl(game, chair, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
+                        if (game.visiting) VisitStrip(visited, game, bed, playing, onPlay = play, onNext = {
+                            if (!leaving && scene.atRest && seat.still) {
+                                Visit.short.goOn()
+                                leave()
+                            }
+                        }, onLeave = Visit.short::stop)
+                        else if (seat.bed == CHAIR) ChairControl(game, chair, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
                         else if (bed != null) BedControl(game, bed, playing, onPlay = play, onStandUp = ::standUp, onBack = ::leave)
                         else Control(game, spot, chair, hands, playing, asked = { thieves.watch.bed }, onPlay = play, onDate = ::showDate, onSit = { sitDown(it.id) }, onChair = { sitDown(CHAIR) }, onBack = ::leave)
                     }
@@ -564,42 +576,34 @@ internal suspend fun animate(seconds: Double, show: (Double) -> Unit) {
     }
 }
 
-/** What the bed has had since the morning, what it gets in the whole day, and whether the sun is on it now. */
+/** The size of the one line that counts on a sign, and of the others, in dots. */
+internal const val VERDICT = 40
+internal const val SIGN_WISH = 26
+internal const val SIGN_NOTE = 24
+
+/** What the bed wants, and in one line what it gets and whether that suits it. More only where it cannot be seen. */
 @Composable
-private fun BedSign(game: Game, id: String, spot: Spot, hour: () -> Double, underHand: () -> Boolean) {
+internal fun BedSign(game: Game, id: String, spot: Spot, hour: () -> Double, underHand: () -> Boolean) {
     val bed = game.garden.things.firstOrNull { it.id == id } ?: return
     val crop = bed.crop ?: return
     val day = remember(game.garden, game.sun) { BedDay(game.garden, bed, game.sun) }
-    // In tenths of an hour: the sign is only drawn again when a number on it changes.
-    val soFar by remember(day) { derivedStateOf { oneDigit(day.until(hour(), game.sun)) } }
     val lit by remember(bed) { derivedStateOf { game.garden.isLit(Vec(bed.x, 0.0, bed.z), game.sun.direction(hour())) } }
     // Where nobody sees the bed, the sign hangs before what hides it, and has to say so.
     val behind = remember(game.garden) { game.garden.behind(spot, bed)?.let { "behind the ${it.label.lowercase()}" } }
-    // The hours do not change for it: the rules know nothing of hands.
-    val stolen = lit && underHand()
-    val mood = Mood.of(crop, day.hours)
-    val secret = game.uncounted
-    val fares = game.fares(bed)
-    val happy = mood == Mood.HAPPY && (!secret || fares != null)
+    // While something is carried, its shadow is to be read. Without numbers only what the player has learned is known.
+    val mood = if (game.placing) null else if (game.uncounted) game.fares(bed) else Mood.of(crop, day.hours)
+    val words = if (game.uncounted) mood?.here ?: "Sit here to know" else mood?.let { "${hours(day)}, ${it.words}" } ?: NOT_NOW_SAID
     Row(
-        Modifier.card(Paper, edge = if (happy) Leaf else Brass, edgeWidth = 3.dp).padding(horizontal = 18.dp, vertical = 14.dp),
+        Modifier.card(Paper, edge = if (mood == Mood.HAPPY) Leaf else Brass, edgeWidth = 3.dp).padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Sketch(drawingOf(crop), Modifier.size(72.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Words("${crop.label}: ${crop.wish}", 26, weight = FontWeight.Bold, book = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words(if (secret) fares?.here ?: "? h" else "$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
-                Words(if (stolen) "your hand takes it" else behind ?: if (lit) "now in sun" else "now in shade", 24, color = if (lit && !stolen) BrassInk else Night)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (secret) Words(if (fares == null) "Sit here to know" else "You spent a day here", 24, color = InkSoft, weight = FontWeight.Bold)
-                else {
-                    Words("${oneDigit(day.hours)} h in all", 24, color = mood.color, weight = FontWeight.Bold)
-                    MoodWords(mood, 24)
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Words("${crop.label}: ${crop.wish}", SIGN_WISH, color = InkSoft, weight = FontWeight.Bold, book = true)
+            Words(words, VERDICT, color = mood?.color ?: InkSoft, weight = FontWeight.Bold)
+            // The hours do not change for a hand: the rules know nothing of it.
+            (if (lit && underHand()) "your hand takes it" else behind)?.let { Words(it, SIGN_NOTE, color = Night, weight = FontWeight.SemiBold) }
         }
     }
 }

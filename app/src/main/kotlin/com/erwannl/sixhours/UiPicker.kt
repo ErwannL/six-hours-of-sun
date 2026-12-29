@@ -26,7 +26,7 @@ private const val ON_A_PAGE = 6
 
 /** The contents page: every garden with its place and its stars, and below them always the player's own and the last scene. */
 @Composable
-fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, onLetters: () -> Unit, onClose: () -> Unit) {
+fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, onVisit: (() -> Unit)? = null, onLetters: () -> Unit, onClose: () -> Unit) {
     val pages = (LEVELS.size + ON_A_PAGE - 1) / ON_A_PAGE
     var page by remember { mutableIntStateOf((game.levelIndex / ON_A_PAGE).coerceAtMost(pages - 1)) }
     Row(
@@ -63,10 +63,13 @@ fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, o
             if (!game.own) game.openOwn()
             onClose()
         }
-        LastSceneCard(knows = LAST_LETTER in game.found, Modifier.weight(1f), enabled = !opening) {
-            // The page says that it is on its way. It leaves the garden on the table as it is.
-            Visit.lookOut()
-            onClose()
+        Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+            WayOn(SHORT_VISIT, Modifier.fillMaxWidth(), quiet = true) { onVisit?.invoke() }
+            LastSceneCard(knows = LAST_LETTER in game.found, Modifier.fillMaxWidth(), enabled = !opening) {
+                // The page says that it is on its way. It leaves the garden on the table as it is.
+                Visit.lookOut()
+                onClose()
+            }
         }
     }
 }

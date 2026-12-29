@@ -36,23 +36,23 @@ fun LastSceneCard(knows: Boolean, modifier: Modifier, enabled: Boolean, onOpen: 
     val words = if (knows) "Look out of the window." else if (asked == null) "It gives the ending away." else "Press again to see it now."
     Column(
         modifier
-            .height(LAST_CARDS)
+            .height(LAST_CARDS - TARGET - 6.dp)
             .alpha(if (enabled) 1f else NOT_NOW)
             .press("The last scene. $words", paper = if (asked == null) PaperLight else LeafPale, edge = if (asked == null) Brass else Leaf, edgeWidth = if (asked == null) 2.dp else 4.dp, enabled = enabled) {
                 val now = SystemClock.uptimeMillis()
                 if (opensTheEnding(knows, asked, now)) onOpen() else if (asked == null) asked = now
             }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            .padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         // A lit window in the evening, and not a word about who sits there.
-        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
-            val pane = Size(11.dp.toPx(), 13.dp.toPx())
-            drawRoundRect(Ink, Offset.Zero, Size(64.dp.toPx(), size.height), CornerRadius(8.dp.toPx()))
-            for (i in 0..1) for (j in 0..1)
-                drawRect(SunGold, Offset(20.dp.toPx() + i * 13.dp.toPx(), 7.dp.toPx() + j * 15.dp.toPx()), pane)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(36.dp)) {
+                drawRoundRect(Ink, Offset.Zero, size, CornerRadius(6.dp.toPx()))
+                for (i in 0..1) for (j in 0..1) drawRect(SunGold, Offset(7.dp.toPx() + i * 12.dp.toPx(), 5.dp.toPx() + j * 14.dp.toPx()), Size(10.dp.toPx(), 12.dp.toPx()))
+            }
+            Words("The last scene", 26, weight = FontWeight.Bold, book = true)
         }
-        Words("The last scene", 26, weight = FontWeight.Bold, book = true)
         Words(words, 22, color = if (asked == null) InkSoft else Leaf, weight = if (asked == null) FontWeight.Medium else FontWeight.Bold, lines = 2)
     }
 }

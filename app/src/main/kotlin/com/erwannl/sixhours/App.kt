@@ -61,6 +61,7 @@ class SixHoursApp : Application() {
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
         Visit.game.soundOn = saved.getBoolean(SOUND, true)
         Visit.game.satInBed = saved.getBoolean(SAT_IN_BED, false)
+        Visit.game.turnedTable = saved.getBoolean(TURNED_TABLE, false)
         launch(::sixHours)
     }
 }
@@ -82,6 +83,13 @@ object Visit {
     /** Plays the game by itself, on the table and in the garden, and then gives it back. */
     val tour = TourGuide(game)
 
+    /** Leads the player through the best of it in five minutes, and then gives it back. */
+    val short = ShortVisit(game)
+
+    /** Whether the full-size garden was asked for by a tour or a short visit that is over. */
+    val calledOff
+        get() = tour.calledOff || short.calledOff
+
     /** Whether the player stands in the garden. The table closes when this turns true, the garden when false. */
     var inside by mutableStateOf(false)
 
@@ -93,7 +101,8 @@ object Visit {
      * asked for it was stopped, or the app was opened again meanwhile, and then the table must stay.
      */
     fun arrive(): Boolean {
-        arrived = inside && !tour.calledOff
+        arrived = inside && !calledOff
+        if (arrived) short.arrived(theEnd = atWindow != null)
         return arrived
     }
 
@@ -205,7 +214,7 @@ object Visit {
 
     private suspend fun make(context: Context) {
         drop()
-        ready = prepareInside(context, staged, models) { !tour.calledOff }
+        ready = prepareInside(context, staged, models) { !calledOff }
     }
 
     /** The bench and the animals for a garden that was made before they were there. */
@@ -288,6 +297,7 @@ private const val LAST_GARDEN = "last garden"
 private const val PROGRESS = "progress"
 private const val SOUND = "sound"
 private const val SAT_IN_BED = "sat in bed"
+private const val TURNED_TABLE = "turned the table"
 
 /** Writes down where the player is and what they have done so far. */
 fun saveGame(context: Context, game: Game) =
@@ -298,6 +308,7 @@ fun saveGame(context: Context, game: Game) =
         .putString(PROGRESS, game.progress())
         .putBoolean(SOUND, game.soundOn)
         .putBoolean(SAT_IN_BED, game.satInBed)
+        .putBoolean(TURNED_TABLE, game.turnedTable)
         .apply()
 
 class LaunchActivity : SpatialLaunchActivity() {
@@ -306,6 +317,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         // or the same garden solved, with --ez solved true
         // and to watch the tour: --ez tour true
         // and to stand in it: --ez inside true, on a full stage to compare: --ez full true
+        // and to begin the short visit: --ez visit true
         // and to see the last scene at once: --ez window true
         // The garden asks for its table through this activity too: then the visit and a tour go on.
         if (!Visit.shrinking) {
@@ -316,7 +328,9 @@ class LaunchActivity : SpatialLaunchActivity() {
     }
 
     private fun startAfresh() {
-        // A tour that was left half way is over.
+        // A tour or a visit that was left half way is over.
+        Visit.short.stop()
+        Visit.short.steppedBack()
         Visit.tour.tidyUp()
         val level = intent.getIntExtra("level", 0)
         if (level > 0) (level - 1).coerceIn(LEVELS.indices).let { Visit.game.open(it, if (intent.getBooleanExtra("solved", false)) LEVELS[it].solvedOnce() else LEVELS[it].garden) }
@@ -327,7 +341,9 @@ class LaunchActivity : SpatialLaunchActivity() {
         Visit.turnToWindow(window)
         Visit.stepInAtOnce = window || intent.getBooleanExtra("inside", false)
         if (intent.getBooleanExtra("full", false)) Visit.style = StageStyle.Full
-        Visit.teaching = level == 0 && !Visit.tour.wanted && !Visit.stepInAtOnce
+        val visits = intent.getBooleanExtra("visit", false) && !Visit.tour.wanted && !Visit.stepInAtOnce
+        if (visits) Visit.short.start()
+        Visit.teaching = level == 0 && !visits && !Visit.tour.wanted && !Visit.stepInAtOnce
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
         Visit.arrived = false
@@ -409,13 +425,14 @@ private fun Table() {
         // By the time it has failed, nobody may know any more where it led.
         val toWindow = Visit.atWindow != null
         Visit.tour.steppingInside()
+        Visit.short.steppingInside()
         scope.launch {
             try {
                 // The table answers the press first: see [GardenLooksForward]. Hidden, it has no frames.
                 withTimeoutOrNull(FIRST_ANSWER) { repeat(2) { withFrameNanos {} } }
                 Visit.steps.done("the table has answered")
                 Visit.prepare(app)
-                if (!Visit.tour.calledOff) {
+                if (!Visit.calledOff) {
                     val answer = navigator.openStage(GARDEN, Visit.style)
                     if (answer is OpenStageResult.Allowed) {
                         Visit.steps.done("the stage may open")
@@ -437,8 +454,9 @@ private fun Table() {
             Visit.drop()
             Visit.turnToWindow(false)
             // This table is still the way on, so nobody ever arrived. A tour sees to itself.
-            val missed = Visit.table === me && !Visit.arrived && !Visit.game.touring && !Visit.tour.calledOff
+            val missed = Visit.table === me && !Visit.arrived && (!Visit.game.touring || Visit.game.visiting) && !Visit.calledOff
             Visit.tour.steppedBack()
+            Visit.short.steppedBack()
             opening = false
             Visit.onTheWay = false
             if (missed) me.again = WayAgain(toWindow) { if (toWindow) Visit.lookOut() else stepInside(toBed) }
@@ -462,6 +480,8 @@ private fun Table() {
         // Nothing big before the garden stands, however long that takes. Just after the headset was switched on it
         // takes long because memory is short, and with all this on top Android closed the app.
         snapshotFlow { me.stands }.first { it }
+        // The tour sees to that itself. On a short visit it is as in any garden.
+        fun selfPlaying() = game.touring && !game.visiting
         fun notNow() = game.placing || opening || Memory.short
         // A trip leaves small things behind that the SDK only frees when Kotlin says that nobody has them any more.
         launch(Dispatchers.Default) { Runtime.getRuntime().gc() }
@@ -473,7 +493,7 @@ private fun Table() {
         launch {
             // The table began with small pictures. The same things at full size need the others. The tour
             // sees to that itself, because it only steps into one garden.
-            snapshotFlow { if (game.touring) emptyList() else game.fullSize }
+            snapshotFlow { if (selfPlaying()) emptyList() else game.fullSize }
                 .collectLatest {
                     if (it.isNotEmpty()) Visit.models.leaveOthers(game.level.place)
                     Visit.models.fetchQuietly(it, ::notNow)
@@ -496,9 +516,9 @@ private fun Table() {
                 // Only a garden that the player leaves as it is for a while is worth the work.
                 delay(RESTS)
                 // They come one by one: all at once would hold up the table. What never comes is left out.
-                Visit.models.fetchQuietly(game.fullSize + MEADOW) { notNow() || game.touring }
+                Visit.models.fetchQuietly(game.fullSize + MEADOW) { notNow() || selfPlaying() }
                 while (Memory.short) delay(1000)
-                if (!game.placing && !game.touring && !opening && !Visit.inside && !Visit.teaching) {
+                if (!game.placing && !selfPlaying() && !opening && !Visit.inside && !Visit.teaching) {
                     try {
                         Visit.prepareAhead(app)
                     } catch (e: CancellationException) {
@@ -587,7 +607,7 @@ private fun Inside() {
         // The player went on at the table after all was ready. The table is still there, so nobody waits in the dark.
         if (scene == null) {
             try {
-                scene = prepareInside(app, atWindow ?: Visit.game, Visit.models) { !Visit.tour.calledOff }?.also { it.awaited = true }
+                scene = prepareInside(app, atWindow ?: Visit.game, Visit.models) { !Visit.calledOff }?.also { it.awaited = true }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
