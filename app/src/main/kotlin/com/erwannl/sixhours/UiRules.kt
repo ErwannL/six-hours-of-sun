@@ -100,7 +100,7 @@ internal fun EveningInBed(game: Game, mood: Mood) {
 @Composable
 fun UncountedCard(crop: Crop, fares: Mood?, modifier: Modifier, onSit: () -> Unit) =
     Row(
-        modifier.fillMaxWidth().card(edge = if (fares == Mood.HAPPY) Leaf else Brass.copy(alpha = 0.6f)).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().bedCard(happy = fares == Mood.HAPPY).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -153,6 +153,9 @@ class Scene(private val models: Models) {
     private val standing = CompletableDeferred<Unit>()
     private var held: String? = null
     private val marks = Marks(paint.guide, paint.stop, paint.light)
+
+    /** Where a hint wants its thing. */
+    val pale = PaleThing(table, plants = true)
     val signs = List(SIGNS) { BedSign(paint.dark, root, table) }
 
     private val turf = matt(BlendingMode.OPAQUE, FRESH)
@@ -737,6 +740,7 @@ class Scene(private val models: Models) {
             it.crown?.quaternion = wind
         }
         marks.tick(seconds, time)
+        pale.tick(time)
         littleSun.tick(time)
         pools.tick(seconds)
         for (it in signs) it.tick(seconds, stand, EASEL)
@@ -751,6 +755,7 @@ class Scene(private val models: Models) {
     /** Frees everything but the models, which the full-size garden shares. */
     fun close() {
         closed = true
+        pale.close()
         (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
         // These were made to outlive the things they are on, and every new table makes its own.
         (littleSun.materials + turf).forEach { if (it.valid) it.close() }

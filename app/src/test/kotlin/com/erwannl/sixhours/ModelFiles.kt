@@ -3,6 +3,8 @@ package com.erwannl.sixhours
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import sixhours.Kind
+import sixhours.Thing
 
 /** One mesh of a model as the headset draws it: one draw call, and one more where it throws a shadow. */
 class Part(val name: String, val triangles: Int, val points: Int)
@@ -120,3 +122,7 @@ private class Json(private val text: String) {
         while (text[at].isWhitespace()) at++
     }
 }
+
+/** What is drawn of [thing] where a hint wants it. Its crown is a ball of the SDK, reckoned with plenty. */
+fun palePartsOf(thing: Thing, plants: Boolean, file: (String) -> ModelFile) =
+    paleModels(thing, plants).flatMap { (name, leftOut) -> file(name).parts.filter { it.name !in leftOut } } + if (thing.kind == Kind.TREE) listOf(Part("crown", 3000, 0)) else emptyList()

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -22,45 +21,61 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
 import sixhours.BedDay
 import sixhours.Crop
 import sixhours.Sun
 import sixhours.Thing
 import sixhours.roomToWrite
 
-// All the days on the page stand exactly under each other: midnight is on the left, midnight on the right.
-private val MARGIN = 68.dp
+// All the days on the page stand exactly under each other.
+private val MARGIN = 84.dp
 private val GAP = 12.dp
 private val CARD_PAD = 12.dp
 private val DAY = PAGE_WIDTH - CARD_PAD * 2 - MARGIN - GAP
 
-/** How much of a bed's day there is room to tell. */
-enum class Detail(val height: Dp) {
-    SHORT(58.dp),
-    FULL(80.dp),
-    LARGE(190.dp);
+/** The part of the day that the page shows: from the first light to the last on any date of the garden. */
+class DayShown(suns: List<Sun>) {
+    private val lit = suns.filter { it.dayLength > 0 }
+    val from = lit.minOfOrNull { it.sunrise } ?: 0.0
+    val to = lit.maxOfOrNull { it.sunrise + it.dayLength } ?: 24.0
+
+    /** Where an [hour] stands along it, from 0 to 1. */
+    fun part(hour: Double) = ((hour - from) / (to - from)).toFloat()
+
+    fun hourAt(part: Float) = from + part.coerceIn(0f, 1f) * (to - from)
+}
+
+val Game.dayShown
+    get() = DayShown(level.seasons.map { Sun(level.place.latitude, it.dayOfYear) })
+
+/** How much room there is for a bed, and how large that lets it write. */
+enum class Detail(val height: Dp, val picture: Dp, val title: Int, val wants: Int, val hours: Int, val bar: Dp) {
+    SHORT(0.dp, 50.dp, 24, 22, 28, 22.dp),
+    FULL(80.dp, 64.dp, 24, 22, 30, 28.dp),
+    TALL(112.dp, 72.dp, 28, 22, 44, 34.dp),
+    LARGE(170.dp, 84.dp, 34, 26, 60, 46.dp);
 
     companion object {
-        fun fitting(height: Dp) = entries.last { height >= it.height || it == SHORT }
+        fun fitting(height: Dp) = entries.last { height >= it.height }
     }
 }
 
@@ -80,57 +95,48 @@ enum class Mood(val words: String, val drawing: Drawing, val color: Color) {
     }
 }
 
-/** One bed: what grows there, when the sun reaches it, and how that adds up against what it asks for. */
+/** One bed: what grows there, how many hours of sun it gets and whether it likes that, and below it the same day as a bar. */
 @Composable
-fun BedCard(bed: Thing, day: BedDay, sun: Sun, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier) {
+fun BedCard(bed: Thing, day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, detail: Detail, modifier: Modifier = Modifier) {
     val crop = bed.crop ?: return
     val mood = Mood.of(crop, day.hours)
-    val card =
-        modifier
-            .fillMaxWidth()
-            .card(edge = if (mood == Mood.HAPPY) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (mood == Mood.HAPPY) 2.dp else 1.dp)
-            .padding(horizontal = CARD_PAD)
-    if (detail == Detail.LARGE) {
-        Column(card, verticalArrangement = Arrangement.SpaceEvenly) {
-            Line({ Sketch(drawingOf(crop), Modifier.size(68.dp)) }) {
-                Column(Modifier.weight(1f)) {
-                    Words(crop.label, 28, weight = FontWeight.Bold, book = true)
-                    Words(crop.wants, 22, color = InkSoft)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Words(hours(day), 32, color = mood.color, weight = FontWeight.Bold)
-                    MoodWords(mood, 22)
-                }
-            }
-            Line({ Words("When", 22, color = InkSoft) }) { DayStrip(day, sun, hour, 34.dp) }
-            Line({ Words("Total", 22, color = InkSoft) }) { TotalStrip(crop, day, sun, 26.dp) }
-        }
-    } else {
-        Row(card, horizontalArrangement = Arrangement.spacedBy(GAP), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(MARGIN), contentAlignment = Alignment.Center) {
-                Sketch(drawingOf(crop), Modifier.size(if (detail == Detail.FULL) 66.dp else 50.dp))
-            }
-            Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.FULL) 4.dp else 0.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier.fillMaxWidth().bedCard(mood == Mood.HAPPY).padding(horizontal = CARD_PAD),
+        horizontalArrangement = Arrangement.spacedBy(GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(MARGIN), contentAlignment = Alignment.Center) { Sketch(drawingOf(crop), Modifier.size(detail.picture)) }
+        Column(Modifier.width(DAY), verticalArrangement = Arrangement.spacedBy(if (detail == Detail.LARGE) 12.dp else if (detail == Detail.SHORT) 1.dp else 6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (detail >= Detail.TALL) {
+                    Column(Modifier.weight(1f)) {
+                        Words(crop.label, detail.title, weight = FontWeight.Bold, book = true)
+                        Words(crop.wants, detail.wants, color = InkSoft)
+                    }
+                    if (detail == Detail.LARGE) Column(horizontalAlignment = Alignment.End) {
+                        Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
+                        MoodWords(mood, 24)
+                    } else {
+                        MoodWords(mood, 22)
+                        Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
+                    }
+                } else {
                     // Strawberries leave less room for what they ask for.
-                    Words(crop.label, if (crop.label.length > 10) 22 else 24, weight = FontWeight.Bold, book = true)
-                    Words(crop.wish, 22, Modifier.weight(1f), color = InkSoft)
-                    Words(hours(day), 24, color = mood.color, weight = FontWeight.Bold)
+                    Words(crop.label, if (crop.label.length > 10) 22 else detail.title, weight = FontWeight.Bold, book = true)
+                    Words(crop.wish, detail.wants, Modifier.weight(1f), color = InkSoft)
                     MoodWords(mood, 22)
+                    Words(hours(day), detail.hours, color = mood.color, weight = FontWeight.Bold)
                 }
-                DayStrip(day, sun, hour, 24.dp)
-                if (detail == Detail.FULL) TotalStrip(crop, day, sun, 16.dp)
             }
+            DayStrip(day, sun, shown, hour, detail.bar)
         }
     }
 }
 
-@Composable
-private fun Line(margin: @Composable () -> Unit, day: @Composable RowScope.() -> Unit) =
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(MARGIN), contentAlignment = Alignment.Center) { margin() }
-        Row(Modifier.padding(start = GAP).width(DAY), verticalAlignment = Alignment.CenterVertically, content = day)
-    }
+/** The paper of whatever has a wish. It turns green when that has come true. */
+fun Modifier.bedCard(happy: Boolean) = card(paper = if (happy) HappyPaper else PaperLight, edge = if (happy) Leaf else Color.Transparent, edgeWidth = 2.dp)
+
+private val HappyPaper = Color(0xFFEDF3DB)
 
 @Composable
 fun MoodWords(mood: Mood, size: Int) =
@@ -141,31 +147,38 @@ fun MoodWords(mood: Mood, size: Int) =
 
 fun hours(day: BedDay) = "${oneDigit(day.hours)} h"
 
-/** The day of a bed from midnight to midnight: a column for each hour, as high as the share of the bed in the sun. */
+/** The day of a bed, from sunrise to sunset: gold as high as the share of the bed in the sun, and in the shade the name of what throws it. */
 @Composable
-private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
+private fun DayStrip(day: BedDay, sun: Sun, shown: DayShown, hour: () -> Double, height: Dp) {
     val measurer = rememberTextMeasurer()
-    // Who takes the light, written into the empty stretches where there is room.
     val names =
         remember(day, height) {
+            // A low bar is no higher than its words.
+            val size = if (height < 26.dp) 19.sp else 22.sp
             day.thieves.spans.mapNotNull { span ->
                 val thief = span.thief?.let(day.thieves::nameOf) ?: return@mapNotNull null
                 val room = day.roomToWrite(span) ?: return@mapNotNull null
-                room to listOf("the $thief", thief).map { measurer.measure(it, TextStyle(ShadeInk, STRIP_WORDS, FontWeight.SemiBold), maxLines = 1) }
+                room to listOf("the $thief", thief).map { measurer.measure(it, TextStyle(ShadeInk, size, FontWeight.SemiBold), maxLines = 1) }
             }
         }
     Canvas(Modifier.width(DAY).height(height)) {
-        val round = CornerRadius(5.dp.toPx())
+        fun at(hour: Double) = shown.part(hour) * size.width
         val rise = at(sun.sunrise)
-        val set = at(sun.sunset)
-        drawRoundRect(Paper, cornerRadius = round)
-        clipRect(left = rise, right = set) {
-            day.byHour.forEachIndexed { h, share ->
-                if (share <= 0) return@forEachIndexed
-                val top = size.height * (1 - share.toFloat())
-                val width = size.width / 24
-                drawRect(SunGold, Offset(h * width, top), Size(width, size.height - top))
-                drawLine(BrassInk, Offset(h * width, top + 1), Offset((h + 1) * width, top + 1), 2.dp.toPx())
+        val set = at(sun.sunrise + sun.dayLength)
+        val round = CornerRadius(8.dp.toPx())
+        val whole = Path().apply { addRoundRect(RoundRect(rise, 0f, set, size.height, round)) }
+        // Night is no part of it, so that nobody takes it for shade.
+        clipPath(whole) {
+            drawRect(Shade, Offset(rise, 0f), Size(set - rise, size.height))
+            for (h in floor(shown.from).toInt() until ceil(shown.to).toInt()) {
+                // The sun rises and sets within an hour, and what is missing of that one is night, not shade.
+                val light = (minOf(h + 1.0, sun.sunrise + sun.dayLength) - maxOf(h.toDouble(), sun.sunrise)).toFloat()
+                if (light <= 0) continue
+                val share = (day.byHour[h % 24].toFloat() / light).coerceAtMost(1f)
+                if (share <= 0) continue
+                val top = size.height * (1 - share)
+                // A hair wider, or a thin line of shade shines through between two hours.
+                drawRect(SunGold, Offset(at(h.toDouble()), top), Size(at(h + 1.0) - at(h.toDouble()) + 1, size.height - top))
             }
         }
         // Read while drawing, so that a sun on the move only redraws.
@@ -179,129 +192,80 @@ private fun DayStrip(day: BedDay, sun: Sun, hour: () -> Double, height: Dp) {
             val fits = words.firstOrNull { it.size.width + 8.dp.toPx() <= right - left } ?: continue
             drawText(fits, topLeft = Offset(left + (right - left - fits.size.width) / 2, (size.height - fits.size.height) / 2))
         }
-        night(0f, rise)
-        night(set, size.width)
-        drawRoundRect(BrassInk, cornerRadius = round, style = Stroke(1.dp.toPx()))
         // The hour on show, the same line through every bed.
         drawLine(PaperLight, Offset(now, 0f), Offset(now, size.height), 6.dp.toPx())
         drawLine(Ink, Offset(now, 0f), Offset(now, size.height), 3.dp.toPx())
     }
 }
 
-/** The colour of the shade, dark enough to be read on paper. The strip of a small card is no higher than these words. */
+/** The shade on the bar, and its colour for words, dark enough to be read there and on paper. */
+private val Shade = Color(0xFFD5DBE8)
 internal val ShadeInk = Color(0xFF3F5590)
-private val STRIP_WORDS = 20.sp
 
-/** Night is hatched, so that it never looks like shade. */
-private fun DrawScope.night(from: Float, to: Float) =
-    clipRect(left = from, right = to) {
-        drawRect(Night.copy(alpha = 0.30f))
-        val step = 7.dp.toPx()
-        var x = from - size.height
-        while (x < to) {
-            drawLine(Night, Offset(x, size.height), Offset(x + size.height, 0f), 1.dp.toPx())
-            x += step
-        }
-    }
-
-/** The hours added up from left to right, against the green stretch where the crop is happy. */
+/** The day itself, with its sunrise and its sunset, and before it [play]. The sun on it can be slid, like the one above the garden. */
 @Composable
-private fun TotalStrip(crop: Crop, day: BedDay, sun: Sun, height: Dp) =
-    Canvas(Modifier.width(DAY).height(height)) {
-        // A full day is the longest a bed can get, and always fits.
-        val most = maxOf(sun.dayLength, 12.0)
-        fun x(hours: Double) = (hours / most * size.width).toFloat().coerceIn(0f, size.width)
-        val from = x(crop.hours.start)
-        val to = x(crop.hours.endInclusive)
-        val middle = size.height / 2
-        drawRect(LeafPale, Offset(from, 0f), Size(to - from, size.height))
-        for (h in 0..most.toInt()) {
-            drawLine(InkSoft, Offset(x(h.toDouble()), size.height), Offset(x(h.toDouble()), size.height * 0.72f), 1.dp.toPx())
-        }
-        drawLine(SunGold, Offset(4.dp.toPx(), middle), Offset(maxOf(x(day.hours), 4.dp.toPx()), middle), 8.dp.toPx(), StrokeCap.Round)
-        // The two ends of what it wants, like brackets.
-        fun bracket(x: Float, inward: Float) {
-            val path = Path().apply {
-                moveTo(x + inward, 1f)
-                lineTo(x, 1f)
-                lineTo(x, size.height - 1)
-                lineTo(x + inward, size.height - 1)
-            }
-            drawPath(path, Leaf, style = Stroke(3.dp.toPx()))
-        }
-        val lip = 7.dp.toPx()
-        bracket(from.coerceAtLeast(1.5f), lip)
-        if (crop.hours.endInclusive < most) bracket(to, -lip)
-        val end = x(day.hours).coerceIn(6.dp.toPx(), size.width - 6.dp.toPx())
-        drawCircle(Ink, 7.dp.toPx(), Offset(end, middle))
-        drawCircle(SunGold, 4.dp.toPx(), Offset(end, middle))
-    }
-
-/** The day itself, with its sunrise and its sunset. The sun on it can be slid, like the one above the garden. */
-@Composable
-fun DayRuler(sun: Sun, hour: () -> Double, asleep: ClosedFloatingPointRange<Double>? = null, onHour: (Double) -> Unit) {
+fun DayRuler(sun: Sun, shown: DayShown, hour: () -> Double, asleep: ClosedFloatingPointRange<Double>? = null, play: @Composable (Modifier) -> Unit, onHour: (Double) -> Unit) {
     // A slide must outlive the drawing of each new hour.
     val show by rememberUpdatedState(onHour)
+    val days by rememberUpdatedState(shown)
     // Past the end, a day without a sunset would begin again and the knob jump to the other side.
-    fun slide(x: Float, width: Int) = show((x / width * 24.0).coerceIn(0.0, 23.99))
+    fun slide(x: Float, width: Int) = show(days.hourAt(x / width).coerceIn(0.0, 23.99))
     Row(
-        Modifier.padding(horizontal = CARD_PAD).height(60.dp),
+        Modifier.padding(horizontal = CARD_PAD).height(RULER),
         horizontalArrangement = Arrangement.spacedBy(GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words(clock(hour()), 24, Modifier.width(MARGIN), weight = FontWeight.Bold, align = TextAlign.Center)
+        play(Modifier.width(MARGIN).height(RULER))
         Box(
             Modifier.width(DAY)
-                .height(60.dp)
+                .height(RULER)
                 .pointerInput(Unit) { detectTapGestures { slide(it.x, size.width) } }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures { change, _ -> slide(change.position.x, size.width) }
                 }
         ) {
-            Canvas(Modifier.width(DAY).height(32.dp)) {
+            Canvas(Modifier.width(DAY).height(KNOB)) {
                 val y = size.height / 2
-                val dots = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 5.dp.toPx()))
-                drawLine(InkSoft, Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), pathEffect = dots)
-                drawLine(Brass, Offset(at(sun.sunrise), y), Offset(at(sun.sunset), y), 4.dp.toPx(), StrokeCap.Round)
-                asleep?.let { drawLine(Leaf, Offset(at(it.start), y), Offset(at(it.endInclusive), y), 12.dp.toPx()) }
-                for (h in 0..24) {
-                    val long = if (h % 6 == 0) 8.dp.toPx() else 4.dp.toPx()
-                    drawLine(InkSoft, Offset(at(h.toDouble()), y - long), Offset(at(h.toDouble()), y + long), 1.dp.toPx())
-                }
-                val knob = 32.dp.toPx()
-                drawCircle(PaperLight, knob / 2, Offset(at(hour()), y))
-                translate(at(hour()) - knob / 2, y - knob / 2) {
-                    sketchAt(SUN, knob, BrassInk)
-                    drawCircle(SunGold, knob * 0.17f, Offset(knob / 2, knob / 2))
+                val knob = KNOB.toPx()
+                fun at(hour: Double) = shown.part(hour) * size.width
+                drawLine(Brass, Offset(at(sun.sunrise), y), Offset(at(sun.sunrise + sun.dayLength), y), 4.dp.toPx(), StrokeCap.Round)
+                asleep?.let { drawLine(Leaf, Offset(at(it.start), y), Offset(at(it.endInclusive), y), 14.dp.toPx()) }
+                val here = Offset(at(hour()).coerceIn(knob / 2, size.width - knob / 2), y)
+                drawCircle(PaperLight, knob / 2, here)
+                drawCircle(Brass, knob / 2 - 1.dp.toPx(), here, style = Stroke(2.dp.toPx()))
+                translate(here.x - knob * 0.4f, y - knob * 0.4f) {
+                    sketchAt(SUN, knob * 0.8f, BrassInk)
+                    drawCircle(SunGold, knob * 0.136f, Offset(knob * 0.4f, knob * 0.4f))
                 }
             }
             when {
-                sun.neverSets -> Edge("The sun never sets", 12.0)
-                sun.dayLength == 0.0 -> Edge("The sun never rises", 12.0)
+                sun.neverSets -> Edge("The sun never sets", 0.5f)
+                sun.dayLength == 0.0 -> Edge("The sun never rises", 0.5f)
                 else -> {
-                    // In a short winter's day the two names step aside for each other. Noon stays halfway.
-                    val apart = maxOf(sun.dayLength / 2, 24.0 * (EDGE / 2 / DAY))
-                    Edge("Sunrise ${clock(sun.sunrise)}", 12 - apart)
-                    Edge("Sunset ${clock(sun.sunset)}", 12 + apart)
+                    // In a short winter's day the two names step aside for each other.
+                    val middle = shown.part(12.0)
+                    val apart = maxOf(shown.part(sun.sunset) - middle, EDGE / 2 / DAY)
+                    Edge("Sunrise ${clock(sun.sunrise)}", middle - apart)
+                    Edge("Sunset ${clock(sun.sunset)}", middle + apart)
                 }
             }
         }
     }
 }
 
+private val RULER = 76.dp
+private val KNOB = 44.dp
 private val EDGE = 140.dp
 
 /** The name of a moment, under it, but never off the ruler. */
 @Composable
-private fun Edge(words: String, hour: Double) {
-    val width = if (hour == 12.0) 220.dp else EDGE
-    val left = (DAY * (hour / 24).toFloat() - width / 2).coerceIn(0.dp, DAY - width)
-    Box(Modifier.offset(left, 32.dp).width(width), contentAlignment = Alignment.Center) {
+private fun Edge(words: String, part: Float) {
+    val width = if (part == 0.5f) 220.dp else EDGE
+    val left = (DAY * part - width / 2).coerceIn(0.dp, DAY - width)
+    Box(Modifier.offset(left, KNOB + 2.dp).width(width), contentAlignment = if (left <= 0.dp) Alignment.CenterStart else if (left >= DAY - width) Alignment.CenterEnd else Alignment.Center) {
         Words(words, 22, color = InkSoft)
     }
 }
-
-private fun DrawScope.at(hour: Double) = (hour / 24 * size.width).toFloat()
 
 fun clock(hour: Double): String {
     val minutes = (hour * 60).toInt()

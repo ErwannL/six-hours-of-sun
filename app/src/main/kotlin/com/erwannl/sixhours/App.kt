@@ -61,7 +61,6 @@ class SixHoursApp : Application() {
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
         Visit.game.soundOn = saved.getBoolean(SOUND, true)
         Visit.game.satInBed = saved.getBoolean(SAT_IN_BED, false)
-        Visit.game.sawEnding = saved.getBoolean(SAW_ENDING, false)
         launch(::sixHours)
     }
 }
@@ -289,7 +288,6 @@ private const val LAST_GARDEN = "last garden"
 private const val PROGRESS = "progress"
 private const val SOUND = "sound"
 private const val SAT_IN_BED = "sat in bed"
-private const val SAW_ENDING = "saw ending"
 
 /** Writes down where the player is and what they have done so far. */
 fun saveGame(context: Context, game: Game) =
@@ -300,7 +298,6 @@ fun saveGame(context: Context, game: Game) =
         .putString(PROGRESS, game.progress())
         .putBoolean(SOUND, game.soundOn)
         .putBoolean(SAT_IN_BED, game.satInBed)
-        .putBoolean(SAW_ENDING, game.sawEnding)
         .apply()
 
 class LaunchActivity : SpatialLaunchActivity() {
@@ -609,10 +606,6 @@ private fun Inside() {
         onShow = {
             Visit.arrive().also {
                 if (!it) navigator.closeStage()
-                else if (atWindow != null) {
-                    Visit.game.sawEnding = true
-                    saveGame(app, Visit.game)
-                }
             }
         },
         onLeave = {

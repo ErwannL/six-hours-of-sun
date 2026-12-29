@@ -78,7 +78,7 @@ fun ColumnScope.OwnGardenPages(game: Game, page: OwnPage, onPage: (OwnPage) -> U
 @Composable
 private fun PageTab(page: OwnPage, shown: Boolean, modifier: Modifier, onClick: () -> Unit) =
     Row(
-        modifier.height(60.dp).press(page.title + if (shown) ", open" else "", paper = if (shown) Ink else PaperLight, onClick = onClick),
+        modifier.height(TARGET).press(page.title + if (shown) ", open" else "", paper = if (shown) Ink else PaperLight, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Words(page.title, 22, Modifier.weight(1f), color = if (shown) PaperLight else Ink, weight = FontWeight.Bold, align = TextAlign.Center)

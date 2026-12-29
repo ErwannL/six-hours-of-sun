@@ -82,7 +82,7 @@ fun LetterCard(letter: Letter, modifier: Modifier, sheet: Int = 0, answered: Boo
     ) {
         // A new paragraph starts a little to the right.
         Handwriting(letter.sheets[sheet].replace("\n", "\n      "), 40, Modifier.weight(1f).fillMaxWidth(), ruled = true)
-        Row(Modifier.fillMaxWidth().height(60.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(TARGET), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val ends = sheet == letter.sheets.lastIndex && !letter.sheets[sheet].endsWith(GARDENER)
             Handwriting(if (ends) GARDENER else "", 38, Modifier.weight(1f))
             below()
@@ -109,7 +109,7 @@ internal fun Note(text: String, high: Int) =
 @Composable
 fun LetterButton(onClick: () -> Unit) =
     Row(
-        Modifier.width(64.dp).height(60.dp).press("Read $GARDENER's letter again", onClick = onClick),
+        Modifier.width(64.dp).height(TARGET).press("Read $GARDENER's letter again", onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

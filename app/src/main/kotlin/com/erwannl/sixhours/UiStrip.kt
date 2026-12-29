@@ -50,7 +50,7 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, hands: PlayersHands, pla
             derivedStateOf {
                 // All signs are green, and yet it is not solved: that is about the other date.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                chair.words() ?: HAND_STEALS.takeIf { hands.bed != null } ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else game.dayOnStrip() ?: ruleOnStrip(game.level.nap, game.hour), first = game.uncounted, lookDown = hands.mayAsk)
+                chair.words() ?: HAND_STEALS.takeIf { hands.bed != null } ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else game.dayOnStrip() ?: ruleOnStrip(game.level.nap, game.hour), first = game.uncounted, lookDown = hands.mayAsk, hinted = game.hintPlace?.takeIf { !game.guarded(it.id) } != null)
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {
@@ -129,11 +129,15 @@ internal fun WayToSeat(name: String, inTwo: String, enabled: Boolean, high: Int 
 /** "See it as the" stands on a line of its own: what follows is as long as that. */
 internal fun inTwo(invitation: String) = invitation.replaceFirst(" the ", " the\n")
 
+/** For whoever asked the page where to put a thing, and then stepped in. */
+internal const val HINTED = "The pale shape shows where"
+
 /** The one thing to read on the strip, in two short lines at most: how it ends, or what to try next, or where the sun is. */
-internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null, first: Boolean = false, lookDown: Boolean = false): String {
+internal fun stripWords(solved: Boolean, otherDate: String?, things: List<Thing>, wayToSun: String?, known: Known = Known, rule: String? = null, first: Boolean = false, lookDown: Boolean = false, hinted: Boolean = false): String {
     val loose = things.filter { it.movable }.map { it.kind.label.lowercase() }.distinct()
     return when {
         solved -> "All happy! $GARDENER has written"
+        hinted -> HINTED
         otherDate != null -> "Not yet happy on $otherDate"
         // Where the garden is about the way into a bed, that comes before what has not been learned yet.
         first && rule != null -> rule

@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,18 +26,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.launch
-import sixhours.Garden
-import sixhours.Kind
 import sixhours.LAST_LETTER
 import sixhours.Letter
 import sixhours.Season
@@ -44,6 +45,7 @@ import sixhours.clue
 import sixhours.clueByEye
 import sixhours.clueOfSeat
 import sixhours.inWords
+import sixhours.whereTo
 
 private const val DAY_IN_SECONDS = 9.0
 
@@ -52,6 +54,9 @@ val PANEL_WIDTH = 620.dp
 val PANEL_HEIGHT = 640.dp
 val PANEL_PAD = 22.dp
 private val GAP = 10.dp
+
+/** The lowest that anything to press may be: from where the page is read, 2.5 degrees. */
+val TARGET = 62.dp
 val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
@@ -110,11 +115,17 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                         Beds(game) { if (!opening) onSeeAs(it) }
                     }
                 }
-                DayRuler(game.sun, { game.hour }, game.level.nap?.hours ?: NOON.takeIf { game.level.seat != null }) {
+                DayRuler(
+                    game.sun,
+                    game.dayShown,
+                    { game.hour },
+                    game.level.nap?.hours ?: NOON.takeIf { game.level.seat != null },
+                    play = { place -> PlayDay(game, playing, wanted = !playing && !game.solved && (steps.reading || game.nothingToMove), place) { playing = !playing } },
+                ) {
                     playing = false
                     game.showHour(it)
                 }
-                Tools(game, playing, wanted = !playing && !game.solved && (steps.reading || game.nothingToMove)) { playing = !playing }
+                Tools(game)
             }
         }
     }
@@ -209,7 +220,7 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Sketch(HINT, Modifier.size(36.dp), Leaf)
-                val words = if (game.placeShown) hintInWords(game.garden, hint.thingId, hint.x, hint.z, hint.turned) else if (game.uncounted) hint.clueByEye(game.garden, game.days, lived = game.dayCount.knows(game.garden[hint.thingId])) else game.level.clueOfSeat(hint, game.garden) ?: hint.clue(game.garden, game.days)
+                val words = if (game.placeShown) remember(hint, game.garden) { hint.whereTo(game.level, game.garden) } else if (game.uncounted) hint.clueByEye(game.garden, game.days, lived = game.dayCount.knows(game.garden[hint.thingId])) else game.level.clueOfSeat(hint, game.garden) ?: hint.clue(game.garden, game.days)
                 Sentence(words + game.whenToMove(hint.thingId), weight = FontWeight.SemiBold, lines = game.fewLines)
             }
         game.nothingToMove -> Sentence(ALL_IN_PLACE, color = Leaf, weight = FontWeight.Bold)
@@ -227,21 +238,6 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
 internal val Game.fewLines
     get() = if (level.seasons.size > 1 && garden.beds.size > 2) 2 else 3
 
-/** "Move the shed 2 m north and 1.5 m east, and tap to turn it." */
-fun hintInWords(garden: Garden, thingId: String, x: Double, z: Double, turned: Boolean): String {
-    val thing = garden.things.find { it.id == thingId } ?: return "Try to move something else."
-    val name = if (thing.kind == Kind.BED) "bed of ${thing.crop?.label?.lowercase()}" else thing.kind.label.lowercase()
-    fun way(by: Double, more: String, less: String) =
-        if (abs(by) < 0.01) null else "${"%.2f".format(Locale.ROOT, abs(by)).trimEnd('0').trimEnd('.')} m ${if (by > 0) more else less}"
-    val ways = listOfNotNull(way(z - thing.z, "south", "north"), way(x - thing.x, "east", "west"))
-    val turn = turned != thing.turned
-    return when {
-        ways.isEmpty() && turn -> "Tap the $name to turn it."
-        ways.isEmpty() -> "The $name is in a good place."
-        else -> "Move the $name ${ways.joinToString(" and ")}" + if (turn) ", and tap to turn it." else "."
-    }
-}
-
 /** The dates of the garden, when it has to work on more than one. */
 @Composable
 private fun SeasonTabs(game: Game) {
@@ -258,7 +254,7 @@ private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
     val happy = game.happy.count { it.first == season } == beds
     val ink = if (shown) PaperLight else Ink
     Row(
-        modifier.height(60.dp).press(season.label, paper = if (shown) Ink else PaperLight) { game.show(season) },
+        modifier.height(TARGET).press(season.label, paper = if (shown) Ink else PaperLight) { game.show(season) },
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -278,44 +274,86 @@ fun ColumnScope.Beds(game: Game, onSit: (Thing) -> Unit = {}) =
         val cards = beds.size + if (game.level.seat == null) 0 else 1
         val each = (maxHeight - gap * (cards - 1)) / cards
         val detail = Detail.fitting(each)
-        val height = minOf(each, if (detail == Detail.LARGE) 270.dp else 136.dp)
+        val height = minOf(each, if (detail == Detail.LARGE) 230.dp else 136.dp)
+        val shown = game.dayShown
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             beds.forEach { (bed, day) ->
                 if (game.uncounted) bed.crop?.let { UncountedCard(it, game.fares(bed), Modifier.height(height)) { onSit(bed) } }
-                else BedCard(bed, day, game.sun, { game.hour }, detail, Modifier.height(height))
+                else BedCard(bed, day, game.sun, shown, { game.hour }, detail, Modifier.height(height))
             }
             if (game.level.seat != null) SeatCard(game.seatShaded, Modifier.height(height))
         }
     }
 
+/** The hour, and what lets the day go by. [wanted] puts a thick ring around it. */
 @Composable
-private fun Tools(game: Game, playing: Boolean, wanted: Boolean, onPlay: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var thinking by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        val even = Modifier.weight(1f)
-        Tool(if (playing) STOP else PLAY, if (playing) "Stop" else "Play", even, enabled = game.sun.dayLength > 0, wanted = wanted, onClick = onPlay)
-        Tool(UNDO, "Undo", even, enabled = game.canUndo) { game.undo() }
-        Tool(PUT_BACK, "Reset", even, enabled = game.garden != game.level.garden || game.moves > 0) { game.restart() }
-        val hinted = game.hint != null
-        // Without a goal there is nothing to give a hint about.
-        if (!game.own) Tool(if (game.placeShown) CLOSE else HINT, if (game.placeShown) "Hide" else if (hinted) "Where?" else if (thinking) "Wait..." else "Hint", even, enabled = !thinking && !game.solved, wanted = hinted && !game.placeShown) {
-            if (game.placeShown) game.clearHint()
-            // First what is wrong, and only then where to put it.
-            else if (hinted) game.showPlace()
-            else scope.launch {
-                thinking = true
-                try {
-                    game.hint()
-                } finally {
-                    thinking = false
-                }
-            }
+private fun PlayDay(game: Game, playing: Boolean, wanted: Boolean, modifier: Modifier, onPlay: () -> Unit) {
+    val can = game.sun.dayLength > 0
+    val name = if (playing) "Stop" else "Play"
+    Column(
+        modifier.alpha(if (can) 1f else NOT_NOW).press(if (playing) name else "Play the day", edge = Leaf, edgeWidth = if (wanted) 5.dp else 2.dp, enabled = can, onClick = onPlay),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Words(clock(game.hour), 26, weight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Sketch(if (playing) STOP else PLAY, Modifier.size(22.dp), Leaf)
+            Words(name, 22, color = Leaf, weight = FontWeight.Bold)
         }
-        Tool(TURN, "Turn", even) { game.turnTable() }
-        Tool(if (game.soundOn) SOUND_ON else SOUND_OFF, if (game.soundOn) "Sound" else "Muted", even) { game.soundOn = !game.soundOn }
     }
 }
+
+/** What helps, and only while it can. The table itself is turned by its edge, so all that is needed for that is to know it. */
+@Composable
+private fun Tools(game: Game) {
+    val changed = game.garden != game.level.garden || game.moves > 0
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (game.canUndo) SmallTool(UNDO, "Undo") { game.undo() }
+        if (changed) SmallTool(PUT_BACK, "Reset") { game.restart() }
+        if (changed || game.canUndo) Spacer(Modifier.weight(1f))
+        else {
+            Sketch(TURN, Modifier.padding(start = 6.dp).size(28.dp), InkSoft)
+            Words("Pull the edge to turn the table", 22, Modifier.weight(1f), color = InkSoft)
+        }
+        // Without a goal there is nothing to give a hint about.
+        if (!game.own && !game.solved) HintTool(game)
+        SmallTool(if (game.soundOn) SOUND_ON else SOUND_OFF, if (game.soundOn) "Sound" else "Muted", bare = true) { game.soundOn = !game.soundOn }
+    }
+}
+
+/** First what is wrong, and only then where to put it. */
+@Composable
+private fun HintTool(game: Game) {
+    val scope = rememberCoroutineScope()
+    var thinking by remember { mutableStateOf(false) }
+    val hinted = game.hint != null
+    if (game.placeShown) return SmallTool(CLOSE, "Hide") { game.clearHint() }
+    SmallTool(HINT, if (hinted) "Where?" else if (thinking) "Wait..." else "Hint", wanted = hinted, enabled = !thinking) {
+        if (hinted) return@SmallTool game.showPlace()
+        scope.launch {
+            thinking = true
+            try {
+                game.hint()
+            } finally {
+                thinking = false
+            }
+        }
+    }
+}
+
+/** A low tool, with its name beside it, or [bare] with the drawing alone. */
+@Composable
+private fun SmallTool(drawing: Drawing, name: String, wanted: Boolean = false, enabled: Boolean = true, bare: Boolean = false, onClick: () -> Unit) =
+    Row(
+        Modifier.height(TARGET).widthIn(min = TARGET).alpha(if (enabled) 1f else NOT_NOW)
+            .press(name, edge = if (wanted) Leaf else if (bare) Color.Transparent else Brass, edgeWidth = if (wanted) 4.dp else 1.dp, enabled = enabled, paper = if (bare) Color.Transparent else PaperLight, onClick = onClick)
+            .padding(horizontal = if (bare) 0.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Sketch(drawing, Modifier.size(28.dp), if (bare) InkSoft else Ink)
+        if (!bare) Words(name, 24, weight = FontWeight.SemiBold)
+    }
 
 /** The hour, carried by the sun itself. */
 @Composable

@@ -199,8 +199,8 @@ class TourGuideTest {
             turn("fern")
             runBlocking { hint() }
             showHour(15.2)
-            turnTable()
-            turnTable()
+            turnTableTo(tableTurn + 90f)
+            turnTableTo(tableTurn + 90f)
         }
         val solved = Game().apply {
             resume(null)

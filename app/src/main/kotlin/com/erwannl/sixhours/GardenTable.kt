@@ -236,6 +236,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         snapshotFlow { hinted(game) to game.levelIndex }
             .collect { (there, _) -> scene.showHint(there) }
     }
+    LaunchedEffect(Unit) { snapshotFlow { game.hintPlace }.collectLatest { scene.pale.show(it) } }
     LaunchedEffect(Unit) { snapshotFlow { game.sun to game.level.nap }.collect { (sun, nap) -> scene.drawArc(sun, nap) } }
     LaunchedEffect(Unit) {
         if (dawn != null) firstMorning(game, scene) { dawn = it }
@@ -450,8 +451,7 @@ private const val KNOWS_SUN = "knows the sun"
 /** The thing of the hint: where it stands, and once the player asks for more, where the hint wants it. */
 private fun hinted(game: Game): Thing? {
     val hint = game.hint ?: return null
-    val thing = game.garden.things.firstOrNull { it.id == hint.thingId }
-    return if (game.placeShown) thing?.copy(x = hint.x, z = hint.z, turned = hint.turned) else thing
+    return game.hintPlace ?: game.garden.things.firstOrNull { it.id == hint.thingId }
 }
 
 /** Tells of every press, and leaves it to whatever was pressed, unless that is [blocked]. */
