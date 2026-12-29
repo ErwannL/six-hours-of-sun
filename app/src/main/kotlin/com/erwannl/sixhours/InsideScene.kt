@@ -1085,7 +1085,12 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
             put(piece)
         }
         when (thing.kind) {
-            Kind.HOUSE -> add(place.house) { it.part("glass")?.paint(window) }
+            Kind.HOUSE ->
+                add(place.house) {
+                    it.part("glass")?.paint(window)
+                    // What climbs up the wall would hide who is on it.
+                    if (spot == BEFORE_HIS_WALL) it.part("vine")?.enabled = false
+                }
             Kind.BED -> {
                 add("bed") {
                     standing.tufts = it.part("tufts")
@@ -1537,6 +1542,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun close() {
         if (closed) return
         closed = true
+        val steps = Steps("the full-size garden goes")
         head.leave()
         pale.close()
         if (root.valid) root.destroy(true)
@@ -1555,6 +1561,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         models.release(place.country)
         models.release(place.border)
         models.release(place.visitor)
+        steps.done("closed")
     }
 }
 

@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -74,6 +75,15 @@ class ShadowGardenTest {
             assertTrue(far < HIS_LAMP / 2, "$far at $hour")
             hour += 0.25
         }
+    }
+
+    @Test
+    fun `nothing of the house but what climbs up it is before the wall`() {
+        // The part that this scene leaves out is all that may be there: see InsideScene.
+        val house = ModelFile("house_toulon")
+        for (part in house.parts.map { it.name }.toSet() - "vine")
+            for ((x, y, z) in house.corners(part)) if (y in 0.05f..2.1f && abs(z) < 1.2f) assertTrue(abs(x) < 3.03f, "$part at $x $y $z")
+        assertTrue(house.corners("vine").any { (x, y, z) -> y < 2.1f && abs(z) < 1.2f && abs(x) > 3.03f })
     }
 
     @Test
