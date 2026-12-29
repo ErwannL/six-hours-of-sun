@@ -218,6 +218,10 @@ class GhostLesson(
     val on
         get() = part != LessonPart.OVER
 
+    /** Whether the player seems not to know how to take a thing. */
+    var lost by mutableStateOf(false)
+        private set
+
     /** Whether the hand is at work. What takes the headset's time, waits for it. */
     val shows
         get() = part == LessonPart.SHOWS_SUN || part == LessonPart.SHOWS_BED
@@ -256,6 +260,7 @@ class GhostLesson(
                 LessonLook(loaded && ready(), steps.step > SLIDE, game.garden.isMovedFrom(game.level.garden), game.solved, busy()),
             )
             if (lesson.part != part) turn()
+            lost = lesson.lost
             if (shows) show(lesson.seconds) else fade(seconds)
         }
         // The last of it goes, and then all of it.

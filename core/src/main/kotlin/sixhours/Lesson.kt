@@ -27,11 +27,20 @@ class Lesson {
 
     private var waited = 0.0
     private var sunMoved = false
+    private var held = false
 
     val shows
         get() = part == LessonPart.SHOWS_SUN || part == LessonPart.SHOWS_BED
 
+    /**
+     * The player has the turn, and has never held anything, for a while now. A hand finds nothing to take
+     * when the table is too far away, and nobody would guess that pointing is enough.
+     */
+    val lost
+        get() = !held && seconds >= LOST && (part == LessonPart.SUN_IS_YOURS || part == LessonPart.BED_IS_YOURS)
+
     fun tick(passed: Double, look: LessonLook) {
+        if (look.busy) held = true
         sunMoved = look.sunMoved
         seconds += passed
         when (part) {
@@ -85,6 +94,9 @@ private const val LONGEST_WAIT = 45.0
 
 /** After the player let go of the sun, before the hand comes back. */
 private const val PAUSE = 1.2
+
+/** Nothing ever taken for so long: then the words say how. There is time left to read them and to try. */
+const val LOST = 7.0
 
 /** Nothing done for so long: then the page may help. */
 const val PATIENCE = 20.0

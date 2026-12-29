@@ -139,7 +139,7 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
-                val (who, what) = wordsOf(lesson.part, tried = game.garden.isMovedFrom(game.level.garden) && !game.placing)
+                val (who, what) = wordsOf(lesson.part, tried = game.garden.isMovedFrom(game.level.garden) && !game.placing, lesson.lost)
                 Words(who, 22, color = if (lesson.shows) BrassInk else Leaf, weight = FontWeight.Bold)
                 Words(what, 28, weight = FontWeight.Bold, book = true, lines = 2)
             }
@@ -155,15 +155,21 @@ fun LessonNote(game: Game, lesson: GhostLesson, onTour: () -> Unit, onSkip: () -
 private val NOTE_WIDTH = 580.dp
 private val NOTE_HEIGHT = (NOTE_HIGH * DOTS_PER_METRE / PANEL_LARGER).dp
 
-/** Whose turn it is, and what there is to see or to do. [tried] is a bed that was moved, but not into enough light. */
-internal fun wordsOf(part: LessonPart, tried: Boolean): Pair<String, String> =
+/**
+ * Whose turn it is, and what there is to see or to do. [tried] is a bed that was moved, but not into enough light, and
+ * [lost] a player who has not taken anything yet.
+ */
+internal fun wordsOf(part: LessonPart, tried: Boolean, lost: Boolean = false): Pair<String, String> =
     when (part) {
         LessonPart.WAITS -> "Good morning" to "The garden is waking up."
         LessonPart.SHOWS_SUN -> "Watch the hand" to "It pulls the sun to the morning, and light reaches the bed."
-        LessonPart.SUN_IS_YOURS -> "Your turn" to "Take the sun, and pull it along its path."
+        LessonPart.SUN_IS_YOURS ->
+            if (lost) "Too far to reach?" to "Point at the sun, hold a pinch or the trigger, and pull."
+            else "Your turn" to "Take the sun, and pull it along its path."
         LessonPart.SHOWS_BED -> "Watch the hand" to "It carries the bed out of the shade."
         LessonPart.BED_IS_YOURS ->
             if (tried) "Almost" to "Tomatoes ask for six hours of sun. Try another place."
+            else if (lost) "Too far to reach?" to "Point at the bed, hold a pinch or the trigger, and pull."
             else "Your turn" to "Take the bed, and carry it into the light."
         LessonPart.OVER -> "" to ""
     }

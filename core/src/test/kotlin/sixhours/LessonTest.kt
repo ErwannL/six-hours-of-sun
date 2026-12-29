@@ -51,6 +51,21 @@ class LessonTest {
     }
 
     @Test
+    fun `only a player who has never held anything is taken for lost, and has time to read how`() {
+        val lesson = lessonAt(LessonPart.SUN_IS_YOURS)
+        lesson.play(quiet, LOST - 0.5)
+        assertFalse(lesson.lost)
+        lesson.play(quiet, 1.0)
+        assertTrue(lesson.lost)
+        assertTrue(PATIENCE - LOST >= 10)
+        // They take it, and let it go again too soon.
+        lesson.tick(1 / 30.0, quiet.copy(busy = true))
+        lesson.play(quiet, LOST + 1)
+        assertEquals(LessonPart.SUN_IS_YOURS, lesson.part)
+        assertFalse(lesson.lost)
+    }
+
+    @Test
     fun `whoever acts early has the turn at once`() {
         for ((part, turn) in listOf(
             LessonPart.WAITS to LessonPart.SUN_IS_YOURS,

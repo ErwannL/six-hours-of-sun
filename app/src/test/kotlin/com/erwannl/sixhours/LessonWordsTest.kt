@@ -17,6 +17,17 @@ class LessonWordsTest {
     }
 
     @Test
+    fun `whoever seems lost is told how to take things from afar, but not once a bed was moved`() {
+        for (part in listOf(LessonPart.SUN_IS_YOURS, LessonPart.BED_IS_YOURS)) {
+            val (who, what) = wordsOf(part, tried = false, lost = true)
+            assertEquals("Too far to reach?", who)
+            assertTrue("pinch" in what && "trigger" in what && what.length <= 62, what)
+        }
+        assertEquals("Almost", wordsOf(LessonPart.BED_IS_YOURS, tried = true, lost = true).first)
+        assertEquals("Watch the hand", wordsOf(LessonPart.SHOWS_BED, tried = false, lost = true).first)
+    }
+
+    @Test
     fun `it waits for nobody to have moved a bed`() {
         val game = Game()
         assertEquals(false, game.garden.isMovedFrom(game.level.garden))
