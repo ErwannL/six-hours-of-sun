@@ -37,7 +37,7 @@ class FirstLookTest {
             val sun = Sun(level.place.latitude, season.dayOfYear)
             (8..18).map { it.toDouble() }.filter(sun::isUp).map { hour ->
                 val light = sun.direction(hour)
-                look(level.garden, level.garden.standingSpot(sun, hour), light)
+                look(level.garden, level.arrival(level.garden, sun, hour), light)
             }
         }
 
@@ -58,7 +58,7 @@ class FirstLookTest {
     fun `no bare wall fills the first look, and a bed, sky and land are in it, at any hour`() {
         for ((i, level) in LEVELS.withIndex()) for (season in level.seasons) for (hour in 8..18) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val spot = level.arrival(level.garden, sun, hour.toDouble())
             val look = level.garden.firstLook(spot)
             val name = "garden ${i + 1}, ${season.label}, at $hour, from $spot"
             assertTrue(look.blank < 0.13, "$name: ${look.blank} is bare wall")

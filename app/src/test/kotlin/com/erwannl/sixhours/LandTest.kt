@@ -15,6 +15,7 @@ import sixhours.EYE_HEIGHT
 import sixhours.Growing
 import sixhours.LANDMARKS
 import sixhours.LEVELS
+import sixhours.arrival
 import sixhours.Land
 import sixhours.MEADOW_PIECES
 import sixhours.PIECES_HALF
@@ -23,7 +24,6 @@ import sixhours.Sun
 import sixhours.landComes
 import sixhours.plantsHigh
 import sixhours.scaleAt
-import sixhours.standingSpot
 
 /** The six countries around the full-size garden: models/lands.py. */
 class LandTest {
@@ -81,7 +81,7 @@ class LandTest {
     @Test
     fun `nothing of the country comes near the eyes while it grows`() {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val way = Growing(level.garden, spot, 0.0)
             // Its other half of the earth has it turned about.
             val turned = if (level.place.land.turned(level.place.latitude)) -1 else 1

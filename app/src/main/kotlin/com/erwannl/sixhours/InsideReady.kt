@@ -17,7 +17,7 @@ import sixhours.Sun
 import sixhours.Wind
 import sixhours.eveningWalk
 import sixhours.propsAround
-import sixhours.standingSpot
+import sixhours.arrival
 
 private const val TAG = "SixHours"
 
@@ -35,7 +35,7 @@ const val MEADOW = "meadow"
 suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: () -> Boolean): InsideScene? {
     while (wanted()) {
         models.leaveOthers(game.level.place)
-        val spot = if (game === Visit.atWindow) BEHIND_THE_HOUSE else withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
+        val spot = if (game === Visit.atWindow) BEHIND_THE_HOUSE else withContext(Dispatchers.Default) { game.level.arrival(game.garden, game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
             scene.furnish(context, game, models)
@@ -145,6 +145,7 @@ suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
             loaded.await()
             steps.done("models")
             build()
+            chairBehindPlayer(game, this@furnish)
             showHappy(game.happyNow)
             guests = around.await()
             steps.done("garden")

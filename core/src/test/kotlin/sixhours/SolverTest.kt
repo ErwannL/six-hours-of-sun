@@ -26,7 +26,9 @@ class SolverTest {
                             maxOf(0.0, wish.start - hours, hours - wish.endInclusive)
                         }
                     }
-                assertEquals(missed, solver.judge(solver.layout(garden)).missed, 1e-9, level.title)
+                // And what the player's own seat lacks, in the garden that has one.
+                val seat = if (level.seat == null) 0.0 else garden.things.minOf(level::seatMisses).also { assertEquals(level.seatShaded(garden), it == 0.0) }
+                assertEquals(missed + seat, solver.judge(solver.layout(garden)).missed, 1e-9, level.title)
             }
         }
 

@@ -24,7 +24,7 @@ class SunGlidesTest {
     fun `props that stand in a garden with two dates shade no bed on either`() {
         for (level in LEVELS.filter { it.seasons.size > 1 }) {
             val suns = level.seasons.map { Sun(level.place.latitude, it.dayOfYear) }.toTypedArray()
-            val spot = level.garden.standingSpot(suns[0])
+            val spot = level.arrival(level.garden, suns[0])
             assertEquals(emptyList(), level.garden.spoiledBy(level.garden.propsAround(spot, *suns), *suns))
         }
     }

@@ -36,12 +36,16 @@ import sixhours.add
 import sixhours.bestTurn
 import sixhours.found
 import sixhours.has
+import sixhours.landing
 import sixhours.leastMoves
+import sixhours.leavesSeat
 import sixhours.letterOf
 import sixhours.remove
 import sixhours.restore
 import sixhours.save
 import sixhours.scoreOf
+import sixhours.seatShaded
+import sixhours.turning
 
 /** Comes after the last level: the garden the player makes. */
 private val OWN = LEVELS.size
@@ -147,9 +151,12 @@ class Game {
     /** Whether somebody guards the thing [id] at this hour: it cannot be moved now. */
     fun guarded(id: String?) = level.nap?.guards(id, hour) == true
 
+    /** Whether the player has shade at noon on their own chair, or does not ask for it. */
+    val seatShaded by derivedStateOf { level.seatShaded(garden) }
+
     /** Never while a thing is in hand: brushing past a good spot is not solving. One's own garden has no goal. */
     val solved by derivedStateOf {
-        !own && !placing && !uncounted && days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
+        !own && !placing && !uncounted && seatShaded && days.values.flatten().all { (bed, day) -> day.hours in bed.crop!!.hours }
     }
 
     /** The beds that are happy, on each date. */
@@ -580,11 +587,18 @@ class Game {
 
     fun move(id: String, x: Double, z: Double) {
         if (inHand == null) return
-        history = history.change(garden.move(id, x, z))
+        history = history.change(besideSeat(id, garden.move(id, x, z)))
     }
 
     fun turn(id: String) {
         if (guarded(id)) return
-        changed { it.change(garden.turn(id)) }
+        changed { it.change(besideSeat(id, garden.turn(id))) }
     }
+
+    /** What [move] and [turn] would do, also when they refuse: nothing may stand on the player's chair. */
+    fun landing(id: String, x: Double, z: Double) = garden.landing(id, x, z).let { it.copy(free = it.free && level.leavesSeat(it.thing)) }
+
+    fun turning(id: String) = garden.turning(id).let { it.copy(free = it.free && level.leavesSeat(it.thing)) }
+
+    private fun besideSeat(id: String, next: Garden) = if (next === garden || level.leavesSeat(next[id])) next else garden
 }

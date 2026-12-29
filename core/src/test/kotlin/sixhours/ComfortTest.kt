@@ -79,7 +79,7 @@ class ComfortTest {
     @Test
     fun `whoever stands still sees a garden that stands still, and is led out softly of what is put on them`() {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val walk = Walk()
             val led = Led()
             val head = Vec(spot.x, 0.0, spot.z)

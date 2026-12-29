@@ -90,7 +90,7 @@ class BedTruthTest {
         val eye = Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)
         for (level in LEVELS) for (season in level.seasons) for (bed in level.garden.beds) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             val control = level.garden.controlLook(spot)
             val view = level.garden.placeOf(bed, sun)
             val page = controlAt(control).let { it to it.y - CONTROL_HALF_HIGH * kotlin.math.cos(control.second) }

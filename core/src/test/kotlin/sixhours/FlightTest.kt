@@ -18,7 +18,7 @@ class FlightTest {
     /** Every garden, from where the player arrives, with a look to all four sides, and every land. */
     private val cases =
         LEVELS.flatMap { level ->
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val eye = Vec(spot.x, EYE_HEIGHT, spot.z)
             listOf(Vec(spot.lookX, 0.0, spot.lookZ), Vec(-spot.lookX, 0.0, -spot.lookZ), Vec(-spot.lookZ, 0.0, spot.lookX), Vec(spot.lookZ, 0.0, -spot.lookX)).mapIndexed { i, ahead ->
                 Case("${level.title}, look $i", level.garden, level.place.land, eye, ahead)

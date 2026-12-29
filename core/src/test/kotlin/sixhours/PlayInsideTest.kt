@@ -36,7 +36,7 @@ class PlayInsideTest {
     @Test
     fun `no level opens with something on the player's toes`() =
         LEVELS.forEach { level ->
-            val at = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val at = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             level.garden.things.forEach { assertTrue(it.leavesRoom(at), "${level.title}: ${it.id}") }
         }
 

@@ -47,7 +47,7 @@ import sixhours.BEHIND_THE_HOUSE
 import sixhours.LEVELS
 import sixhours.VOLUME
 import sixhours.solvedOnce
-import sixhours.standingSpot
+import sixhours.arrival
 
 class SixHoursApp : Application() {
     override fun onCreate() {
@@ -192,7 +192,7 @@ object Visit {
         oneAtATime.withLock {
             // On the way to the last scene there is nothing to guess.
             if (atWindow != null) return@withLock
-            val spot = withContext(Dispatchers.Default) { game.garden.standingSpot(game.sun, game.hour) }
+            val spot = withContext(Dispatchers.Default) { game.level.arrival(game.garden, game.sun, game.hour) }
             // Whoever was on the way into this one never got there, if they are still at a table.
             ready?.awaited = false
             if (ready?.let { it.shows(game) && it.spot == spot } != true) make(context)

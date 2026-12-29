@@ -29,7 +29,7 @@ class ShadeTest {
         var shadows = 0
         for (level in LEVELS) {
             val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             val day = (1..40).map { sun.direction(sun.sunrise + sun.dayLength * it / 41) }
             assertTrue(day.any { !level.garden.shadesPlayer(spot, it) }, level.title)
             if (day.any { level.garden.shadesPlayer(spot, it) }) shadows++
