@@ -37,7 +37,7 @@ fun LightLegend(modifier: Modifier = Modifier) =
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Sketch(LESS, Modifier.size(22.dp), InkSoft)
-            Words("less sun", 20, weight = FontWeight.SemiBold)
+            Words("less sun", 22, weight = FontWeight.SemiBold)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val lines = (LINE_EVERY until FULL_SUN.toInt() step LINE_EVERY).toList()
@@ -56,14 +56,14 @@ fun LightLegend(modifier: Modifier = Modifier) =
                 val half = LINE_EVERY / 2f
                 Box(Modifier.weight(half))
                 for (hours in lines) {
-                    Box(Modifier.weight(LINE_EVERY.toFloat()), contentAlignment = Alignment.Center) { Words("$hours h", 20, color = InkSoft) }
+                    Box(Modifier.weight(LINE_EVERY.toFloat()), contentAlignment = Alignment.Center) { Words("$hours h", 22, color = InkSoft) }
                 }
                 val rest = FULL_SUN.toFloat() - lines.last() - half
                 if (rest > 0) Box(Modifier.weight(rest))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Words("more sun", 20, weight = FontWeight.SemiBold)
+            Words("more sun", 22, weight = FontWeight.SemiBold)
             Sketch(SUN, Modifier.size(28.dp), BrassInk)
         }
     }

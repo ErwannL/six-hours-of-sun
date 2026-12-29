@@ -299,14 +299,14 @@ fun TourPage(tour: TourGuide, game: Game, opening: Boolean) =
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Column(Modifier.fillMaxWidth().height(76.dp), verticalArrangement = Arrangement.Center) {
-                Words("${game.level.place.label}, ${game.season.label}", 20, color = BrassInk, weight = FontWeight.SemiBold)
+                Words("${game.level.place.label.substringBefore(",")}, ${game.season.label}", 22, color = BrassInk, weight = FontWeight.SemiBold)
                 Words(game.level.title, 32, weight = FontWeight.Bold, book = true)
             }
             Beds(game)
             // The hand of the tour is about to press this. For anybody else it is one more way out, as the whole page is.
             if (tour.stepsIn) WayOn(if (opening) "Opening the garden..." else "Step into the garden", Modifier.fillMaxWidth().height(84.dp)) { tour.stop() }
             else Words(
-                if (opening) "Opening the garden..." else "The tour plays by itself. Your game is kept as you left it.",
+                if (opening) "Opening the garden..." else "The tour plays by itself. Your own game waits.",
                 22,
                 Modifier.fillMaxWidth(),
                 color = InkSoft,
@@ -324,5 +324,5 @@ fun WatchTour(onClick: () -> Unit) =
         Modifier.width(118.dp).height(76.dp).press("Watch the tour", paper = Leaf, edge = Leaf, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words("Watch\nthe tour", 20, Modifier.weight(1f), color = PaperLight, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
+        Words("Watch\nthe tour", 22, Modifier.weight(1f), color = PaperLight, weight = FontWeight.Bold, lines = 2, align = TextAlign.Center)
     }

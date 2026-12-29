@@ -1,7 +1,10 @@
 package com.erwannl.sixhours
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -11,12 +14,16 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import com.pico.spatial.ui.design.LocalTextStyle
 import com.pico.spatial.ui.design.Text
 import sixhours.Crop
 import sixhours.Kind
@@ -93,6 +100,40 @@ fun Words(
         overflow = TextOverflow.Ellipsis,
         textAlign = align,
     )
+
+/** Something to be read in peace: as large as fits into so many [lines], from [largest] down to [smallest]. */
+@Composable
+fun Sentence(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Ink,
+    weight: FontWeight = FontWeight.Medium,
+    lines: Int = 3,
+    largest: Int = BODY,
+    smallest: Int = 22,
+    align: TextAlign = TextAlign.Start,
+) {
+    val whole = remember(text) { text.replace(NUMBER, "$1\u00A0") }
+    BoxWithConstraints(modifier, contentAlignment = if (align == TextAlign.Center) Alignment.Center else Alignment.CenterStart) {
+        val measurer = rememberTextMeasurer()
+        val style = LocalTextStyle.current
+        val size =
+            remember(whole, constraints, largest, smallest, lines, weight) {
+                val room = Constraints(maxWidth = constraints.maxWidth)
+                (largest downTo smallest).firstOrNull { size ->
+                    val drawn = measurer.measure(whole, style.merge(TextStyle(fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.26f).sp)), constraints = room)
+                    drawn.lineCount <= lines && drawn.size.height <= constraints.maxHeight
+                } ?: smallest
+            }
+        Words(whole, size, color = color, weight = weight, lines = lines + 1, align = align)
+    }
+}
+
+/** A number and what it counts stay on one line. */
+private val NUMBER = Regex("([0-9]) ")
+
+/** The size of a sentence on a page: 20 thousandths of the distance it is read from. Labels have 22, which leaves their capitals two thirds of a degree. */
+const val BODY = 26
 
 /** A number with one digit behind the point, whatever the language of the headset. */
 fun oneDigit(number: Double) = "%.1f".format(Locale.ROOT, number)

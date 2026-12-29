@@ -74,7 +74,7 @@ fun ColumnScope.Solved(game: Game, onSeeAs: (Thing) -> Unit = {}, onNext: () -> 
             }
             Column(Modifier.weight(1f)) {
                 Words("All happy!", 28, color = Leaf, weight = FontWeight.Bold, book = true)
-                moves(game)?.let { Words(it, 20, color = Ink) }
+                moves(game)?.let { Words(it, 22, color = Ink) }
             }
             if (game.lastLetterWaits) WayOn("Last letter", drawing = MAIL, onClick = onNext)
             else WayOn(if (game.isLast) "All gardens" else "Next garden", drawing = if (game.isLast) GARDENS else NEXT, onClick = onNext)
@@ -84,15 +84,14 @@ fun ColumnScope.Solved(game: Game, onSeeAs: (Thing) -> Unit = {}, onNext: () -> 
         val bed = game.bedToOffer
         if (note != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Note(note, 100) }
         else if (bed != null) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN) { onSeeAs(bed) }
+            WayOn(bed.crop!!.invitation, Modifier.fillMaxWidth(), drawing = SUN, quiet = true) { onSeeAs(bed) }
         }
         else Canvas(
             Modifier.weight(1f).fillMaxWidth().drawWithContent { if (size.height > 44.dp.toPx()) drawContent() }
         ) {
             noon(Sun(game.level.place.latitude, game.season.dayOfYear), dawn.value)
         }
-        // With two dates there are tabs above, and less room.
-        Words(game.level.fact, if (game.level.seasons.size > 1) 20 else 21, lines = 4)
+        Sentence(game.level.fact, Modifier.fillMaxWidth())
     }
 }
 

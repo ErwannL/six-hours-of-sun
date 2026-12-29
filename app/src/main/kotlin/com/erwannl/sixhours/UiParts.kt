@@ -34,8 +34,8 @@ import kotlin.random.Random
 
 val CardShape = RoundedCornerShape(18.dp)
 
-/** A page of the almanac: paper with its fibres, and the two brass rules around it. */
-fun Modifier.page() =
+/** A page of the almanac: paper with its fibres, and the brass [rules] around it. A narrow one has room for one. */
+fun Modifier.page(rules: Int = 2) =
     clip(RoundedCornerShape(34.dp)).drawWithCache {
         val paper = Brush.radialGradient(listOf(PaperLight, Paper, PaperDeep), size.center(), size.maxDimension * 0.85f)
         // The same seed each time, so that the paper never flickers.
@@ -47,7 +47,7 @@ fun Modifier.page() =
             }
         fun frame(inset: Dp, width: Dp) =
             Triple(Offset(inset.toPx(), inset.toPx()), inset.toPx(), width.toPx())
-        val frames = listOf(frame(6.dp, 2.dp), frame(11.dp, 1.dp))
+        val frames = listOf(frame(6.dp, 2.dp), frame(11.dp, 1.dp)).take(rules)
         onDrawBehind {
             drawRect(paper)
             fibres.forEach { (from, to) -> drawLine(BrassInk.copy(alpha = 0.09f), from, to, 1.dp.toPx()) }
@@ -82,7 +82,10 @@ fun Modifier.press(
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }
 
-/** A tool of the bench: a drawing with its name below. [wanted] puts a thick ring around the one to try next. */
+/** How much is left of what cannot be pressed now: enough to read what it is. */
+const val NOT_NOW = 0.6f
+
+/** A tool of the bench: a drawing with its name below. [wanted] puts a thick ring around the one to try next. A [low] one fits in 58 dots. */
 @Composable
 fun Tool(
     drawing: Drawing,
@@ -91,13 +94,14 @@ fun Tool(
     enabled: Boolean = true,
     primary: Boolean = false,
     wanted: Boolean = false,
+    low: Boolean = false,
     onClick: () -> Unit,
 ) {
     val ink = if (primary) PaperLight else Ink
     Column(
         modifier
             .height(76.dp)
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled) 1f else NOT_NOW)
             .press(
                 name,
                 paper = if (primary) Leaf else PaperLight,
@@ -106,24 +110,27 @@ fun Tool(
                 enabled = enabled,
                 onClick = onClick,
             ),
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(if (low) 0.dp else 3.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Sketch(drawing, Modifier.size(32.dp), ink)
-        Words(name, 20, color = ink, weight = FontWeight.SemiBold)
+        Sketch(drawing, Modifier.size(if (low) 26.dp else 32.dp), ink)
+        Words(name, 22, color = ink, weight = FontWeight.SemiBold)
     }
 }
 
-/** The way on: a green button with words and an arrow. */
+/** The way on: a green button with words and an arrow. There is one on a page, and whatever else is offered there is [quiet]. */
 @Composable
-fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, onClick: () -> Unit) =
+fun WayOn(name: String, modifier: Modifier = Modifier, drawing: Drawing = NEXT, quiet: Boolean = false, onClick: () -> Unit) =
     Row(
-        modifier.height(60.dp).press(name, paper = Leaf, edge = Leaf, onClick = onClick).padding(horizontal = 18.dp),
+        modifier.height(60.dp).press(name, paper = if (quiet) PaperLight else Leaf, edge = Leaf, edgeWidth = 2.dp, onClick = onClick).padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Words(name, 22, color = PaperLight, weight = FontWeight.Bold)
-        Sketch(drawing, Modifier.size(26.dp), PaperLight)
+        val ink = if (quiet) Leaf else PaperLight
+        // An arrow stands where it points to.
+        if (drawing === BACK) Sketch(drawing, Modifier.size(26.dp), ink)
+        Words(name, 22, color = ink, weight = FontWeight.Bold)
+        if (drawing !== BACK) Sketch(drawing, Modifier.size(26.dp), ink)
     }
 
 /** A card lying on the page. */

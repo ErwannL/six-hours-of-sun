@@ -36,7 +36,7 @@ fun LastSceneCard(knows: Boolean, modifier: Modifier, enabled: Boolean, onOpen: 
     Column(
         modifier
             .height(LAST_CARDS)
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled) 1f else NOT_NOW)
             .press("The last scene. $words", paper = if (asked == null) PaperLight else LeafPale, edge = if (asked == null) Brass else Leaf, edgeWidth = if (asked == null) 2.dp else 4.dp, enabled = enabled) {
                 val now = SystemClock.uptimeMillis()
                 if (opensTheEnding(knows, asked, now)) onOpen() else if (asked == null) asked = now
@@ -52,7 +52,7 @@ fun LastSceneCard(knows: Boolean, modifier: Modifier, enabled: Boolean, onOpen: 
                 drawRect(SunGold, Offset(20.dp.toPx() + i * 13.dp.toPx(), 7.dp.toPx() + j * 15.dp.toPx()), pane)
         }
         Words("The last scene", 26, weight = FontWeight.Bold, book = true)
-        Words(words, 20, color = if (asked == null) InkSoft else Leaf, weight = if (asked == null) FontWeight.Medium else FontWeight.Bold, lines = 2)
+        Words(words, 22, color = if (asked == null) InkSoft else Leaf, weight = if (asked == null) FontWeight.Medium else FontWeight.Bold, lines = 2)
     }
 }
 

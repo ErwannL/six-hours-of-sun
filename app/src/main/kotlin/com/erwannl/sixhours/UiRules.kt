@@ -35,8 +35,8 @@ import sixhours.Thing
 fun Brief(game: Game, modifier: Modifier) {
     val nap = game.level.nap
     val sleeps by remember(nap) { derivedStateOf { nap != null && game.hour in nap.hours } }
-    if (nap != null && sleeps && !game.solved) Words("He sleeps. Move the ${nap.thing} now, before ${nap.until}.", 22, modifier, color = Leaf, weight = FontWeight.Bold, lines = 3)
-    else Words(game.level.brief, 22, modifier, weight = if (nap != null || game.level.byEye) FontWeight.SemiBold else FontWeight.Medium, lines = 3)
+    if (nap != null && sleeps && !game.solved) Sentence("He sleeps. Move the ${nap.thing} now, before ${nap.until}.", modifier, color = Leaf, weight = FontWeight.Bold)
+    else Sentence(game.level.brief, modifier, weight = if (nap != null || game.level.byEye) FontWeight.SemiBold else FontWeight.Medium, lines = game.fewLines)
 }
 
 /** What a hint has to add about the hour, if its thing is guarded now. */
@@ -67,7 +67,7 @@ fun UncountedCard(crop: Crop, modifier: Modifier) =
         Box(Modifier.width(68.dp), contentAlignment = Alignment.Center) { Sketch(drawingOf(crop), Modifier.size(60.dp)) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Words(crop.label, 26, weight = FontWeight.Bold, book = true)
-            Words("ask for ${crop.wish}", 22, color = InkSoft)
+            Words(crop.wants, 22, color = InkSoft)
         }
         Words("? h", 34, color = BrassInk, weight = FontWeight.Bold)
     }
