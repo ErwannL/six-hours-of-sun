@@ -8,7 +8,7 @@ only 2.5 m wide.
 
 (0, 0, 0) is the foot of the wall, in its middle, and the player looks north from about 4 m away.
 
-python3 heap.py       his_things.glb, and both shapes as the tests in core want them (a few minutes)
+python3 heap.py       his_things.glb, and both shapes as the tests want them (a few minutes)
 python3 heap.py FILE  only draws both shadows, before and after their hours: red is missing, blue is too much
 """
 import math
@@ -29,7 +29,7 @@ from mathutils import noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "../app/src/main/assets/models")
-WANTED = os.path.join(HERE, "../core/src/test/resources")
+WANTED = os.path.join(HERE, "../app/src/test/resources")
 
 # The same place, day and hours as in core/HisShadow.kt.
 LATITUDE, DAY = 43.1, 329
@@ -169,7 +169,7 @@ def board(p, top, foot, wide, narrow, mat, thick=0.024):
     return ob
 
 
-def filled(p, shape, thick, mat, seed=0, step=0.045):
+def filled(p, shape, thick, mat, seed=0, step=0.065):
     """Something soft and full, whose shadow is [shape]: a sack, or a jacket on its hook."""
     line = curve(edge(shape), 2)
     low, high = line.min(0), line.max(0)
@@ -189,7 +189,7 @@ def filled(p, shape, thick, mat, seed=0, step=0.045):
             full = s * thick * math.sqrt(1 - (1 - x) ** 2) * fold if d > 1e-4 else 0
             out.append(p(middle[0], z) + p.ahead * w + side * full - Vector((0, 0, DOWN * w * p.ahead.y)))
     n = len(v)
-    return solid(out, [tuple(t) for t in f] + [tuple(n + i for i in reversed(t)) for t in f], mat, smooth=True)
+    return solid(out, [tuple(reversed(t)) for t in f] + [tuple(n + i for i in t) for t in f], mat, smooth=True)
 
 
 def crate(at, size, turn, mat, gap=0.012):
@@ -232,8 +232,8 @@ def chair_parts(leg, straw):
 
 def can_parts(green):
     """Slender, with a long spout to +x and an arch to hang it by. The arch is at z = 0.335."""
-    parts = [lathe([(0.082, 0), (0.086, 0.012), (0.082, 0.025), (0.072, 0.180), (0.077, 0.190), (0.072, 0.200), (0.066, 0.200), (0.066, 0.16), (0, 0.16)], (0, 0, 0), green, 18)]
-    parts.append(tube([(0.07, 0, 0.04), (0.165, 0, 0.115), (0.272, 0, 0.255)], [0.026, 0.019, 0.014], green, 10))
+    parts = [lathe([(0.088, 0), (0.093, 0.012), (0.089, 0.025), (0.077, 0.180), (0.077, 0.190), (0.072, 0.200), (0.066, 0.200), (0.066, 0.16), (0, 0.16)], (0, 0, 0), green, 18)]
+    parts.append(tube([(0.07, 0, 0.04), (0.165, 0, 0.115), (0.272, 0, 0.255)], [0.030, 0.023, 0.018], green, 10))
     parts.append(tube([(0.07, 0, 0.185), (0.195, 0, 0.150)], [0.007, 0.007], green, 5))
     parts.append(lathe([(0.014, 0), (0.042, 0.050), (0.044, 0.060), (0, 0.066)], (0.268, 0, 0.249), green, 14, Matrix.Rotation(0.62, 3, "Y")))
     parts.append(tube([(-0.080 - 0.058 * math.sin(math.pi * i / 8), 0, 0.035 + 0.14 * i / 8) for i in range(9)], [0.010] * 9, green, 6))
@@ -285,7 +285,7 @@ def tomato(p, she, root):
         if not all(inside(q) for q in (base, end + Vector((0, 0, -0.045)), base + out * long * 0.5 + side, base + out * long * 0.5 - side)):
             continue
         plant.stem([at, base], [0.004, 0.003], "stem", 0.5, 4)
-        plant.leaf(base, out, (0, 0, 1), long, long * 0.8, "tomato", r.uniform(0.35, 0.85), 0.4, 0.16, 4, frill=0.015, lobes=0.14)
+        plant.leaf(base, out, (0, 0, 1), long, long * 0.8, "tomato", r.uniform(0.35, 0.85), 0.4, 0.16, 3, frill=0.015, lobes=0.14)
         hung += 1
     red = plain("#C22A16", 0.32, name="tomato")
     fruits = []
@@ -293,7 +293,7 @@ def tomato(p, she, root):
         at, size = p(u, v) + along * out, 0.040
         near = min(way, key=lambda q: (q - at).length)
         plant.stem([near, at + Vector((0, 0, size * 0.7))], [0.005, 0.004], "stem", 0.55, 5)
-        fruits.append(lathe([(0, -0.034), (0.020, -0.032), (0.036, -0.016), (0.041, 0.004), (0.035, 0.024), (0.018, 0.033), (0, 0.027)], at, red, 14))
+        fruits.append(lathe([(0, -0.034), (0.020, -0.032), (0.036, -0.016), (0.041, 0.004), (0.035, 0.024), (0.018, 0.033), (0, 0.027)], at, red, 10))
     return plant, fruits
 
 
@@ -315,8 +315,8 @@ def heap():
 
     # ---- he: the hat, a pot as his head, his jacket, two poles as arms, the can, two boards as legs, two clogs.
     p = his(1.5)
-    others.append(lathe(HAT, p(-0.628, 1.645), straw, 20, p.spin(26)))
-    others.append(lathe([(0.0815, 0.0), (0.0795, 0.026)], p(-0.628, 1.645) + p.spin(26) @ Vector((0, 0, 0.018)), plain("#4A3A2C", 0.9, name="band"), 20, p.spin(26)))
+    others.append(lathe(HAT, p(-0.628, 1.645), straw, 20, p.spin(30)))
+    others.append(lathe([(0.0815, 0.0), (0.0795, 0.026)], p(-0.628, 1.645) + p.spin(30) @ Vector((0, 0, 0.018)), plain("#4A3A2C", 0.9, name="band"), 20, p.spin(30)))
     wooden.append(stake(p, (-0.680, 1.67), (-0.82, 0), pole))
     p = his(1.1)
     others.append(lathe([(0, 0), (0.054, 0), (0.069, 0.165), (0.072, 0.167), (0.072, 0.2), (0, 0.2)], p(-0.630, 1.450), red_clay, 16, p.spin(-2)))
@@ -331,12 +331,12 @@ def heap():
         others.append(tube([p(*at) + along * 0.045 * s for at in ((-0.86, 1.36), (-0.76, 1.425), (-0.66, 1.40), (-0.64, 1.31))], [0.010, 0.018, 0.018, 0.006], blue, 6))
     wooden.append(stake(p, (-0.72, 1.45), (-0.80, 0), old, 0.018))
     p = his(1.25)
-    wooden.append(tube([p(-0.82, 1.205), p(-0.55, 1.110), p(-0.270, 1.010)], [0.052, 0.042, 0.028], old, 9))
+    wooden.append(tube([p(-0.82, 1.205), p(-0.55, 1.103), p(-0.278, 0.995)], [0.052, 0.042, 0.028], old, 9))
     wooden.append(tube([p(-0.74, 1.105), p(-0.37, 0.915)], [0.036, 0.024], old, 8))
     wooden.append(stake(p, (-0.785, 1.24), (-0.785, 0), old, 0.016))
-    hang = Matrix.Translation(p(-0.211, 0.960)) @ p.spin(40).to_4x4() @ Matrix.Translation((0, 0, -0.335))
+    hang = Matrix.Translation(p(-0.203, 0.960)) @ p.spin(40).to_4x4() @ Matrix.Translation((0, 0, -0.335))
     others += put(can_parts(green), hang)
-    wooden.append(board(his(1.7), (-0.828, 0.86), (-0.660, -0.6), 0.165, 0.085, old))
+    wooden.append(board(his(1.7), (-0.820, 0.86), (-0.644, -0.6), 0.165, 0.085, old))
     wooden.append(board(his(2.0), (-0.872, 0.86), (-1.150, -0.6), 0.150, 0.090, old))
     for far, at in ((1.45, -0.99), (1.8, -0.695)):
         p = his(far)
@@ -378,8 +378,8 @@ def heap():
     for x, y, tip, turn in ((0.10, -0.62, 82, 30), (-0.13, -0.70, 90, -25)):
         others += put([lathe([(0, 0), (0.05, 0), (0.07, 0.13), (0.076, 0.132), (0.076, 0.165), (0.066, 0.165), (0.05, 0.02), (0, 0.02)], (0, 0, 0), red_clay, 14)], Matrix.Translation((x, y, 0.07)) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Rotation(math.radians(tip), 4, "X"))
     for i in range(3):
-        ring = [Vector((0.02 + (0.20 - 0.012 * i) * math.cos(a), -1.25 + (0.20 - 0.012 * i) * math.sin(a), 0.016 + 0.026 * i + 0.006 * math.sin(3 * a))) for a in np.linspace(0, 2 * math.pi, 21)]
-        others.append(tube(ring, [0.013] * 21, green, 6))
+        ring = [Vector((0.02 + (0.20 - 0.012 * i) * math.cos(a), -1.25 + (0.20 - 0.012 * i) * math.sin(a), 0.016 + 0.026 * i + 0.006 * math.sin(3 * a))) for a in np.linspace(0, 2 * math.pi, 15)]
+        others.append(tube(ring, [0.013] * 15, green, 5))
     return wooden, others, plant, fruits, his_chair
 
 

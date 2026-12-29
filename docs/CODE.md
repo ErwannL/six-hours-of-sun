@@ -27,6 +27,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
 | `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
 | `WindowGarden.kt`, `WindowScene.kt` | The last scene: what the player does, and what is shown. Its days are in `LastScene.kt` in core |
+| `ShadowGarden.kt`, `UiShadow.kt` | What comes after it: his things behind the house, and the card that leads there. The hours, the wall and the finding are in `HisShadow.kt` in core |
 
 ## Rules that hold everywhere
 
@@ -47,5 +48,6 @@ It can be started in one place, after `adb shell am force-stop com.erwannl.sixho
 | `--ei level 4 --ez inside true` | Garden 4, then the way into it at full size |
 | `--ez tour true` | The tour |
 | `--ez window true` | The last scene, "Four was enough", which is also on the "Gardens" page |
+| `--ez shadow true` | His things behind the house, which is on that page once the last letter is read |
 
 To see its frame rate every ten seconds: `adb shell setprop log.tag.SixHours DEBUG`, start the app, then `adb logcat -s SixHours`.

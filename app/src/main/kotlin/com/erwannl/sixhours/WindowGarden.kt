@@ -443,11 +443,11 @@ private class Nights(private val over: () -> Boolean) {
 
 /** Without the headset's own text size, like all pages of the garden. */
 @Composable
-private fun Plainly(content: @Composable () -> Unit) =
+internal fun Plainly(content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f), content = content)
 
 /** The two things there are to read: one line of the letter, and the way back, which is there all the time. */
-private class WindowPages(private val scene: InsideScene) {
+internal class WindowPages(private val scene: InsideScene, private val outside: Vec = WAY_BACK_AT, private val larger: Double = WAY_BACK_LARGER) {
     private val back = Entity()
     private val line = Entity()
 
@@ -472,7 +472,7 @@ private class WindowPages(private val scene: InsideScene) {
 
     /** The room is too small for where it hangs outside. */
     fun placeWayBack(inKitchen: Boolean) {
-        wayBack?.face((if (inKitchen) WAY_BACK_IN_KITCHEN else WAY_BACK_AT).metres(), 0.7f * (if (inKitchen) WAY_BACK_SMALLER else WAY_BACK_LARGER).toFloat())
+        wayBack?.face((if (inKitchen) WAY_BACK_IN_KITCHEN else outside).metres(), 0.7f * (if (inKitchen) WAY_BACK_SMALLER else larger).toFloat())
     }
 
     private var panel: Entity? = null
@@ -504,7 +504,7 @@ private const val ARM = 0.9
 private const val FASTER = 2.0
 
 /** Pulls the sun as in every garden, and in the end a pot over the grass. There is nothing else to hold, so a pinch may begin anywhere. */
-private class WindowHand(private val game: Game, private val scene: InsideScene, private val window: WindowScene, private val part: () -> Part) {
+internal class WindowHand(private val game: Game, private val scene: InsideScene, private val window: WindowScene? = null, private val part: () -> Part = { Part.SUMMER }) {
     var content: SpatialViewContent? = null
     private val eyes = Vec(0.0, EYE_HEIGHT, 0.0)
     private var kind = InteractionKind.Unknown
@@ -525,7 +525,7 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
         val fingers = kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke
         reach = if (fingers || kind == InteractionKind.GazePinch || !clear) ARM else far.coerceAtLeast(0.6)
         Log.i(LOG, "at the window: grab in ${part()}, $kind, $far m away")
-        if (part() != Part.NOW || window.goesHome) return
+        if (window == null || part() != Part.NOW || window.goesHome) return
         stretched = Stretched()
         lastHand = null
         val foot = scene.spot.around(window.potAt)
@@ -549,7 +549,7 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
         val gaze = kind == InteractionKind.GazePinch
         if (gaze) stretched.add(moved.length(), wayOfHand(by))
         val foot = scene.spot.toGarden(if (kind == InteractionKind.DirectPinch || kind == InteractionKind.Poke) pot.carry(moved) else pot.move(moved, swings = gaze && !stretched.isSo))
-        window.carry(foot.x + scene.spot.x, foot.z + scene.spot.z)
+        window?.carry(foot.x + scene.spot.x, foot.z + scene.spot.z)
     }
 
     /** How far the hand itself has gone since the last step, in metres. */
@@ -565,14 +565,14 @@ private class WindowHand(private val game: Game, private val scene: InsideScene,
         val had = pot != null
         release()
         if (!had) return false
-        val at = window.putDown()
+        val at = window?.putDown() ?: return false
         return story.putDown(game.garden, at.x, at.z)
     }
 
     fun release() {
         if (!holds) return
         holds = false
-        if (pot != null) window.putDown()
+        if (pot != null) window?.putDown()
         pot = null
     }
 

@@ -116,6 +116,15 @@ class SkyDome {
     }
 
     private var fitted = 0f
+    private var beam = LAMP_WIDTH
+
+    /** Where less has to be in the light, the same shadow map covers only [wide] metres, and every shadow is finer. */
+    fun narrowShadows(wide: Float) {
+        beam = wide
+        val scale = fitted
+        fitted = 0f
+        fitShadows(scale)
+    }
 
     /** The shadow map is measured in metres of the room, so it grows with a garden of [scale] times its size. */
     fun fitShadows(scale: Float) {
@@ -123,7 +132,7 @@ class SkyDome {
         if (scale == fitted || scale != 1f && abs(scale / fitted - 1) < 0.05f) return
         fitted = scale
         sunlight.shadowProjectionType =
-            ShadowProjectionType.Fixed(1f * scale, LAMP_REACH * scale, LAMP_WIDTH * scale, LAMP_WIDTH * scale)
+            ShadowProjectionType.Fixed(1f * scale, LAMP_REACH * scale, beam * scale, beam * scale)
     }
 
     private var spread = 1f
@@ -260,8 +269,7 @@ class SkyDome {
         shown = direction
         // The same colours as on the table: low sun shines through more air, turns orange and weakens.
         val clear = clearness(direction)
-        sunlight.color = Color4(1f, 0.46f + 0.45f * clear, 0.16f + 0.58f * clear, 1f)
-        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear)
+        shine(clear)
         // The brightest thing there is, in a golden light that no sky swallows.
         disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
         glowColour = haloColour(direction).let { Vector3(it.r.toFloat(), it.g.toFloat(), it.b.toFloat()) }
@@ -271,6 +279,20 @@ class SkyDome {
         showLights()
         softness = SOFT_LIGHT - 1.5f * (1 - day)
         everywhere?.intensityExponent = softness
+    }
+
+    private var warmth = 0f
+
+    /** The light of the sun gets warmer and stronger for a while, from 0 to 1. The sun itself stays as it is. */
+    fun warm(part: Float) {
+        if (abs(part - warmth) < 0.02f && (part == warmth || part > 0f && part < 1f)) return
+        warmth = part
+        shine(clearness(shown))
+    }
+
+    private fun shine(clear: Float) {
+        sunlight.color = Color4(1f, (0.46f + 0.45f * clear) * (1 - 0.10f * warmth), (0.16f + 0.58f * clear) * (1 - 0.35f * warmth), 1f)
+        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear) * (1 + 0.35f * warmth)
     }
 
     /** The sun under which the picture of the sky was painted that is there. */

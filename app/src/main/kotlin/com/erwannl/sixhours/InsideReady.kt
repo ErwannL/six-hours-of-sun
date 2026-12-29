@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sixhours.BEFORE_HIS_WALL
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.CHAIR_GARDEN
 import sixhours.Prop
@@ -38,7 +39,7 @@ suspend fun prepareInside(context: Context, game: Game, models: Models, wanted: 
         models.leaveOthers(game.level.place)
         // Whoever comes before it is here has the meadow on its way while all the rest is worked out.
         if (mayComeEarly(game, models)) models.start(listOf(MEADOW))
-        val spot = if (game === Visit.atWindow) BEHIND_THE_HOUSE else withContext(Dispatchers.Default) { game.level.arrival(game.garden, game.sun, game.hour) }
+        val spot = if (game === Visit.atWindow) game.ownSpot else withContext(Dispatchers.Default) { game.level.arrival(game.garden, game.sun, game.hour) }
         val scene = InsideScene(game.garden, game.level.place, spot, models)
         try {
             scene.furnish(context, game, models)
@@ -129,9 +130,13 @@ suspend fun InsideScene.bringLand(context: Context, models: Models) {
     if (!awaited) invite()
 }
 
-/** In the garden with his chair no bench stands about: he would have two seats, and two hats. */
+/** Where the player stands in a scene that is not a garden of the game. */
+val Game.ownSpot
+    get() = if (own) BEFORE_HIS_WALL else BEHIND_THE_HOUSE
+
+/** Before his wall nothing else may throw a shadow. In the garden with his chair no bench stands about: he would have two seats, and two hats. */
 private fun InsideScene.propsFor(game: Game) =
-    garden.propsAround(spot, *dates.toTypedArray()).filter { game.letter?.garden != CHAIR_GARDEN || it.prop != Prop.BENCH }
+    if (spot == BEFORE_HIS_WALL) emptyList() else garden.propsAround(spot, *dates.toTypedArray()).filter { game.letter?.garden != CHAIR_GARDEN || it.prop != Prop.BENCH }
 
 /** Fills the scene. Better a garden with something missing than a player left at the door. Only without memory it gives up. */
 suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {

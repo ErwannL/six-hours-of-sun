@@ -63,7 +63,8 @@ fun Picker(game: Game, opening: Boolean = false, onTour: (() -> Unit)? = null, o
             if (!game.own) game.openOwn()
             onClose()
         }
-        LastSceneCard(knows = LAST_LETTER in game.found, Modifier.weight(1f), enabled = !opening) {
+        if (LAST_LETTER in game.found) EndingCards(game, Modifier.weight(1f), enabled = !opening, onClose)
+        else LastSceneCard(knows = false, Modifier.weight(1f), enabled = !opening) {
             // The page says that it is on its way. It leaves the garden on the table as it is.
             Visit.lookOut()
             onClose()

@@ -27,6 +27,7 @@ import sixhours.Level
 import sixhours.MOST_THINGS
 import sixhours.OwnGarden
 import sixhours.Progress
+import sixhours.OnHisWall
 import sixhours.Season
 import sixhours.Solver
 import sixhours.Sun
@@ -325,6 +326,14 @@ class Game {
     /** Where the father's chair was given its shade, if it was. See FathersChair.kt. */
     val chairPlace: Pair<Double, Double>?
         get() = done.chair
+
+    /** Who was found on the wall behind the house. See ShadowGarden.kt. */
+    val shadowsFound
+        get() = done.shadows
+
+    fun shadowFound(who: OnHisWall) {
+        done = done.copy(shadows = done.shadows + who)
+    }
 
     /** Where it was left without, in which garden. This is not written down. */
     var chairLeft: Pair<Garden, Pair<Double, Double>>? = null
