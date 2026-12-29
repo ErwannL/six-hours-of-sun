@@ -289,7 +289,7 @@ fun Garden.bedUnder(spot: Vec, sight: Vec): Thing? {
 fun BedDay.roomToWrite(span: Span): ClosedFloatingPointRange<Double>? {
     var from = span.from
     var to = span.to
-    fun sunny(hour: Int) = byHour[hour.coerceIn(0, 23)] > 0.25
+    fun sunny(hour: Int) = byHour[hour.coerceIn(0, 23)] > 0.15
     while (from < to && sunny(floor(from).toInt())) from = floor(from) + 1
     while (from < to && sunny(floor(to - 1e-9).toInt())) to = floor(to - 1e-9)
     return if (from < to) from..to else null

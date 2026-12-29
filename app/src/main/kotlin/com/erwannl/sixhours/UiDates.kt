@@ -26,7 +26,7 @@ internal val TWO_DATES = StripLines(words = 52, dates = 58, hour = 58, seat = 58
 /** The dates of a garden that has two, side by side on the strip. Each is a button and says whether all beds are happy then, as beside the table. */
 @Composable
 internal fun StripDates(game: Game, high: Int, onDate: (Season) -> Unit) =
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         for (season in game.level.seasons) {
             val shown = season == game.season
             val ink = if (shown) PaperLight else Ink
@@ -37,7 +37,7 @@ internal fun StripDates(game: Game, high: Int, onDate: (Season) -> Unit) =
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Words(shortDate(season), 22, color = ink, weight = FontWeight.Bold)
+                Words(shortDate(season), 21, color = ink, weight = FontWeight.Bold)
                 Sketch(if (happy) CHECK else NOT_YET, Modifier.size(20.dp), ink)
             }
         }

@@ -122,11 +122,11 @@ private fun SmallBed(bed: Thing, day: BedDay, modifier: Modifier) {
     val mood = Mood.of(crop, day.hours)
     val happy = mood == Mood.HAPPY
     Row(
-        modifier.card(edge = if (happy) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (happy) 2.dp else 1.dp).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(GAP),
+        modifier.card(edge = if (happy) Leaf else Brass.copy(alpha = 0.6f), edgeWidth = if (happy) 2.dp else 1.dp).padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Sketch(drawingOf(crop), Modifier.size(40.dp))
+        Sketch(drawingOf(crop), Modifier.size(32.dp))
         Column {
             Words(hours(day), 22, color = mood.color, weight = FontWeight.Bold)
             MoodWords(mood, 22)
@@ -223,8 +223,13 @@ private fun along(latitude: Double) = ((latitude - LATITUDES.start) / SPAN).toFl
 /** Neighbours take turns above and below the line, or their names would run into each other. */
 private fun above(index: Int) = index % 2 == 0
 
-/** Toulon and Tromsø share a side, and Toulon has the room to give way. */
-private fun nudge(place: Place) = if (place.name == "Toulon") (-20).dp else 0.dp
+/** Toulon and Tromsø share a side, and Toulon has the room to give way. Tromsø keeps off the button beside it. */
+private fun nudge(place: Place) =
+    when (place.name) {
+        "Toulon" -> (-24).dp
+        "Tromsø" -> (-6).dp
+        else -> 0.dp
+    }
 
 private val Place.name
     get() = label.substringBefore(",")
@@ -359,11 +364,11 @@ private fun Standing(game: Game, modifier: Modifier) {
     Grid(things, modifier, rows = MOST_THINGS / SMALL_ACROSS) { thing, place ->
         val name = nameOf(thing.kind, thing.crop)
         Row(
-            place.press("Take out: $name, ${thing.corner}") { game.remove(thing.id) }.padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            place.press("Take out: $name, ${thing.corner}") { game.remove(thing.id) }.padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Sketch(drawingOf(thing.kind, thing.crop), Modifier.size(34.dp))
+            Sketch(drawingOf(thing.kind, thing.crop), Modifier.size(32.dp))
             Column {
                 Words(name, 22, weight = FontWeight.SemiBold)
                 Words(thing.corner, 22, color = InkSoft)

@@ -46,7 +46,7 @@ private val hand: TextStyle by lazy {
     else TextStyle(fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic)
 }
 
-private fun handOf(size: Int) = hand.copy(color = Ink, fontSize = size.sp, lineHeight = (size * 1.25f).sp, letterSpacing = 0.sp)
+private fun handOf(size: Int) = hand.copy(color = Ink, fontSize = size.sp, lineHeight = (size * 1.25f).sp, letterSpacing = 0.sp, lineBreak = EVEN.lineBreak)
 
 /** Written by hand, as large as there is room for and never larger than [largest]. Nothing is ever cut. */
 @Composable
@@ -133,7 +133,7 @@ fun ColumnScope.LetterBook(game: Game, first: Letter, onClose: () -> Unit) {
         Column(Modifier.weight(1f)) {
             val number = LETTERS.indexOf(letter) + 1
             Words(if (last) "The last letter" else "Letter $number of ${LETTERS.size}", 22, color = BrassInk, weight = FontWeight.SemiBold)
-            Words(letter.garden, if (letter.garden.length <= 16) 30 else 23, weight = FontWeight.Bold, book = true)
+            Sentence(letter.garden, weight = FontWeight.Bold, lines = 1, largest = 30, smallest = 22, book = true)
         }
         Tool(BACK, "Back", Modifier.width(84.dp), enabled = page > 0) { page-- }
         Tool(NEXT, "Next", Modifier.width(84.dp), enabled = page < pages.lastIndex) { page++ }

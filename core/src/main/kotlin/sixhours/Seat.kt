@@ -58,5 +58,5 @@ fun Level.clueOfSeat(hint: Hint, garden: Garden): String? {
     if (seatShaded(garden)) return null
     val thing = garden.things.find { it.id == hint.thingId } ?: return null
     if (!seatShaded(Garden(garden.things.map { if (it === thing) it.copy(x = hint.x, z = hint.z, turned = hint.turned) else it }))) return null
-    return "Look at the ${thing.kind.label.lowercase()}. At noon it can stand between the sun and your chair, and no wall can."
+    return "Look at the ${thing.kind.label.lowercase()}. At noon it can stand between the sun and your chair."
 }
