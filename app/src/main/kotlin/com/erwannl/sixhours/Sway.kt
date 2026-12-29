@@ -172,6 +172,9 @@ class Breeze(val wind: Wind, stage: Entity) {
 
     fun place(things: List<Thing>) = things.forEach { held[it.id]?.held = if (it.turned) 90.0 else 0.0 }
 
+    /** How strong the wind is at ([x], [z]) as it is drawn now, from 0 to 1. */
+    fun strength(x: Double, z: Double) = wind.strength(wind.along(x, z), time) * up
+
     /** What stands on a stem of its own, like the crown of a tree, just leans about its foot. Null if nobody could see it move. */
     fun crown(most: Double, thing: Thing): Quat? {
         val lean = wind.lean(wind.along(thing.x, thing.z), time, most) * up

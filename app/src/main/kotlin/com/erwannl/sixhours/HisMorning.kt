@@ -82,6 +82,8 @@ class HisMorning(private val context: Context, private val scene: InsideScene, p
     fun show(seconds: Double) {
         if (!on || scene.closed) return
         day.showHour(hisHour(seconds))
+        // The birds of that morning, not of the hour that the player left.
+        sounds.follow(day.level.place.land, day.sun, day.hour, 1f)
         val father = fatherAt(0, day.hour, day.sun)
         window?.showHim(father, day.sun.direction(day.hour))
         val pours = father.shape in WATERS until WATERS + 2
