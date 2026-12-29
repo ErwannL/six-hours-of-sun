@@ -35,6 +35,13 @@ class LettersTest {
     }
 
     @Test
+    fun `what a solved garden tells is short enough to be written large`() =
+        LEVELS.forEach { assertTrue(it.fact.length <= 105, "${it.title}: ${it.fact.length}") }
+
+    @Test
+    fun `a crop wants or want`() = assertEquals(listOf("want 6 h or more", "wants 3 to 6 h"), listOf(Crop.TOMATO, Crop.MINT).map { it.wants })
+
+    @Test
     fun `a brief leaves the beds their room`() =
         LEVELS.forEach { assertTrue(it.brief.length <= 90, "${it.title}: ${it.brief.length}") }
 

@@ -32,6 +32,13 @@ enum class Crop(val label: String, val hours: ClosedFloatingPointRange<Double>) 
                 hours.endInclusive == 24.0 -> "${hours.start.toInt()} h or more"
                 else -> "${hours.start.toInt()} to ${hours.endInclusive.toInt()} h"
             }
+
+    /** Many tomatoes want what one mint wants. */
+    val many
+        get() = label.endsWith("s")
+
+    val wants
+        get() = (if (many) "want " else "wants ") + wish
 }
 
 /** Something standing on the plot, centred on ([x], [z]) with the plot's middle at the origin. */
