@@ -25,7 +25,7 @@ class LightLookTest {
     fun `more sun is lighter grass everywhere, in every garden`() {
         for ((n, level) in LEVELS.withIndex()) for ((s, season) in level.seasons.withIndex()) {
             val map = SunMap(level.garden, Sun(level.place.latitude, season.dayOfYear))
-            val lawn = lawnPicture(turf, middleOf(turf), map)
+            val lawn = lawnPicture(turf, map)
             val bed = level.garden.beds.firstOrNull { it.movable }
             val plain = poolPicture(map, turf)
             val pool = poolPicture(map, turf, bed?.let { level.garden.happyPlaces(it, map) })

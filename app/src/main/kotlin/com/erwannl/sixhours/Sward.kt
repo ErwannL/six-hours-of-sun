@@ -35,6 +35,9 @@ const val QUICK = 512
 /** The mower leaves a lane this wide, light one way and dark the other. */
 private const val LANE = 0.53
 
+/** From -1 in the dark lanes to 1 in the light ones. */
+internal fun lane(x: Double) = (sin(x / LANE * PI) * 3).coerceIn(-1.0, 1.0).toFloat()
+
 /** What a day in the shade and a day in the sun do to grass: cold and dark, or a little dry. One is the meadow. */
 private val SHADE = floatArrayOf(0.60f, 0.78f, 0.80f)
 private val BRIGHT = floatArrayOf(1.14f, 1.08f, 0.96f)
@@ -83,7 +86,7 @@ class Sward(private val grass: IntArray, private val side: Int, private val map:
             val part = (map.between(u, v) / FULL_SUN).coerceIn(0.0, 1.0).toFloat()
             val x = (u - 0.5) * PLOT
             val z = (v - 0.5) * PLOT
-            val lane = 1 + 0.045f * (sin(x / LANE * PI) * 3).coerceIn(-1.0, 1.0).toFloat()
+            val lane = 1 + 0.045f * lane(x)
             val patch = patch(x, z).toFloat()
             val sky = 1 - garden.nook(x, z).toFloat()
             // A dry patch is yellow before it is light, so blue has no part in it.

@@ -11,7 +11,7 @@ from surfaces import Cloth, relief, soft, srgb
 
 # One shared picture: a column for each kind of leaf, and in each column four rows, from deep shade to light.
 TONES = {
-    "tree": ("#447026", "#9ABF50"), "tomato": ("#2E632B", "#6F9E44"), "lettuce": ("#6A9C34", "#C4DB7C"),
+    "tree": ("#43672A", "#8EAC52"), "tomato": ("#2E632B", "#6F9E44"), "lettuce": ("#6A9C34", "#C4DB7C"),
     "fern": ("#2C6430", "#74A64C"), "sad": ("#8A7434", "#DABA62"), "stem": ("#5C7A32", "#8CA64C"),
     "fruit": ("#C01A0E", "#F2452B"), "flower": ("#EDE7DA", "#FFFFFF"), "bloom": ("#B01663", "#F761A6"),
     "sun": ("#EE8E00", "#FFCB12"), "seed": ("#2E1A0E", "#6E4522"), "lilac": ("#8E6BC2", "#D0B4F2"),
@@ -799,7 +799,9 @@ def lawn(image):
         v.extend([(x - cx, y - cy, 0), (x + cx, y + cy, 0), (x + ox, y + oy, tall)] * 2)
         f.extend([(s, s + 1, s + 2), (s + 5, s + 4, s + 3)])
         uv.extend([spot] * 6)
-        n.extend([Vector((ox * 2.5, oy * 2.5, 1)).normalized()] * 6)
+        # Its foot looks aside, deep in the grass, and only its tip up at the sun: so one blade stands out from the next.
+        tip, foot = Vector((ox * 2.5, oy * 2.5, 1)).normalized(), Vector((math.cos(b) * 0.55, math.sin(b) * 0.55, 1)).normalized()
+        n.extend([foot, foot, tip] * 2)
 
     side = 123
     for i in range(side):
@@ -841,29 +843,45 @@ def lawn(image):
 
 
 def turf_picture(size=512):
-    """The lawn from above, for the game to tint with the light each spot gets."""
+    """The lawn of the table from above, for the game to tint with the light each spot gets: ten metres, tuft by tuft.
+    True blades would be finer than the eye can tell from there, and the lawn would be green felt. So these are as large as
+    a model maker would lay them. No patch of it is darker than the rest, or it would be taken for a shadow."""
+    big = size * 4
     rng = np.random.default_rng(9)
+    dot = 10 / big
+    c = Cloth(big // 4, 9)
 
-    def cloud(cells):
-        g = rng.random((cells, cells)).astype(np.float32)
-        t = np.linspace(0, cells, size, endpoint=False)
-        i = t.astype(int)
-        w = t - i
-        w = w * w * (3 - 2 * w)
-        a = g[i % cells] * (1 - w)[:, None] + g[(i + 1) % cells] * w[:, None]
-        return a[:, i % cells] * (1 - w) + a[:, (i + 1) % cells] * w
+    def spread(px):
+        return px.repeat(4, 0).repeat(4, 1)
 
-    def spots(cells, level, sharp):
-        return np.clip((0.65 * cloud(cells) + 0.35 * cloud(cells * 4) - level) * sharp, 0, 1)[..., None]
-
-    tuft = 0.5 * cloud(48) + 0.3 * cloud(90) + 0.2 * rng.random((size, size))
-    big = 0.6 * cloud(5) + 0.4 * cloud(13)
-    dark, light, dry, clover, deep = (np.array(linear(c)[:3]) for c in ("#46702A", "#93B850", "#B3AC62", "#3F7A3A", "#33561F"))
-    mix = np.clip(0.42 * big + 0.75 * (tuft - 0.22), 0, 1)[..., None]
-    base = dark + (light - dark) * mix
-    base = base + (dry - base) * spots(7, 0.6, 3) * 0.45
-    base = base + (clover * (0.7 + 0.6 * mix) - base) * spots(10, 0.58, 6) * 0.7
-    return base + (deep - base) * spots(40, 0.66, 6) * 0.5
+    lean, warm, cool, lush = (spread(c.grain(*q)) for q in ((5, 40, 0.8), (4, 20, 0.8), (5, 26, 0.7), (30, 90, 0.4)))
+    root, shade, green, tip, straw, clover = (np.array(linear(h)[:3]) for h in ("#46602A", "#5E7E36", "#7C9A44", "#A2B45C", "#B4AC68", "#5A8A48"))
+    px = np.broadcast_to(root, (big, big, 3)).copy()
+    count = 210000
+    x, y = rng.integers(0, big, count), rng.integers(0, big, count)
+    way = lean[y, x] * 1.2 + rng.normal(0, 1.0, count)
+    long, wide = rng.uniform(0.04, 0.085, count) / dot, rng.uniform(0.8, 1.7, count)
+    high = np.linspace(0, 1, count)
+    tone = np.clip(high * 0.72 + 0.10 * lush[y, x] + rng.normal(0, 0.12, count), 0, 1)[:, None]
+    ink = np.where(tone < 0.5, shade + (green - shade) * tone * 2, green + (tip - green) * (tone * 2 - 1))
+    dry = (0.30 * soft(warm[y, x], 0.2, 1.8) * rng.uniform(0.3, 1.2, count))[:, None]
+    leafy = (0.25 * soft(cool[y, x], 0.6, 1.6) * rng.uniform(0.3, 1.2, count))[:, None]
+    ink = ink + (straw * (0.6 + 0.5 * tone) - ink) * dry
+    ink = ink + (clover * (0.6 + 0.8 * tone) - ink) * leafy
+    for part in np.array_split(np.arange(count), 120):
+        for s in range(int(long.max()) + 1):
+            on = part[long[part] > s]
+            t = s / long[on]
+            bend = way[on] + 0.6 * t
+            i, j = x[on] + np.cos(bend) * s, y[on] + np.sin(bend) * s
+            colour = ink[on] * (0.66 + 0.44 * t)[:, None]
+            half = wide[on] * (1 - t) ** 0.6
+            for k in range(-1, 2):
+                # One side of a blade looks at the sky, and the other one does not.
+                held = np.abs(k) <= half
+                u, v = (i - np.sin(bend) * k).astype(int) % big, (j + np.cos(bend) * k).astype(int) % big
+                px[v[held], u[held]] = colour[held] * (1.06 if k > 0 else 0.9)
+    return px.reshape(size, 4, size, 4, 3).mean((1, 3))
 
 
 # How many metres the picture of the grass spans before it starts again.

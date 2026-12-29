@@ -758,4 +758,5 @@ def plot():
             parts.append(box(size, turn @ Vector(at), brass, turn=turn))
         for at in ((5.2, -5.52), (5.52, -5.2), (5.52, -5.52)):
             parts.append(lathe([(0.03, 0), (0.024, 0.012)], turn @ Vector((*at, -0.419)), brass, 8))
-    return [bake(join(parts, "plot"), 1024, reach=0.5)]
+    # The frame stands close to the soil, and with full shade its cut side is a black gap in the picture.
+    return [bake(join(parts, "plot"), 1024, shade=0.6, reach=0.35)]
