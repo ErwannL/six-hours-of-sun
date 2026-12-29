@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 
 import animals
+import box
 import buildings
 import hand
 import plants
@@ -30,7 +31,7 @@ MODELS = {
     "shed": buildings.shed,
     "fence": buildings.fence,
     "bed": buildings.bed,
-    "plot": buildings.plot,
+    "plot": box.seed_box,
     "tree": lambda: plants.tree(plants.foliage_picture()),
     "tomato": crop(plants.tomatoes, False),
     "tomato_sad": crop(plants.tomatoes, True),

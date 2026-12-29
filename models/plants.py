@@ -579,7 +579,7 @@ def ferns(image, sad):
 def strawberries(image, sad):
     """Low plants on a bed of straw, as they are grown."""
     p = bedding()
-    for _ in range(420):
+    for _ in range(500):
         a = random.uniform(0, math.pi)
         at = Vector((random.uniform(-0.66, 0.66), random.uniform(-0.42, 0.42), GROUND + random.uniform(0.012, 0.03)))
         p.leaf(at, flat(a, random.uniform(-0.05, 0.12)), (0, 0, 1), random.uniform(0.09, 0.2), 0.012, "straw", random.uniform(0.4, 1), 0, 0, 1)
@@ -803,7 +803,7 @@ def lawn(image):
         tip, foot = Vector((ox * 2.5, oy * 2.5, 1)).normalized(), Vector((math.cos(b) * 0.55, math.sin(b) * 0.55, 1)).normalized()
         n.extend([foot, foot, tip] * 2)
 
-    side = 123
+    side = 117
     for i in range(side):
         for j in range(side):
             x = (i + random.random()) / side * 9.94 - 4.97
@@ -813,7 +813,7 @@ def lawn(image):
     # The edge of the cut turf: longer grass that leans out over the soil.
     for q in range(4):
         out = q * math.pi / 2
-        for _ in range(680):
+        for _ in range(500):
             along, back = random.uniform(-4.98, 4.98), 4.985 - random.random() ** 2 * 0.12
             x, y = back * math.cos(out) - along * math.sin(out), back * math.sin(out) + along * math.cos(out)
             blade(x, y, random.uniform(0.05, 0.11), random.uniform(0.012, 0.018), random.uniform(0.03, 0.09), out + random.uniform(-0.9, 0.9))
@@ -838,8 +838,51 @@ def lawn(image):
                 continue
             z = random.uniform(0.09, 0.14)
             p.stem([(x, y, 0), (x, y, z)], [0.004, 0.003], "stem", 0.6, 3)
-            flower(p, Vector((x, y, z)), 6, 0.04, 0.034, kind, (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), 1), "seed" if kind == "sun" else "sun")
+            blossom(p, Vector((x, y, z)), 0.043, kind, (random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), 1), "seed" if kind == "sun" else "sun")
+    hem(p)
     return [ob, p.done("daisies", image, 0.7)]
+
+
+def blossom(p, at, r, kind, face, heart, light=0.95):
+    """A flower that is only seen from above: five petals and a heart, in twelve triangles."""
+    face = Vector(face).normalized()
+    a = face.orthogonal().normalized()
+    b, turn = face.cross(a), random.uniform(0, 6)
+    for k in range(5):
+        w = turn + k * 1.257
+        p.star(at, a * math.cos(w) + b * math.sin(w), r, r * 0.95, kind, light, face, 0.15)
+    p.star(at - a * r * 0.25 + face * 0.005, a, r * 0.5, r * 0.5, heart, 0.95, face, 0)
+
+
+def hem(p):
+    """What he planted in the gap between the lawn and the wood of the box: thyme, daisies, marigolds, lavender. All of it lies
+    outside the plot, so no bed can be put there, and stays lower than the frame of a bed, so it hides none."""
+    kinds = (("flower", "sun"), ("sun", "seed"), ("bloom", "sun"), ("lilac", None), ("flower", "sun"), ("lilac", None))
+    for q in range(4):
+        out, along = flat(q * math.pi / 2), flat(q * math.pi / 2 + math.pi / 2)
+        s, patch = -5.02, 0
+        while s < 5.02:
+            long = random.uniform(0.35, 0.8)
+            petals, heart = kinds[(patch + q * 2) % len(kinds)]
+            for i in range(int(long / 0.075)):
+                at = out * random.uniform(5.02, 5.09) + along * min(s + random.random() * long, 5.03) + Vector((0, 0, -0.02))
+                swell = 0.6 + 0.4 * math.sin(math.pi * i / max(long / 0.075, 1))
+                # A cushion of leaves that spills over the wood.
+                for k in range(3):
+                    way = along * random.uniform(-1, 1) + out * random.uniform(-0.5, 0.9) + Vector((0, 0, random.uniform(0.5, 1.2)))
+                    r = random.uniform(0.075, 0.11)
+                    p.oval(at + Vector((0, 0, 0.05 * random.random())), way, (0, 0, 1), r, r * 0.62, "lettuce" if k % 2 else "tomato", random.uniform(0.55, 1.0), 0.4, under=False)
+                if random.random() < 0.3:
+                    continue
+                top = at + along * random.uniform(-0.03, 0.03) + out * random.uniform(-0.03, 0.04) + Vector((0, 0, random.uniform(0.085, 0.145) * swell))
+                if heart is None:
+                    for k in range(3):
+                        p.oval(top + Vector((0, 0, 0.018 * k - 0.03)), flat(random.uniform(0, 6.3), 0.6), (0, 0, 1), 0.042, 0.03, "lilac", 0.95 - 0.12 * k, 0.1, under=False)
+                    continue
+                face = out * random.uniform(-0.1, 0.5) + along * random.uniform(-0.3, 0.3) + Vector((0, 0, 1))
+                blossom(p, top, random.uniform(0.036, 0.052), petals, face, heart, 0.95 - 0.2 * (i % 2))
+            s += long
+            patch += 1
 
 
 def turf_picture(size=512):
