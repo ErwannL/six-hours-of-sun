@@ -185,6 +185,9 @@ class Scene(private val models: Models) {
     private val hours = List(HOURS) { ball((if (it == 12) 0.0055f else 0.0032f) * DRAWN, paint.brass) }
     private var label: Entity? = null
     private var sunNow = Vec(0.0, 1.0, 0.0)
+    val sunAt
+        get() = sunNow
+
     private val trail = SunTrail(paint.spark)
 
     /** The brass trim of the tray. Whoever takes it turns the table. */
