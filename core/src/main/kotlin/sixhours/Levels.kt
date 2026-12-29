@@ -269,7 +269,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "Every shadow points west in the morning and east in the evening. A tree between two beds can serve them both in one day.",
+            fact = "A shadow points west in the morning and east in the evening. One tree can shade two beds.",
         ),
         Level(
             title = "No shade at noon",
@@ -287,7 +287,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "On 21 December the noon sun is within a degree of straight above Rio. A wall loses its shadow then. A tree keeps it, right under itself.",
+            fact = "On 21 December the noon sun is almost straight above Rio. A wall loses its shadow, a tree keeps it.",
         ),
         Level(
             title = "Both sides of the house",
@@ -305,7 +305,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "In Quito the noon sun stands in the north from March to September and in the south for the rest of the year. The day lasts twelve hours whatever it does.",
+            fact = "In Quito the noon sun stands in the north from March to September, and in the south the rest of the year.",
         ),
         Level(
             title = "The sun that never sets",
@@ -323,7 +323,7 @@ val LEVELS =
                     )
                 ),
             par = 2,
-            fact = "From late May to late July the sun over Tromsø does not set. At midnight it stands due north, and shines on the walls nobody thought to shade.",
+            fact = "From late May to late July the sun over Tromsø does not set. At midnight it stands due north.",
         ),
         Level(
             title = "Home for the winter",
