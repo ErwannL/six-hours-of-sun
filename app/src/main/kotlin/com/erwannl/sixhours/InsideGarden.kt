@@ -68,9 +68,7 @@ import sixhours.Thing
 import sixhours.Vec
 import sixhours.bedToTry
 import sixhours.behind
-import sixhours.landingBeside
 import sixhours.leavesRoom
-import sixhours.turningBeside
 import sixhours.until
 
 private const val TAG = "SixHours"
@@ -699,7 +697,7 @@ private class InsideHand(
         if (id == CHAIR) return chair.carry(foot)
         // The app was opened again in the middle of this, and the game went back to another garden.
         if (game.garden.things.none { it.id == id }) return
-        val landing = game.garden.landingBeside(spot, id, foot.x, foot.z)
+        val landing = game.landing(id, foot.x, foot.z, spot)
         // On the table there is nobody in the way. Here the player is.
         if (landing.thing.leavesRoom(spot)) game.move(id, foot.x, foot.z)
         scene.carry(foot.x, foot.z, landing, game.garden[id])
@@ -755,7 +753,7 @@ private class InsideHand(
             scene.nod(entity, guarded = thing)?.let { sounds.play(Sound.PICK, it.foot().metres()) }
             return
         }
-        val landing = game.garden.turningBeside(spot, thing.id)
+        val landing = game.turning(thing.id, spot)
         if (landing.free) game.turn(thing.id)
         scene.showTurnOf(thing.id, landing)
         if (landing.free) sounds.play(Sound.TURN, thing.foot().metres())

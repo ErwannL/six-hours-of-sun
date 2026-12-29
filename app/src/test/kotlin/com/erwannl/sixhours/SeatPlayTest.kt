@@ -9,6 +9,8 @@ import kotlin.test.assertTrue
 import sixhours.LEVELS
 import sixhours.SEAT_HOUR
 import sixhours.Solver
+import sixhours.arrival
+import sixhours.leavesRoom
 import sixhours.save
 
 /** The garden in which the player wants shade at noon too, as it is played. */
@@ -70,6 +72,23 @@ class SeatPlayTest {
             game.release()
             if (game.canUndo) game.undo()
         }
+    }
+
+    @Test
+    fun `whoever stands elsewhere at full size is told that the chair is no place either`() {
+        // The shed is on the chair, as an older version allowed it: then the player arrives somewhere else.
+        val old = sixhours.Garden(level.garden.things.map { if (it.id == "shed") it.copy(x = seat.x, z = seat.z) else it })
+        val game = Game().apply { open(index, old) }
+        val spot = level.arrival(old, game.sun)
+        assertTrue(spot != seat)
+        game.drag("shed", 2.0, 3.5)
+        val there = game.garden
+        assertTrue(there != old)
+        val landing = game.landing("tree", seat.x, seat.z, spot)
+        assertTrue(landing.thing.leavesRoom(spot))
+        assertFalse(landing.free)
+        game.drag("tree", seat.x, seat.z)
+        assertEquals(there, game.garden)
     }
 
     @Test

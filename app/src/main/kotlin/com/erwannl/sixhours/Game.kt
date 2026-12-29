@@ -36,8 +36,11 @@ import sixhours.add
 import sixhours.bestTurn
 import sixhours.found
 import sixhours.has
+import sixhours.Landing
+import sixhours.Spot
 import sixhours.landing
 import sixhours.leastMoves
+import sixhours.leavesRoom
 import sixhours.leavesSeat
 import sixhours.letterOf
 import sixhours.remove
@@ -595,10 +598,15 @@ class Game {
         changed { it.change(besideSeat(id, garden.turn(id))) }
     }
 
-    /** What [move] and [turn] would do, also when they refuse: nothing may stand on the player's chair. */
-    fun landing(id: String, x: Double, z: Double) = garden.landing(id, x, z).let { it.copy(free = it.free && level.leavesSeat(it.thing)) }
+    /**
+     * What [move] and [turn] would do, also when they refuse: nothing may stand on the player's chair, nor on the player
+     * who stands in the garden at [spot].
+     */
+    fun landing(id: String, x: Double, z: Double, spot: Spot? = null) = garden.landing(id, x, z).besideSeat(spot)
 
-    fun turning(id: String) = garden.turning(id).let { it.copy(free = it.free && level.leavesSeat(it.thing)) }
+    fun turning(id: String, spot: Spot? = null) = garden.turning(id).besideSeat(spot)
+
+    private fun Landing.besideSeat(spot: Spot?) = copy(free = free && level.leavesSeat(thing) && (spot == null || thing.leavesRoom(spot)))
 
     private fun besideSeat(id: String, next: Garden) = if (next === garden || level.leavesSeat(next[id])) next else garden
 }
