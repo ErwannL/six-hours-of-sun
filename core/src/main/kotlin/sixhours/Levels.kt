@@ -83,13 +83,18 @@ data class Level(
     val nap: Nap? = null,
     /** The hours of the beds are only told once the day has passed: see [DayCount]. The brief says so. */
     val byEye: Boolean = false,
+    /** Where the player has a chair, and wants shade at noon: see Seat.kt. The brief says so. */
+    val seat: Spot? = null,
 ) {
+    /** The noon sun on each date, for whoever sits there. */
+    internal val noons by lazy { seasons.map { Sun(place.latitude, it.dayOfYear).direction(SEAT_HOUR) } }
+
     /** Solving it in this many moves is still worth a second star. */
     val good = maxOf(par + 2, par * 2)
 
     fun starsFor(moves: Int) = if (moves <= par) 3 else if (moves <= good) 2 else 1
 
-    fun solvedBy(garden: Garden) = seasons.all { happyOn(garden, it) }
+    fun solvedBy(garden: Garden) = seatShaded(garden) && seasons.all { happyOn(garden, it) }
 
     fun happyOn(garden: Garden, season: Season): Boolean {
         val sun = Sun(place.latitude, season.dayOfYear)
@@ -273,7 +278,7 @@ val LEVELS =
         ),
         Level(
             title = "No shade at noon",
-            brief = "Midsummer in December. The sun goes straight overhead, and walls are no help at noon.",
+            brief = "The ferns want shade, and so do you: at noon, in your chair. No wall helps then.",
             place = RIO,
             seasons = listOf(DECEMBER),
             garden =
@@ -288,6 +293,8 @@ val LEVELS =
                 ),
             par = 2,
             fact = "On 21 December the noon sun is within a degree of straight above Rio. A wall loses its shadow then. A tree keeps it, right under itself.",
+            // Beside the ferns, and looking at them. The sunflowers are on the right.
+            seat = Spot(0.75, -1.0, -1.0, 0.0, underLeaves = true),
         ),
         Level(
             title = "Both sides of the house",

@@ -22,9 +22,9 @@ class InViewTest {
     /** Somewhere a bed of [level] can be carried to, with a head that is not quite where it was on arrival. */
     private fun everywhere(check: (Level, Spot, Thing, Head) -> Unit) {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val random = Random(5)
-            for (bed in level.garden.beds) repeat(300) {
+            for (bed in level.garden.beds.filter { it.movable }) repeat(300) {
                 val there = bed.copy(x = random.nextDouble(-4.5, 4.5), z = random.nextDouble(-4.5, 4.5))
                 if (!there.leavesRoom(spot)) return@repeat
                 check(level, spot, there, Head(Vec(random.nextDouble(-0.2, 0.2), 1.6, random.nextDouble(-0.3, 0.1)), random.nextDouble(-180.0, 180.0), random.nextDouble(-40.0, 20.0)))

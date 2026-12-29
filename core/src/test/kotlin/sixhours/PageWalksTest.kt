@@ -74,7 +74,7 @@ class PageWalksTest {
     fun `from the seat in every bed it hides no other bed`() {
         for (level in LEVELS) for (season in level.seasons) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             for (bed in level.garden.beds) {
                 val view = level.garden.placeOf(bed, sun)
                 val eyes = Vec(0.0, EYE_HEIGHT, 0.0)
@@ -98,7 +98,7 @@ class PageWalksTest {
     @Test
     fun `what hides a bed is told alike by both ways to reckon it`() {
         for (level in LEVELS) {
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             for (side in -170..170 step 10) for (up in listOf(-40, -25, -10)) {
                 val look = Math.toRadians(side.toDouble()) to Math.toRadians(up.toDouble())
                 val page = controlAt(look) - Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD)

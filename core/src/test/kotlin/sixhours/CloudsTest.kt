@@ -9,7 +9,7 @@ class CloudsTest {
     @Test
     fun `every garden opens on another part of the clouds`() {
         val seen = LEVELS.map { level ->
-            val spot = level.garden.standingSpot(Sun(level.place.latitude, level.seasons[0].dayOfYear))
+            val spot = level.arrival(level.garden, Sun(level.place.latitude, level.seasons[0].dayOfYear))
             val clouds = cloudsOver(level.garden, level.place, spot)
             assertTrue(clouds.high in 0.7..1.0 && clouds.bright in 0.7..1.0)
             // The same wherever things were moved.

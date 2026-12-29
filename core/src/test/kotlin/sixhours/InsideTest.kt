@@ -60,7 +60,7 @@ class InsideTest {
     @Test
     fun `there is a free place for every sign of the first look`() {
         LEVELS.forEach { level ->
-            val spot = level.garden.standingSpot(level.sun(), 10.0)
+            val spot = level.arrival(level.garden, level.sun(), 10.0)
             val control = level.garden.controlLook(spot)
             level.garden.signPlaces(spot, control).forEach { (bed, at) ->
                 val up = atan2(at.y - EYE_HEIGHT, hypot(at.x, at.z))
@@ -74,7 +74,7 @@ class InsideTest {
     fun `every garden opens with a view`() {
         LEVELS.forEach { level ->
             assertTrue(check(level.garden, level.sun(), level.title), "${level.title}: only from outside")
-            println("${level.title}: ${level.garden.standingSpot(level.sun())}")
+            println("${level.title}: ${level.arrival(level.garden, level.sun())}")
         }
     }
 
@@ -115,7 +115,7 @@ class InsideTest {
         LEVELS.forEachIndexed { i, level -> for (season in level.seasons) for (half in 18..36) {
             val hour = half / 2.0
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun, hour)
+            val spot = level.arrival(level.garden, sun, hour)
             val control = level.garden.controlLook(spot)
             val name = "garden ${i + 1}, ${season.label}, at $hour: ${control.toList().map(Math::toDegrees)}"
             highest = maxOf(highest, Math.toDegrees(control.second))
@@ -163,7 +163,7 @@ class InsideTest {
     fun `no sign is cut by the edge of the first look`() {
         for (level in LEVELS) for (season in level.seasons) for (hour in 9..18) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val spot = level.arrival(level.garden, sun, hour.toDouble())
             for ((bed, at) in level.garden.signPlaces(spot, level.garden.controlLook(spot), level.garden.propsAround(spot, sun))) {
                 val side = abs(Math.toDegrees(atan2(at.x, -at.z)))
                 val half = Math.toDegrees(SIGN_HALF_WIDE)
@@ -230,7 +230,7 @@ class InsideTest {
         var hidden = 0
         for ((i, level) in LEVELS.withIndex()) for (hour in 9..18) {
             val sun = level.sun()
-            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val spot = level.arrival(level.garden, sun, hour.toDouble())
             val signs = level.garden.signPlaces(spot, level.garden.controlLook(spot), level.garden.propsAround(spot, sun))
             for (bed in level.garden.beds) {
                 if (level.garden.behind(spot, bed) == null) continue
@@ -251,7 +251,7 @@ class InsideTest {
         var all = 0
         LEVELS.forEachIndexed { i, level -> for (hour in 9..18) {
             val sun = level.sun()
-            val spot = level.garden.standingSpot(sun, hour.toDouble())
+            val spot = level.arrival(level.garden, sun, hour.toDouble())
             val props = level.garden.propsAround(spot, sun)
             val control = level.garden.controlLook(spot)
             level.garden.signPlaces(spot, control, props).forEach { (bed, at) ->
@@ -274,7 +274,7 @@ class InsideTest {
         var byBench = 0
         LEVELS.forEach { level ->
             val sun = level.sun()
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             // They stay where they were put on arrival.
             val props = level.garden.propsAround(spot, sun)
             val control = level.garden.controlLook(spot)
@@ -339,7 +339,7 @@ class InsideTest {
     /** The hours the sun passes from [hour] while a head turned by [turn] pulls it to the right, or to the left. */
     private fun pulled(level: Level, day: Int, hour: Double, turn: Double, x: Double, y: Double = 0.0): List<Double> {
         val sun = Sun(level.place.latitude, day)
-        val spot = level.garden.standingSpot(sun)
+        val spot = level.arrival(level.garden, sun)
         val head = Head(Vec(0.0, EYE_HEIGHT, 0.0), turn)
         var now = hour
         return List(400) {

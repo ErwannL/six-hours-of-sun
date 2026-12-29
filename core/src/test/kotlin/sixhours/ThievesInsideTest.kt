@@ -66,7 +66,7 @@ class ThievesInsideTest {
         var behind = 0
         for (level in LEVELS) for (season in level.seasons) for (hour in listOf(8.0, 10.0, 12.0, 15.0, 18.0)) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun, hour)
+            val spot = level.arrival(level.garden, sun, hour)
             for (bed in level.garden.beds) {
                 val shown = ask(level.garden, spot, bed, sun, hour)
                 assertEquals(emptyList(), shown.faults(), "${level.title}, ${bed.id} at $hour from $spot")
@@ -91,7 +91,7 @@ class ThievesInsideTest {
         var all = 0
         for (level in LEVELS) {
             val random = Random(5)
-            val spot = level.garden.standingSpot(level.sun())
+            val spot = level.arrival(level.garden, level.sun())
             repeat(30) {
                 var garden = level.garden
                 // As the player can move them inside: never onto their own toes.
@@ -129,7 +129,7 @@ class ThievesInsideTest {
     fun `no ray of any garden comes near the eyes, and light always leaves the bed`() {
         for (level in LEVELS) {
             val sun = level.sun()
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             val eyes = Vec(spot.x, EYE_HEIGHT, spot.z)
             for (bed in level.garden.beds) {
                 val thieves = Thieves(level.garden, bed, sun)

@@ -46,7 +46,8 @@ class LevelsTest {
             // Three is where counting ends: that three moves do is for the solver to show.
             assertEquals(level.par, if (ways.inOneMove > 0) 1 else if (ways.inTwoMoves > 0) 2 else 3, "par of ${level.title}")
         }
-        val shares = ways.map { it.perMille }
+        // Where the player wants shade too, one glance says where the tree goes: so only its beds are compared.
+        val shares = LEVELS.zip(ways).map { (level, ways) -> if (level.seat == null) ways.perMille else ways(level.copy(seat = null)).perMille }
         LEVELS.indices.drop(1).forEach { i ->
             assertTrue(shares[i] < shares[i - 1] * 1.1, "${LEVELS[i].title} is easier than the one before")
         }

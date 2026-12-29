@@ -26,7 +26,7 @@ class CurveTest {
             Row(6, 2, one = 0.0, last = 0.6, blind = 0.154),
             Row(7, 2, one = 0.0, last = 24.3, blind = 0.51),
             Row(8, 2, one = 0.0, last = 3.0, blind = 0.110),
-            Row(9, 2, one = 0.0, last = 3.4, blind = 0.027),
+            Row(9, 2, one = 0.0, last = 1.0, blind = 0.007),
             Row(10, 2, one = 0.0, last = 1.2, blind = 0.026),
             Row(11, 2, one = 0.0, last = 0.4, blind = 0.061),
             Row(12, 3, one = 0.0, last = 2.0, blind = 0.0),

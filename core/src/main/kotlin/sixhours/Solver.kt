@@ -104,7 +104,18 @@ class Solver(private val level: Level) {
             missed += missed(bed, dark, null)
             spare = minOf(spare, lastSpare)
         }
+        if (level.seat != null) {
+            val best = things.indices.map { seat(it, layout.x[it], layout.z[it], layout.turned[it]) }.minBy { it.missed }
+            missed += best.missed
+            if (best.missed == 0.0) spare = minOf(spare, best.spare)
+        }
         return Result(missed, spare)
+    }
+
+    /** What the player's own seat gets from [thing] if it stands there. */
+    private fun seat(thing: Int, x: Int, z: Int, turned: Boolean): Result {
+        val there = things[thing].copy(x = metres(x), z = metres(z), turned = turned)
+        return Result(level.seatMisses(there), level.seatSpare(there))
     }
 
     /** Every place where one thing could stand instead, everything else staying put. */
@@ -130,6 +141,8 @@ class Solver(private val level: Level) {
                 steadySpare = minOf(steadySpare, lastSpare)
             }
         }
+        // What the player's seat gets from everything that stays.
+        val shade = if (level.seat == null) null else things.indices.filter { it != thing }.map { seat(it, from.x[it], from.z[it], from.turned[it]) }.minByOrNull { it.missed }
         val to = from.copy()
         to.turned[thing] = turned
         val own = LongArray(allWords)
@@ -152,6 +165,11 @@ class Solver(private val level: Level) {
                     missed += missed(bed, dark[i], shadow(to, bed, thing))
                     spare = minOf(spare, lastSpare)
                 }
+            }
+            if (shade != null) {
+                val best = if (shade.missed == 0.0) shade else seat(thing, x, z, turned).takeIf { it.missed < shade.missed } ?: shade
+                missed += best.missed
+                if (best.missed == 0.0) spare = minOf(spare, best.spare)
             }
             found += Step(thing, x, z, turned, (if (dragged) 1 else 0) + (if (spun) 1 else 0), missed, spare)
         }
@@ -270,6 +288,7 @@ class Solver(private val level: Level) {
     }
 
     internal fun free(layout: Layout, thing: Int): Boolean {
+        if (level.seat != null && !level.leavesSeat(things[thing].copy(x = metres(layout.x[thing]), z = metres(layout.z[thing]), turned = layout.turned[thing]))) return false
         val kind = things[thing].kind
         val footX = foot(kind, halfX(kind, layout.turned[thing]))
         val footZ = foot(kind, halfZ(kind, layout.turned[thing]))

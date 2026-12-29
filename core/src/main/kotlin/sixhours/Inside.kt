@@ -19,7 +19,14 @@ const val EYE_HEIGHT = 1.6
 const val ELBOW_ROOM = 0.45
 
 /** Where the player stands in the full-size garden, and where they look first: ([lookX], [lookZ]) is a unit vector. */
-data class Spot(val x: Double, val z: Double, val lookX: Double, val lookZ: Double) {
+data class Spot(
+    val x: Double,
+    val z: Double,
+    val lookX: Double,
+    val lookZ: Double,
+    /** Whether a tree may stand so near that its crown is over the player: they came for that. */
+    val underLeaves: Boolean = false,
+) {
     /** The turn about the vertical that brings what they look at straight ahead, to -z. In degrees. */
     val turn = Math.toDegrees(atan2(lookX, -lookZ))
 
@@ -505,13 +512,16 @@ fun Spot.wayToSun(direction: Vec): String? {
     }
 }
 
+/** From a trunk to whoever wants to be in its shade, in metres: the chair is between them, and the leaves begin over their head. */
+private const val UNDER_LEAVES = 0.75
+
 /** Whether a player at [spot] still has room to stand and to look around when this stands here. */
 fun Thing.leavesRoom(spot: Spot) =
     distance(spot.x, spot.z) >=
         when (kind) {
             Kind.BED -> ELBOW_ROOM
             // Its lowest leaves hang about the head.
-            Kind.TREE -> 1.2
+            Kind.TREE -> if (spot.underLeaves) UNDER_LEAVES else 1.2
             else -> CLEAR_AROUND
         }
 

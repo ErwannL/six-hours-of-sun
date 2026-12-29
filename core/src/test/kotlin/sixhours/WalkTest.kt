@@ -17,7 +17,7 @@ class WalkTest {
     fun `nobody gets into anything, wherever they run`() {
         for (level in LEVELS) {
             val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             val solids = level.garden.solids(level.garden.propsAround(spot, sun))
             assertTrue(solids.none { it.out(spot.x, spot.z) != null }, "${level.title}: arrives in something")
             val random = Random(5)
@@ -68,7 +68,7 @@ class WalkTest {
         assertTrue(abs(Walk().follow(bed, second.solids(larger = BED_LARGER), 0.0).z - bed.z) * BED_LARGER > 1.5)
         for (level in LEVELS) for (season in level.seasons) {
             val sun = Sun(level.place.latitude, season.dayOfYear)
-            val spot = level.garden.standingSpot(sun)
+            val spot = level.arrival(level.garden, sun)
             val props = level.garden.propsAround(spot, sun)
             val page = controlAt(level.garden.controlLook(spot))
             for (bed in level.garden.beds) {
