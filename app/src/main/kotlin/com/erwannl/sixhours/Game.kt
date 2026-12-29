@@ -514,9 +514,11 @@ class Game {
         if (garden != before && hint?.stillHelps(before, garden) == false) clearHint()
     }
 
-    /** Writes down a garden that is solved, which it can only be with empty hands. */
+    /** Writes down a garden that is solved, which it can only be with empty hands. A hint may have wanted its thing somewhere else. */
     private fun settle() {
-        if (solved) done = done.solvedIn(level, if (level.byEye) level.scoreOf(dayCount) else moves)
+        if (!solved) return
+        clearHint()
+        done = done.solvedIn(level, if (level.byEye) level.scoreOf(dayCount) else moves)
     }
 
     /** Whether there is room on the list for one more thing in the player's own garden. */

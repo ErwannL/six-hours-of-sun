@@ -10,6 +10,7 @@ import sixhours.OWN_START
 import sixhours.Progress
 import sixhours.Sun
 import sixhours.save
+import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -397,6 +398,21 @@ class GameTest {
         val start = LEVELS[0].garden
         assertFalse(start.turn("tomato").isMovedFrom(start))
         assertTrue(start.move("tomato", 3.0, -1.5).isMovedFrom(start))
+    }
+
+    @Test
+    fun `a garden that is solved in another way has no hint left`() {
+        val game = Game()
+        runBlocking { game.hint() }
+        game.showPlace()
+        val hint = game.hint!!
+        val spots = (-16..16).flatMap { x -> (-16..16).map { z -> x / 4.0 to z / 4.0 } }.filter { (x, z) -> hypot(x - hint.x, z - hint.z) > 0.5 }
+        // Its shape would stay on the lawn: a solved garden has no button that takes it away.
+        val (x, z) = spots.first { (x, z) -> game.garden.move(hint.thingId, x, z).let { it != game.garden && game.level.solvedBy(it) } }
+        game.drag(hint.thingId, x, z)
+        assertTrue(game.solved)
+        assertNull(game.hint)
+        assertNull(game.hintPlace)
     }
 
     @Test
