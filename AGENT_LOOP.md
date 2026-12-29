@@ -15,7 +15,7 @@ flowchart LR
     G -- "what it showed" --> A
 ```
 
-Nine rounds, from 22 to 29 December 2026. The two steps that matter most are the two an agent likes to skip: somebody else
+Eleven rounds, from 22 to 29 December 2026. The two steps that matter most are the two an agent likes to skip: somebody else
 reads the code, and somebody looks at the running game.
 
 ## One feature, once round the loop
@@ -44,6 +44,7 @@ The tests were green before step 4 and before step 5.
 | That fix pushed players out of the bed they had just sat down in, in ten gardens of twelve. **The build was already public** | A look at all twelve gardens, minutes later | A test sits down in every bed of every garden (`6023e34`) |
 | Over Tromsø the sun never got past midnight: a pinch from afar goes as far as it points, not as far as it moves | A film of the game | A test pulls the sun through the whole day in every garden, with the head turned nine ways (`7b61eba`) |
 | Two branches, each right alone: a bed that was moved left its dark foot on the lawn | The review of a merge | Reviews begin where branches meet |
+| The same again: one branch let a fruit tree climb the bare end of a house, and that wall is the screen for the shadows of another | The review of the eleventh round, with a picture from Blender | The tree is left out there, and a test reads from the model that nothing else stands before the wall (`5736ff0`) |
 
 Most of these have one cause. The tests knew about each thing, but not about two of them at once.
 
@@ -61,11 +62,11 @@ Most of these have one cause. The tests knew about each thing, but not about two
 
 | | |
 | --- | --- |
-| Rounds with agents side by side | 9, on 42 branches |
+| Rounds with agents side by side | 11, on 48 branches |
 | Most agents at once | 6 |
-| Kotlin | about 24,000 lines, and 9,600 lines of tests |
-| Python that makes every model and sound | about 8,700 lines |
-| Tests | 265 at `3fe2049`, 440 after the fifth round, 574 now |
+| Kotlin | about 29,000 lines, and 11,500 lines of tests |
+| Python that makes every model and sound | about 9,900 lines |
+| Tests | 265 at `3fe2049`, 440 after the fifth round, 638 now |
 
 ## Try the checks
 
@@ -83,5 +84,9 @@ tools/check.sh                             # and the models: needs Python with n
 - The eighth and ninth rounds were played in the emulator on 29 December. All tests were green, and it still found five faults of display and hints: texts
   cut in garden 12 and on the strip, a trunk before the player's face in Rio, a pale shed that read as a heap of boards, a sign cut to two lines, and a hint
   that stayed on a happy bed. They were fixed in `27dc03a`, `034fbe3` and `6f9336d`.
+- The tenth round was played in the emulator the same evening, as build `dd104f0`. No crash. Two steps failed: a visit that was left while the garden opened came back
+  only after about ten seconds, and the start command did not end a visit. The first is changed in `c1abda1`. The second is how Android treats a command that is
+  given twice, and the notes now say to stop the game first. The way back to the table also stuttered for about five seconds; `f673b16` spreads that work out.
+- **The eleventh round, and those two changes, have not been seen in the emulator yet.** Tests and pictures from Blender are all there is.
 - `tools/check.sh` measures neither frame rate nor comfort.
 - The audits are an agent's opinion. They found real faults, but they are no jury.

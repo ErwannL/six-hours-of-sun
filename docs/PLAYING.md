@@ -58,7 +58,7 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   You do everything yourself, and one button names the next step: pull the sun and move the bed in garden 1, sit in its place for a day, sit in
   one bed of garden 7, and see the last scene. The page says before that scene that it tells the ending. Your own game waits untouched, and you can
   leave at any time. If the app is closed meanwhile, the visit is over and starts from the beginning.
-- **The page.** One number for each bed, and one bar: its day from sunrise to sunset, gold where it has sun, and in the shade the name of what takes it.
+- **The page.** One word for each bed, its hours if you ask for them, and one bar: its day from sunrise to sunset, gold where it has sun, and in the shade the name of what takes it.
 - **Help.** "Hint" names one thing and what is wrong with the light there. Press it again, and the thing appears in pale light where it can go, on the table and,
   if you step in, at full size. The page says the same by what stands there: "Put the ferns right behind the house, on its shady side." "Undo" takes back one step, and also a "Reset".
 

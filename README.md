@@ -7,7 +7,13 @@
 *The same garden twice, in the PICO emulator: 78 cm wide on the table, and ten metres wide around you.*
 
 Tomatoes need six hours of direct sun, ferns want less than four, and a house in the wrong place ruins both. There are twelve gardens in six places, from
-Melbourne to Tromsø, each with its true sun. You can play on the model, step into it, or sit down in the place of a bed and watch the house take your light.
+Melbourne to Tromsø, each with its true sun. The garden stands in an old seed box, and its lid opens when you start. You can play on the model, step into it, or sit down in the place of a bed and watch the house take your light.
+
+- **Read the light, not the numbers.** Plants hang pale with too little sun, curl up with too much, and stand up when they are happy. The hours of a bed show only when you tap it.
+- **An old cat** walks to the sunniest free place on the lawn, and goes on when the shade takes him.
+- **Your own room takes the hour.** Amber light spreads behind the table towards evening, then blue dusk with stars and fireflies. One button turns it off.
+- **A story in letters**, with a last scene, and one more place where the shadow is the puzzle.
+
 [docs/PLAYING.md](docs/PLAYING.md) tells everything the game does.
 
 Native Kotlin on the PICO Spatial SDK 6.3.4. **So far it has only run in the official PICO emulator, never on a headset.**
@@ -18,7 +24,7 @@ With JDK 17 or newer, the Android SDK (platform 35) and an emulator or headset o
 
 ```sh
 ./gradlew :app:installRelease -x lintVitalRelease
-adb shell am start -n com.erwannl.sixhours/.LaunchActivity --ez tour true
+adb shell am start -S -n com.erwannl.sixhours/.LaunchActivity --ez tour true
 ```
 
 The tour plays the real game by itself in less than two minutes. Any touch stops it. With `--ez visit true` you play the best of it yourself in about five. Without `--ez tour true` the game starts as for a player.
@@ -63,7 +69,7 @@ flowchart LR
 ## Tests
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest    # 613 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest    # 638 tests, no headset needed
 tools/check.sh                                 # the same, a build, and the models
 ```
 
@@ -73,6 +79,7 @@ They play whole games and the tour, solve every garden, and count the triangles,
 
 - **No headset.** Comfort, hand tracking, controller ticks and frame rate on a device are all unknown. A mouse in an emulator hides much of that.
 - In the emulator the full-size garden settled at 46 to 60 frames a second. Single frames on the way in took 0.12 to 0.28 seconds, and twice more than half a second. [All measurements](docs/ROUNDS.md#what-was-measured).
+- The seed box, the plants' moods, the cat and the evening in the room are new. Tests and pictures from Blender are all there is; the emulator has not shown them yet.
 - Clouds, slopes and light through leaves are left out. The fence is the worst model: under one of the 24 suns 30 % of its shadow is off.
 
 ## Who made it

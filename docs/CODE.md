@@ -43,7 +43,8 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 
 ## Starting in one place
 
-It can be started in one place, after `adb shell am force-stop com.erwannl.sixhours`:
+It can be started in one place, after `adb shell am force-stop com.erwannl.sixhours`, or with `am start -S`, which does the same. Without that, Android
+only brings the running game to the front when the command names the same activity, and the game goes on where it was:
 
 | Extra | What it opens |
 | --- | --- |

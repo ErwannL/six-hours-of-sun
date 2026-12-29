@@ -114,6 +114,33 @@ Three agents, and then two more, on what judges had said: hands that a mouse hid
 
 A review fixed two more hints (`3a85379`, `c8a0686`). The emulator then showed five faults of display and hints, fixed in `27dc03a`, `034fbe3` and `6f9336d`.
 
+## Tenth round
+
+Three agents, on frames, on people with little time, and on what comes after the last letter.
+
+| Branch | What it built | Commits |
+| --- | --- | --- |
+| `v10-smooth` | A pulled sun tells the headset a third of what it did, land that comes late comes softly, and the music waits for a quiet moment | `11c9ef1` `29c0641` `f91e327` `45419ee` |
+| `v10-visit` | The visit of five minutes, and no numbers while something is carried | `ebe35a3` `0e937a0` `6cd8737` |
+| `v10-shadow` | His things behind the house, whose shadow is somebody at the right hour | `fece945` `23f2e0e` |
+
+A review of the three together is `dd104f0`: the last scene had lost its shadows, because the shadow map of a garden that never changes its size was zero metres wide.
+A fourth trial, the shadow of the small garden on the player's own table, was not taken.
+
+## Eleventh round
+
+Three agents, on what judges like in other games: a precious object, somebody alive in it, and fewer figures.
+
+| Branch | What it built | Commits |
+| --- | --- | --- |
+| `v11-treasure` | The garden stands in a seed box with a painted lid, and the sun runs on a rail of brass | `9578a1e` `eaeaf6f` `2e97714` |
+| `v11-living` | Plants that show how their day is, the father's old cat, and hours only when asked | `d5dc8fb` `78f1859` `1ad1b0a` `142d90d` `b6b398f` |
+| `v11-dusk` | The player's own room takes the hour | `dd9cd59` `1cb9636` |
+
+The review found one fault where branches met: a fruit tree from `eaeaf6f` climbed the wall on which the shadows of his things fall (`5736ff0`). It also changed what the
+emulator had shown of the tenth round: a visit that is left while the garden opens (`c1abda1`), and all that was loaded in one go at the way back (`f673b16`).
+The emulator has not shown this round yet.
+
 ## Between the rounds
 
 Smaller rounds before and after these fixed what reviews and the emulator had shown.
@@ -121,7 +148,7 @@ The branch names are local. Every commit named on this page is in the history of
 
 ## Where the branches were merged
 
-The lead agent brings the branches together and connects the parts. First round: `2de123d` (sound), `f1c7cd5` (levels), `20266f4` (touch), `c2490da` (inside) and `744c561` (panel, and the wiring between all six). The models went straight onto `v2`. Second round: `268af31` to `2e83669`. Third round: `586128d` (sky), `09b018e` (sense), `0aa7593` (lesson) and `d2c53bb` (places). `v3-keep` came first and needed no merge. Fourth round: `cc761e9` (light), `93e73c7` (pages), `df7be5f` (window) and `6dd6d99` (alive), after `v4-swift`. Eighth round: `e2aed97` (words), `edbbe47` (middle), `44a6974` (sound) and `9557f15` (looks), after `v8-minutes`.
+The lead agent brings the branches together and connects the parts. First round: `2de123d` (sound), `f1c7cd5` (levels), `20266f4` (touch), `c2490da` (inside) and `744c561` (panel, and the wiring between all six). The models went straight onto `v2`. Second round: `268af31` to `2e83669`. Third round: `586128d` (sky), `09b018e` (sense), `0aa7593` (lesson) and `d2c53bb` (places). `v3-keep` came first and needed no merge. Fourth round: `cc761e9` (light), `93e73c7` (pages), `df7be5f` (window) and `6dd6d99` (alive), after `v4-swift`. Eighth round: `e2aed97` (words), `edbbe47` (middle), `44a6974` (sound) and `9557f15` (looks), after `v8-minutes`. Tenth round: `e7507a7` (visit) and `af15b4a` (shadow), after `v10-smooth`. Eleventh round: `e2eaf36` (living) and `c3c6c7f` (dusk), after `v11-treasure`.
 
 ## What the reviews found
 
