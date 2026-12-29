@@ -102,14 +102,14 @@ data class CatPose(
             CatPose(
                 CatBody.LIE,
                 Vec(0.010, 0.072, 0.240),
-                Turned(yaw = 34.0, pitch = 16.0, roll = -52.0),
+                Turned(yaw = 60.0, pitch = 25.0, roll = 40.0),
                 rump = Vec(0.0, 0.045, -0.200),
                 tail = listOf(Turned(yaw = 25.0, pitch = -4.0), Turned(yaw = 35.0), Turned(yaw = 30.0)),
                 awake = false,
             )
 
         /** The same with his head up. */
-        val LIE_AWAKE = LIE.copy(neck = Vec(0.010, 0.092, 0.232), head = Turned(yaw = 40.0, pitch = -6.0, roll = -12.0), awake = true)
+        val LIE_AWAKE = LIE.copy(neck = Vec(0.010, 0.092, 0.232), head = Turned(yaw = 55.0, pitch = -4.0, roll = 10.0), awake = true)
 
         /** In a ring in the shade, with his tail round him. That tail is a part of the body, and the other one hides in it. */
         val CURL = CatPose(CatBody.CURL, Vec(0.060, 0.062, 0.105), Turned(yaw = -28.0, pitch = 20.0, roll = 8.0), rump = Vec(-0.12, 0.06, -0.06), awake = false)

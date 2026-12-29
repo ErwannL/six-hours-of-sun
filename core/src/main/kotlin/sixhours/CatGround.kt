@@ -13,6 +13,12 @@ private const val CELLS = (PLOT / CELL).toInt()
 private const val SQUEEZE = 0.14
 private const val ROOM = 0.30
 
+/** How far his nose and his tail are from his middle when he lies, in metres. */
+private const val LONG = 0.40
+
+/** How high plants stand between him and an eye, in metres. */
+private const val TALL = 1.3
+
 /** He looks no further ahead than this, in hours: a cat knows that the sun moves, but not where to. */
 private const val AHEAD = 2.0
 private const val LOOKS_EVERY = 0.25
@@ -124,8 +130,15 @@ class CatGround(val garden: Garden, private val large: Double, private val taken
             if (warm < WARM) return 0.0
             val middle = Vec(x, 0.05, z)
             val stays = later.takeWhile { garden.isLit(middle, it) }.size * LOOKS_EVERY
-            val seen = eye == null || garden.casting.none { it.shades(Vec(x, 0.15, z), (eye - middle).unit()) }
-            return 10 * warm + stays + 0.5 * space(x, z).coerceAtMost(1.0) - 0.12 * ways.far[cell] * CELL + if (seen) 3.0 else 0.0
+            val seen = eye == null || listOf(-LONG, LONG).all { along -> seen(Vec(x + along * large, 0.15, z), eye) }
+            return 10 * warm + stays + 0.5 * space(x, z).coerceAtMost(1.0) - 0.12 * ways.far[cell] * CELL + if (seen) 5.0 else 0.0
+        }
+
+        /** Whether [eye] sees his nose or his tail [end]. Plants throw no shadow in the rules, but they do hide a cat. */
+        private fun seen(end: Vec, eye: Vec): Boolean {
+            val way = (eye - end).unit()
+            if (garden.casting.any { it.shades(end, way) }) return false
+            return way.y <= 0.05 || garden.beds.none { bed -> (0..4).any { i -> (end + way * (TALL * i / 4 / way.y)).let { bed.distance(it.x, it.z) } < 0.1 } }
         }
 
         /** The way there from where he was, with no more corners than it needs. He is there at the last of them. */
