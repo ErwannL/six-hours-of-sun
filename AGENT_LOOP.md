@@ -66,7 +66,7 @@ Most of these have one cause. The tests knew about each thing, but not about two
 | Most agents at once | 6 |
 | Kotlin | about 29,000 lines, and 11,500 lines of tests |
 | Python that makes every model and sound | about 9,900 lines |
-| Tests | 265 at `3fe2049`, 440 after the fifth round, 638 now |
+| Tests | 265 at `3fe2049`, 440 after the fifth round, 643 now |
 
 ## Try the checks
 

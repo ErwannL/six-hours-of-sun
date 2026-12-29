@@ -936,8 +936,6 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         val model = models.make(file)
         if (closed) return model.destroy(true).let {}
         piece.dress(model)
-        // The fruit tree on the end of the house would stand before whoever is on that wall.
-        if (spot == BEFORE_HIS_WALL) model.part("vine")?.enabled = false
         piece.slot.addChild(model.shadowsOf(piece.name))
         if (file.isTwin) models.keep(file)
         piece.file = file
