@@ -141,10 +141,10 @@ class Models {
     suspend fun fetchQuietly(wanted: Collection<String>, busy: () -> Boolean) {
         for (name in wanted) {
             // Pictures are unpacked one after another, whoever asks: a hill now would hold up the garden itself.
-            while (name !in originals && (busy() || this.busy || hush)) delay(500)
+            while (name !in originals && (busy() || this.busy || hush)) delay(LOOKS_AGAIN)
             if (name in originals) continue
             fetch(listOf(name))
-            delay(250)
+            delay(LOOKS_AGAIN)
         }
     }
 
@@ -229,6 +229,9 @@ val String.isTwin
 /** The model that this file shows, whether it is the twin or not. */
 val String.model
     get() = removePrefix(TWIN)
+
+/** The pause between two models that nobody waits for, in milliseconds. */
+private const val LOOKS_AGAIN = 150L
 
 /** After so long without an answer a model is asked for again, in milliseconds. */
 private const val LOST = 40_000L

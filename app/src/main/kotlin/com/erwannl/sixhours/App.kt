@@ -465,6 +465,11 @@ private fun Table() {
         fun notNow() = game.placing || opening || Memory.short
         // A trip leaves small things behind that the SDK only frees when Kotlin says that nobody has them any more.
         launch(Dispatchers.Default) { Runtime.getRuntime().gc() }
+        // The land and its sky first: the way in waits for nothing else, and somebody may press the button at any time. They
+        // come while the letter is read and the lesson goes on, one by one.
+        Visit.models.fetchQuietly(listOf(MEADOW) + if (game.touring) emptyList() else listOf(game.level.place.country, game.level.place.border), ::notNow)
+        while (Memory.short) delay(1000)
+        if (!opening) SkyDome.fetchPictures(app)
         launch {
             // The table began with small pictures. The same things at full size need the others. The tour
             // sees to that itself, because it only steps into one garden.
