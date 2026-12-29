@@ -2,7 +2,6 @@ package sixhours
 
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -144,5 +143,3 @@ private fun arm(smith: Smith, foot: Vec, metre: Double) {
     smith.ball(from, 0.0055, 5, 9)
 }
 
-/** How high the sun stands at the end of a day that has no end, in radians: how far the ring is from the lawn there. */
-internal fun Sun.lowest() = asin(direction(0.0).y)

@@ -149,6 +149,8 @@ object Visit {
             return
         }
         warm = true
+        // Before all else: the box is seen closed only if its lid is there as early as the box itself.
+        if (opensBox) models.start(listOf(LID))
         models.startTable(game.garden.things, game.level.place, game.happyNow)
         val garden = game.garden
         val sun = game.sun
@@ -158,8 +160,12 @@ object Visit {
 
     private var risen = false
 
+    /** Whether the next table is a first look: the box opens on it, and the sun comes up. */
+    private val opensBox
+        get() = !risen && !shrinking && !tour.wanted && !stepInAtOnce && !game.sun.neverSets
+
     /** The hour of the first sunrise, once for as long as the app runs. None for whoever is in a hurry. */
-    fun sunrise(): Double? = game.sun.sunrise.takeIf { !risen && !shrinking && !tour.wanted && !stepInAtOnce && !game.sun.neverSets }.also { risen = true }
+    fun sunrise(): Double? = game.sun.sunrise.takeIf { opensBox }.also { risen = true }
 
     /** The first garden as it was in her last summer, for as long as the player is on the way to it or there. See WindowScene.kt. */
     var atWindow: Game? = null

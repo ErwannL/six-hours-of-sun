@@ -32,6 +32,7 @@ MODELS = {
     "fence": buildings.fence,
     "bed": buildings.bed,
     "plot": box.seed_box,
+    "lid": box.lid,
     "tree": lambda: plants.tree(plants.foliage_picture()),
     "tomato": crop(plants.tomatoes, False),
     "tomato_sad": crop(plants.tomatoes, True),

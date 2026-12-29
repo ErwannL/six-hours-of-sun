@@ -35,6 +35,7 @@ import sixhours.MELTS
 import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
 import sixhours.PLOT
+import sixhours.RAIL_REACH
 import sixhours.Nap
 import sixhours.Place
 import sixhours.SUN_PATH
@@ -47,6 +48,7 @@ import sixhours.Vec
 import sixhours.facing
 import sixhours.fromMeeting
 import sixhours.nods
+import sixhours.sunRail
 import sixhours.tableThere
 import sixhours.nearestRest
 
@@ -60,7 +62,6 @@ const val DRAWN = LARGER.toFloat()
 private const val ARC = SUN_PATH.toFloat()
 private const val ARC_STEPS = 72
 private const val ARC_SIDES = 6
-private const val HOURS = 24
 
 /** How far the ends of a thing that stands fast move when somebody wants to take it, in metres of garden. */
 private const val NODS = 0.06
@@ -76,9 +77,9 @@ fun Vec.onTable() = Vector3((x * SCALE).toFloat(), (y * SCALE).toFloat(), (z * S
 
 fun Vector3.inGarden() = Vec(x / SCALE.toDouble(), y / SCALE.toDouble(), z / SCALE.toDouble())
 
-/** The wooden edge of the tray, in metres of garden: its middle beside the plot, and its top below the lawn. */
+/** The wooden edge of the box, in metres of garden: its middle beside the plot, and its top below the lawn. */
 private const val EDGE = 0.37
-private const val WOOD = -0.43
+private const val WOOD = -0.10
 
 /** What stands on the table for one thing of a garden. */
 private class Standing(val entity: Entity) {
@@ -182,12 +183,14 @@ class Scene(private val models: Models) {
     /** The thing of a hint, and the one that is loose for a while: both call out. */
     private var hinted: String? = null
     private var loose: String? = null
-    private val hours = List(HOURS) { ball((if (it == 12) 0.0055f else 0.0032f) * DRAWN, paint.brass) }
     private var label: Entity? = null
     private var sunNow = Vec(0.0, 1.0, 0.0)
     private val trail = SunTrail(paint.spark)
 
-    /** The brass trim of the tray. Whoever takes it turns the table. */
+    /** What the garden stands in, and the lid of it. */
+    private val box = SeedBox(table)
+
+    /** The wood of the box, to all sides. Whoever takes it turns the table. */
     private val rim = Entity()
 
     private val meter = FrameMeter("table", root)
@@ -219,7 +222,6 @@ class Scene(private val models: Models) {
             ShapeResource.createBox(Vector3(PLOT_ON_TABLE, 0.03f * DRAWN, PLOT_ON_TABLE))
                 .offsetByTranslation(Vector3(0f, -0.015f * DRAWN, 0f))
         )
-        hours.forEach { table.addChild(it) }
 
         sunBall.canBeDragged(ShapeResource.createSphere(0.055f * DRAWN))
         table.addChild(sunBall)
@@ -231,7 +233,7 @@ class Scene(private val models: Models) {
         table.addChild(air)
         buildRim()
         table.family().forEach { it.shadows() }
-        (sunBall.family() + hours).forEach { it.shadows(casts = false, receives = false) }
+        sunBall.family().forEach { it.shadows(casts = false, receives = false) }
         // These light up or guide: none of them has a shadow of its own.
         listOf(marks.entity, trail.entity, petals.entity).forEach { table.addChild(it) }
         petals.entity.scale = Vector3(DRAWN, DRAWN, DRAWN)
@@ -261,44 +263,47 @@ class Scene(private val models: Models) {
     }
 
     private fun buildRim() {
-        val out = (PLOT / 2 + EDGE).toFloat() * SCALE
-        val wide = 0.034f * DRAWN
-        val sides = listOf(0f to -out, 0f to out, -out to 0f, out to 0f)
-        for ((x, z) in sides) {
-            val thin = 0.003f * DRAWN
-            val high = 0.004f * DRAWN
-            val along = 2 * out + thin
-            val size = if (x == 0f) Vector3(along, high, thin) else Vector3(thin, high, along)
-            rim.addChild(ModelEntity(kept("rim ${size.x} ${size.z}") { MeshResource.createBox(size, 0f) }, paint.brass).at(x, WOOD.toFloat() * SCALE + 0.0005f * DRAWN, z))
-        }
-        // Wider and deeper than the wood, for a hand that is not precise, but never over the lawn.
+        val wide = 0.057f
+        val sides = listOf(0f to -1f, 0f to 1f, -1f to 0f, 1f to 0f)
+        // All of the wood, its drawers as well, but never over the lawn.
         val shapes =
             sides.map { (x, z) ->
                 val far = PLOT_ON_TABLE / 2 + wide / 2 + 0.001f
                 val length = PLOT_ON_TABLE + 2 * wide
-                val deep = 0.055f * DRAWN
+                val deep = 0.115f
                 val size = if (x == 0f) Vector3(length, deep, wide) else Vector3(wide, deep, length)
                 ShapeResource.createBox(size)
-                    .offsetByTranslation(Vector3(if (x == 0f) 0f else sign(x) * far, -0.022f * DRAWN, if (z == 0f) 0f else sign(z) * far))
+                    .offsetByTranslation(Vector3(if (x == 0f) 0f else sign(x) * far, -0.05f, if (z == 0f) 0f else sign(z) * far))
             }
         rim.components.set(CollisionComponent(shapes, touch()))
         rim.components.set(InteractableComponent())
         table.addChild(rim)
     }
 
-    /** The parts that every garden shares. What the [first] one needs besides is on its way behind them. */
-    suspend fun load(first: List<Thing>, place: Place) {
+    /** The parts that every garden shares. What the [first] one needs besides is on its way behind them. With a [lid] the box is closed at first. */
+    suspend fun load(first: List<Thing>, place: Place, lid: Boolean = false, firstEver: Boolean = false, onOpens: () -> Unit = {}) {
+        // Small, and asked for first: with luck it is here before the box is. If not, there is none.
+        if (lid) {
+            models.start(listOf(LID))
+            // No lawn lies about without its box.
+            ground.enabled = false
+        }
         models.startTable(first, place, happy)
         models.fetch(SHARED)
-        table.addChild(model("plot").shadows())
+        val wood = model("plot").shadows()
+        wood.part("lamps")?.paint(paint.window)
+        if (lid && models.has(listOf(LID))) box.close(model(LID), firstEver, onOpens)
+        table.addChild(wood)
         val lawn = model("lawn").shadows(casts = false)
         lawn.part("lawn")?.paint(turf)
         table.addChild(lawn)
+        ground.enabled = true
     }
 
     /** The animals come when the garden stands, and never keep it waiting. */
     suspend fun loadAnimals() {
         standing.await()
+        while (!box.open) delay(100)
         animals.load()
     }
 
@@ -309,7 +314,7 @@ class Scene(private val models: Models) {
     fun giveBeds(turn: Float) {
         val corner = NearCorner.of(turn.toDouble())
         val out = PLOT / 2 + EDGE
-        val top = Vec(0.0, WOOD + 0.045, 0.0)
+        val top = Vec(0.0, WOOD + 0.02, 0.0)
         val cushion = corner.best(3.6, out)
         val away = corner.best(0.0, 1.0)
         animals.sleepAt(cushion + top, facing(away.x, away.z).toFloat())
@@ -367,6 +372,16 @@ class Scene(private val models: Models) {
         return aimedTurn.toFloat()
     }
 
+    /** The name of the garden, on the enamel of the box. */
+    suspend fun write(title: String, place: String) = box.write(title, place)
+
+    /** Somebody takes something: whatever is still opening or growing is there now. */
+    fun openAtOnce() {
+        if (!box.openAtOnce()) return
+        things.values.forEach { it.grow(COMES_UP) }
+        placeSigns()
+    }
+
     private fun showTurn() {
         stand = Stand(TIP, turned)
         table.quaternion = aboutY(turned.toFloat())
@@ -379,6 +394,7 @@ class Scene(private val models: Models) {
     private fun faceMarks() {
         marks.face(aboutY(-turned.toFloat()) * aboutX(-TIP.toFloat()))
         littleSun.show(sunNow, stand)
+        box.face(stand)
     }
 
     /** The lawn moves the sun too: pinching anywhere on it is easier than reaching for the sun. */
@@ -477,6 +493,8 @@ class Scene(private val models: Models) {
      * the models with the fine pictures, in place of their twins as soon as they are here. Nobody sees the change.
      */
     suspend fun finish(calm: () -> Boolean) {
+        // A lid that came too late is not wanted any more.
+        if (box.open) models.forget(LID)
         for (thing in things.values.toList()) for (piece in thing.pieces.toList()) {
             if (piece.shown == null) put(piece, thing)
         }
@@ -544,7 +562,7 @@ class Scene(private val models: Models) {
         signs.forEachIndexed { i, sign ->
             val bed = garden.beds.getOrNull(i)?.id
             sign.standBy(bed, garden, rest)
-            sign.hide(bed == held && held != null)
+            sign.hide(bed == held && held != null || !box.open)
         }
     }
 
@@ -649,15 +667,11 @@ class Scene(private val models: Models) {
         napPath?.destroy(true)
         napPath = napOnPath(sun, nap, paint.light)?.also(table::addChild)
         path =
-            ModelEntity(pathMesh(sun), paint.brass).also {
+            if (sun.dayLength == 0.0) null
+            else ModelEntity(sunRail(sun).mesh("rail", ARC + RAIL_REACH.toFloat()), paint.rail).also {
                 table.addChild(it)
                 it.shadows(casts = false, receives = false)
             }
-        hours.forEachIndexed { hour, bead ->
-            val up = sun.isUp(hour.toDouble())
-            bead.enabled = up
-            if (up) bead.position = sun.direction(hour.toDouble()).onArc()
-        }
     }
 
     /** While the day begins the light changes in steps that are [coarse]: the models are coming at the same time. */
@@ -706,7 +720,7 @@ class Scene(private val models: Models) {
     private fun lightPart(part: Int) {
         if (part == 1) return littleSun.colour(clearNow)
         Told.one()
-        if (part == 2) return paint.showSun(clearNow)
+        if (part == 2) return box.light(paint.showSun(clearNow))
         val (clear, golden) = shown
         Told.one()
         // A garden to celebrate has the light of the evening all day long.
@@ -745,6 +759,7 @@ class Scene(private val models: Models) {
     private fun live(seconds: Float) {
         time += seconds
         turns.next()?.let(::lightPart)
+        if (box.tick(seconds)) placeSigns()
         if (!swinging && turned != aimedTurn) {
             turned += (aimedTurn - turned) * (1 - exp(-seconds * 7.0))
             if (abs(aimedTurn - turned) < 0.05) turned = aimedTurn
@@ -753,7 +768,8 @@ class Scene(private val models: Models) {
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)
-            it.grow(seconds)
+            // Under a lid that is still closed nothing can come up.
+            if (box.clears(it.entity.position.x / SCALE.toDouble(), 0.8)) it.grow(seconds)
             it.plants?.tick(seconds, time)
             it.crown?.quaternion = wind
         }
@@ -779,6 +795,7 @@ class Scene(private val models: Models) {
         (littleSun.materials + turf).forEach { if (it.valid) it.close() }
         turfTexture?.takeIf { it.valid }?.close()
         pools.close()
+        box.close()
         built.values.forEach { it.pieces.forEach(::letGoOf) }
         forgetTwins()
     }
@@ -824,7 +841,7 @@ class Scene(private val models: Models) {
         return made
     }
 
-    /** A brass plate with an N, screwed to the north side of the tray. */
+    /** A brass plate with an N, screwed to the north side of the box. */
     private fun north(): Entity {
         val plate = Entity()
         plate.addChild(ModelEntity(kept("plate") { MeshResource.createCylinder(0.004f, 0.017f) }, paint.brass))
@@ -833,7 +850,7 @@ class Scene(private val models: Models) {
         }
         plate.addChild(box(0.003f, 0.002f, 0.0195f, paint.dark).at(0f, 0.003f, 0f).apply { quaternion = aboutY(33f) })
         plate.scale = Vector3(DRAWN, DRAWN, DRAWN)
-        return plate.at(0f, -0.022f * DRAWN, -PLOT_ON_TABLE / 2 - 0.022f * DRAWN)
+        return plate.at(0f, (WOOD + 0.02f).toFloat() * SCALE, -PLOT_ON_TABLE / 2 - 0.022f * DRAWN)
     }
 }
 
@@ -869,6 +886,9 @@ private class Paint {
     val brass = matt(BlendingMode.OPAQUE, 0xC79A4B, rough = 0.5f, metal = 0.6f)
     val dark = matt(BlendingMode.OPAQUE, 0x1D1A17)
 
+    /** That of the sun's path: polished, and never lost against a wall. */
+    val rail = matt(BlendingMode.OPAQUE, 0xD9A441, rough = 0.36f, metal = 0.55f)
+
     /** Brass that can still be made out in the shade of a house. */
     val guide =
         matt(BlendingMode.OPAQUE, 0xE0A840, rough = 0.32f, metal = 0.6f).apply {
@@ -881,11 +901,12 @@ private class Paint {
     val window = matt(BlendingMode.OPAQUE, 0x1B2A33, rough = 0.08f)
     val wings = listOf(0xF5F1E4, 0xF08A2C, 0x5C9BE6).map { matt(BlendingMode.OPAQUE, it, rough = 0.7f) }
 
-    /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. */
-    fun showSun(clear: Float) {
+    /** [clear] goes from 0 at sunrise and sunset to 1 when the sun is high. Tells how bright the lamps are. */
+    fun showSun(clear: Float): Float {
         // Somebody turns the lamps on at the ends of the day.
         val lamps = (1 - clear * 2.2f).coerceIn(0f, 1f)
         window.setEmissiveColor(Color4(1.0f * lamps, 0.62f * lamps, 0.25f * lamps, 1f))
+        return lamps
     }
 }
 

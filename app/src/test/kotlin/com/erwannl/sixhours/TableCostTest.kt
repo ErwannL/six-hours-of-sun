@@ -1,10 +1,21 @@
 package com.erwannl.sixhours
 
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import sixhours.Kind
+import sixhours.EASEL_AT
 import sixhours.LEVELS
+import sixhours.LID_BOARDS
+import sixhours.METRE_ON_TABLE
+import sixhours.PLOT
+import sixhours.Stand
+import sixhours.Sun
+import sixhours.TIPPED
+import sixhours.Vec
+import sixhours.roomAround
+import sixhours.sunRail
 
 /** What a garden on the table costs the headset, and what it takes to load the first one. */
 class TableCostTest {
@@ -33,7 +44,10 @@ class TableCostTest {
             val hand = if (level == LEVELS[0]) file("hand").parts.take(1) else emptyList()
             // The pale shape of a hint: at most the heaviest of what can be moved.
             val pale = level.garden.things.filter { it.movable }.map { palePartsOf(it, plants = true, ::file) }.maxBy { all -> all.sumOf { it.triangles } }
-            val drawn = things + animals + lawn + plot + hand + pale
+            val sun = Sun(level.place.latitude, level.seasons[0].dayOfYear)
+            // The rail of the sun, the names on the box and the light of its four lanterns.
+            val rail = listOf(Part("rail", sunRail(sun).triangles.size / 3, 0), Part("names", 8, 0)) + List(4) { Part("lantern", 2, 0) }
+            val drawn = things + animals + lawn + plot + hand + pale + rail
             val triangles = drawn.sumOf { it.triangles }
             println(
                 "${level.title}: ${drawn.size} meshes and ${shadows.size} again for shadows, $triangles triangles " +
@@ -81,5 +95,45 @@ class TableCostTest {
             println("${level.title}: pictures ${size / 1_000_000} MB in ${names.size} files")
             assertTrue(size < 135_000_000, "${level.title}: $size")
         }
+    }
+
+    @Test
+    fun `the box is whole however it is turned, and leaves the lawn free`() {
+        for (part in listOf("plot", "brass", "lamps")) {
+            val corners = file("plot").corners(part).map { (x, y, z) -> Vec(x.toDouble(), y.toDouble(), z.toDouble()) }
+            for (turn in 0 until 360 step 15) {
+                val stand = Stand(TIPPED, turn.toDouble())
+                corners.forEach { assertTrue(roomAround(EASEL_AT + stand.toRoom(it * METRE_ON_TABLE)) > 0, "$part is cut at $it, turned $turn") }
+            }
+            // Nothing stands on the lawn, and what stands around it is lower than the frame of a bed, but for the lanterns.
+            for (it in corners) {
+                val out = maxOf(abs(it.x), abs(it.z)) - PLOT / 2
+                assertTrue(it.y < 0.08 || out > 0.2 && it.y < 0.4, "$part at $it")
+            }
+        }
+    }
+
+    @Test
+    fun `the lanterns hide nothing of the lawn from a player who looks over them`() {
+        val corners = file("plot").corners("brass").filter { it.second > 0f }.map { (x, y, z) -> Vec(x.toDouble(), y.toDouble(), z.toDouble()) }
+        for (turn in 0 until 360 step 5) {
+            val eye = Stand(TIPPED, turn.toDouble()).eye * (1 / METRE_ON_TABLE)
+            for (at in corners) {
+                // Where the look over it meets the ground: a bed never comes nearer to the corner than this.
+                val ground = eye + (at - eye) * (eye.y / (eye.y - at.y))
+                assertTrue(maxOf(abs(ground.x), abs(ground.z)) > PLOT / 2 - 0.25, "$at hides $ground, turned $turn")
+            }
+        }
+    }
+
+    @Test
+    fun `the lid is a small file with a board for each place`() {
+        val lid = file("lid")
+        assertEquals(listOf("east", "west").flatMap { side -> List(LID_BOARDS) { "${side}_$it" } }.toSet(), lid.parts.map { it.name }.toSet())
+        assertEquals(1, lid.pictures.size)
+        assertTrue(lid.triangles < 1000)
+        assertTrue(lid.pictureBytes < 1_500_000)
+        // The box with its lid takes no more memory than the tray did, so the first table comes as fast.
+        assertTrue(file("plot").pictureBytes + lid.pictureBytes < 12_600_000)
     }
 }

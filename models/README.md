@@ -19,8 +19,9 @@ The files go to `app/src/main/assets/models`. One unit is one garden metre. Sout
 | --- | --- |
 | `kit.py` | paints made of nodes, simple shapes, baking, and writing small GLB files |
 | `surfaces.py` | render, ashlar, brick and boards that repeat without a seam, for whatever is seen from a step away |
-| `buildings.py` | the three houses, shed, fence, bed, and the tray under the garden (`plot`) |
-| `plants.py` | tree, crops and their `_sad` twins, hedge, lawn and `turf.png` for the table, `grass.jpg` for the full-size garden |
+| `buildings.py` | the three houses, shed, fence and bed |
+| `box.py` | the father's seed box under the garden on the table (`plot`), with its drawers, brass and lanterns, and the painted `lid` |
+| `plants.py` | tree, crops and their `_sad` twins, the fruit trees at the ends of the houses, hedge, lawn with the flowers around it and `turf.png` for the table, `grass.jpg` for the full-size garden |
 | `things.py` | pergola, bench, the father's chair, rain barrel, watering can, cold frame, stepping stones |
 | `sky.py` | clouds, the light of the sky, the field around the garden (`meadow`), and the machinery for the country beyond it (`python3 sky.py`) |
 | `lands.py` | what is in that country in each of the six places: `land_toulon` and five more (`python3 sky.py toulon`) |
@@ -53,7 +54,7 @@ fewer than 350 dots to the metre.
   picture of its own, in which north and south, left and right, and all tiles of a kind share one place.
 - `squeeze` writes each corner once.
 
-Limits: tree 45,000 triangles, a crop 20,000, lawn 45,000, animals 3,000, the meadow and one land together 54,900 (without the pieces `spread_0` to `spread_4`, which only show on the way in), a house 9,200, the pergola 12,000, a border 50,000, a visitor 1,700, the heap of his things 8,500, all else 8,000. Textures 1024, houses 2048.
+Limits: tree 45,000 triangles, a crop 20,000, lawn 45,200, animals 3,000, the meadow and one land together 54,900 (without the pieces `spread_0` to `spread_4`, which only show on the way in), a house 9,500, the box 8,600, the pergola 12,000, a border 50,000, a visitor 1,700, the heap of his things 8,500, all else 8,000. Textures 1024, houses 2048.
 
 ## The six lands
 
@@ -68,6 +69,8 @@ quarter of an hour. Trees are not measured. On the other half of the earth the g
 | `house_*`, `cold_frame` | `glass`: painted by the game, so that lamps can be lit |
 | `house_*` | `wall_shade`: a skin 4 mm before the walls. It carries the shade of eaves, shutters and sills, from the picture `house_*_shade.png` that is made with the house: `WallShade.kt` |
 | `meadow` | `spread_0` to `spread_4`: pieces of meadow that come up around the small garden while it grows, from the smallest to the largest: `MeadowLand.kt` |
+| `plot` | `lamps`: the glass of its lanterns, painted by the game like that of the houses; `brass`: all that is metal |
+| `lid` | `east_0` to `east_3` and `west_0` to `west_3`, from the middle to the sides: `SeedBox.kt` moves them |
 | `tree` | `leaves`: sways; `trunk` wears a bark that repeats; `nest_box` |
 | `bed` | `bed`, and `tufts`: the grass along its foot, which moves with it |
 | `lawn` | `lawn`: takes the colours of the ground, `daisies` keep their own |

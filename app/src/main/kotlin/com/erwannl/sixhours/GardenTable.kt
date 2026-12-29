@@ -121,7 +121,12 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         steps.done("first frame")
         // Which plants come first depends on it.
         scene.showHappy(game.happyNow)
-        scene.load(game.garden.things, game.level.place)
+        // The very first look: a closed box, which opens while the sun comes up. Later it opens fast.
+        val seen = save.getBoolean(SAW_LID, false)
+        scene.load(game.garden.things, game.level.place, lid = dawn != null, firstEver = !seen) {
+            sounds.play(Sound.TABLE)
+            save.edit().putBoolean(SAW_LID, true).apply()
+        }
         steps.done("tray and lawn")
         var built: Any? = null
         snapshotFlow { game.garden to game.level.place }
@@ -239,6 +244,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             .collect { (there, _) -> scene.showHint(there) }
     }
     LaunchedEffect(Unit) { snapshotFlow { game.hintPlace }.collectLatest { scene.pale.show(it) } }
+    LaunchedEffect(Unit) { snapshotFlow { game.level.title to game.level.place.label }.collectLatest { (title, place) -> scene.write(title, place) } }
     LaunchedEffect(Unit) { snapshotFlow { game.sun to game.level.nap }.collect { (sun, nap) -> scene.drawArc(sun, nap) } }
     LaunchedEffect(Unit) {
         if (dawn != null) firstMorning(game, scene) { dawn = it }
@@ -455,6 +461,7 @@ private const val HOUR = "hour"
 private const val BED_SIGN = "sign"
 private const val THIEF = "thief"
 private const val KNOWS_SUN = "knows the sun"
+private const val SAW_LID = "saw the lid"
 
 /** The thing of the hint: where it stands, and once the player asks for more, where the hint wants it. */
 private fun hinted(game: Game): Thing? {

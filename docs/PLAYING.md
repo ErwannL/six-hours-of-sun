@@ -4,7 +4,9 @@ Everything the game does, for whoever wants to know more than the [README](../RE
 
 ## What you can do
 
-- **The sun.** Drag it along its path. It carries the hour.
+- **The box.** The garden on the table stands in an old seed box. When the game starts, its lid opens and the garden comes up while the sun
+  rises: about two and a half seconds the first time, one second later on. Take anything, and it is open at once.
+- **The sun.** Drag it along its rail of brass, which has a mark for each hour. It carries the hour.
 - **The letter.** Each garden comes with one, which opens beside the model. Take the sun or anything else and it folds
   itself away. It stands there to be read again, and opens once more with an answer when the garden is solved.
 - **The garden.** Drag what can be moved. While you hold it, the grass sinks into dusk, and gold light lies
@@ -42,7 +44,7 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   the crown of the tree does. The garden can be solved from the table as well.
 - **The ear.** Each place has its own voices, and they follow the sun: cicadas only in the heat of a summer's day, crickets and
   a small owl after sunset in Toulon, gulls in Tromsø, a robin where it is autumn. The wind is heard as it bends the grass.
-- **The table.** Pull its edge to turn it. The page says so in the first two gardens, until you have done it once.
+- **The table.** Pull the wood of the box to turn it. The page says so in the first two gardens, until you have done it once.
 - **A 5-minute visit.** For whoever has no more time. Its button is below the first letter, beside the first lesson and, until the last letter is read, on the "Gardens" page.
   You do everything yourself, and one button names the next step: pull the sun and move the bed in garden 1, sit in its place for a day, sit in
   one bed of garden 7, and see the last scene. The page says before that scene that it tells the ending. Your own game waits untouched, and you can

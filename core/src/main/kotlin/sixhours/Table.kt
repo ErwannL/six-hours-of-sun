@@ -67,9 +67,12 @@ const val TIPPED = 32.0
 /** Where the middle of the plot stands in the volume: as far left as the corners of the tray and the sun allow. */
 val EASEL_AT = Vec(-0.355, -0.196, -0.056)
 
-/** From the middle of the plot to the outside of the wooden tray, and how far down it goes, in garden metres. */
-const val TRAY = 5.72
-const val TRAY_DEEP = 0.86
+/** From the middle of the plot to the outside of the box, and how far down that goes, in garden metres. */
+const val TRAY = 5.73
+const val TRAY_DEEP = 1.36
+
+/** Its outline, out and down from the lawn: it is narrow at its foot, or its far corner sticks out of the volume. */
+internal val TRAY_OUTLINE = listOf(TRAY to 0.0, TRAY to -0.3, 5.6 to -1.135, 5.57 to -1.17, 5.5 to -TRAY_DEEP)
 
 /** How far from the middle of the plot the little sun travels, in metres. */
 const val SUN_PATH = 0.38 * LARGER

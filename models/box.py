@@ -3,7 +3,7 @@ a lantern on each of them, and the lid that opens over the first garden.
 
 It turns with the table, so all four sides are the same but for the pictures. The garden lies in it like in a tray:
 its wood ends a hand below the lawn, and shades no bed. The enamel on its sides is blank: the game writes the name of the garden there.
-Everything stays within 5.74 m of the middle and 1.38 m below the lawn: TRAY in core/Table.kt."""
+It is narrow at its foot, or its far corner would stick out of the volume: TRAY_OUTLINE in core/Table.kt."""
 import math
 import random
 
@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 
 from kit import *
 
-TOP, FACE, BACK, LOW = -0.10, 5.60, 5.50, -1.38
+TOP, FACE, BACK, LOW = -0.10, 5.60, 5.50, -1.36
 DRAWER = (1.62, 0.70)
 MIDDLE = -0.76
 PLATE = (2.86, 0.62)
@@ -58,7 +58,7 @@ def card(what):
         leaf(cx + 20, cy - 80, 250, 90, -0.35, green, pale)
         leaf(cx - 20, cy - 80, 250, 90, math.pi + 0.35, green, pale)
     elif what == "sunflower":
-        d.line([(cx, cy), (cx, h)], fill=deep, width=26)
+        d.line([(cx, cy), (cx, h - 40)], fill=deep, width=26)
         leaf(cx, h - 60, 260, 110, -0.4, green, pale)
         leaf(cx, h - 60, 260, 110, math.pi + 0.4, green, pale)
         for ring, colour in ((0, "#D98A12"), (0.5, "#F6BE2C")):
@@ -107,17 +107,15 @@ def card(what):
             leaf(cx + 120 * math.cos(a), h - 60 + 120 * math.sin(a), long - 120, 34, a, "#E08A1E" if k % 2 else "#F4B93A")
         dot(cx, h - 60, 145, "#F4B93A")
         dot(cx, h - 60, 112, "#FBD763")
-        d.rectangle([0, h - 62, w, h], fill="#4F8A9A")
-        for i in range(3):
-            d.line([(90 + i * 60, h - 44 + i * 16), (w - 90 - i * 60, h - 44 + i * 16)], fill="#BFE0E0", width=7)
+        d.rectangle([44, h - 62, w - 45, h - 40], fill="#4F8A9A")
     elif what == "mint":
-        d.line([(cx, h), (cx, 70)], fill=deep, width=16)
+        d.line([(cx, h - 40), (cx, 100)], fill=deep, width=16)
         for k in range(4):
-            y, long = h - 40 - k * 105, 260 - k * 40
+            y, long = h - 70 - k * 90, 250 - k * 40
             for s in (0, math.pi):
                 leaf(cx, y, long, long * 0.45, (-0.35 if s == 0 else math.pi + 0.35), green if k % 2 else "#74A84B", pale)
         for i in range(6):
-            dot(cx + (i % 3 - 1) * 20, 40 + (i // 3) * 28, 17, "#B58AC8")
+            dot(cx + (i % 3 - 1) * 20, 66 + (i // 3) * 28, 17, "#B58AC8")
     else:
         d.line([(120, h - 90), (w - 120, h - 60)], fill=ink, width=22)
         dot(cx, cy + 20, 165, "#7A5B3E", 140)
@@ -189,8 +187,7 @@ def carcass():
     papers = {c: paper(c) for c in CARDS}
     outline = [
         (5.105, -0.62), (5.105, -0.17), (5.12, -0.125), (5.165, TOP), (5.60, TOP), (5.665, -0.115), (5.705, -0.155), (5.715, -0.205), (5.70, -0.25),
-        (5.655, -0.285), (5.64, -0.32), (5.61, -0.345), (FACE, -0.36), (FACE, -0.385), (BACK, -0.385), (BACK, -1.135), (FACE, -1.135), (FACE, -1.165),
-        (5.635, -1.185), (5.65, -1.215), (5.70, -1.235), (5.72, -1.27), (5.72, LOW),
+        (5.655, -0.285), (5.64, -0.32), (5.61, -0.345), (FACE, -0.36), (FACE, -0.385), (BACK, -0.385), (BACK, -1.135), (FACE, -1.135), (5.59, -1.145), (5.565, -1.17), (5.50, -1.17), (5.50, LOW),
     ]
     parts = []
     for q in range(4):
@@ -212,7 +209,7 @@ def carcass():
         high = 0.75
         thick = FACE - BACK
         for n, s in enumerate((-1, 1)):
-            add((0.62, thick + 0.02, high), (s * 5.33, -BACK - thick / 2 + 0.01, MIDDLE), wood_["Z"], 60 + n)
+            add((0.54, thick + 0.01, high), (s * 5.325, -BACK - thick / 2 + 0.005, MIDDLE), wood_["Z"], 60 + n)
             add((0.09, thick, high), (s * 3.33, -BACK - thick / 2, MIDDLE), wood_["Z"], 62 + n)
             add((0.09, thick, high), (s * 1.62, -BACK - thick / 2, MIDDLE), wood_["Z"], 64 + n)
         for n, x in enumerate((-4.18, -2.475, 2.475, 4.18)):
@@ -236,7 +233,7 @@ def carcass():
     for q in range(4):
         v = []
         for i in range(n + 1):
-            for r, z in ((4.96, -0.02), (5.045, 0.012), (5.125, -0.10)):
+            for r, z in ((4.96, -0.02), (5.045, 0.012), (5.14, -0.13)):
                 x = (2 * i / n - 1) * r
                 swell = 0.035 * math.sin(i * 1.9 + q) * math.sin(i * 0.83) + random.uniform(-0.012, 0.012)
                 v.append(side(q) @ Vector((x, -r + (random.uniform(-0.01, 0.01) if 0 < i < n else 0), z + (swell if r == 5.045 and 0 < i < n else 0))))
@@ -247,7 +244,7 @@ def carcass():
 
     def room(middle, normal):
         r = max(abs(middle.x), abs(middle.y))
-        if r < 5.13 or normal.z < -0.6:
+        if r < 5.11 or normal.z < -0.6:
             return 0.55
         return 2.6 if r > BACK + 0.14 and abs(middle.z - MIDDLE - 0.1) < 0.02 else 1.0
 
@@ -286,10 +283,10 @@ def fittings():
         # On the corner: a square on top, and a strap down each side.
         add((0.44, 0.44, 0.02), (5.42, -5.42, TOP + 0.008), 0.008)
         for s in (-1, 1):
-            add((0.24, 0.02, 0.75), (s * 5.485, -FACE - 0.006, MIDDLE), 0.007)
-            for z in (-0.28, 0.28):
+            add((0.24, 0.02, 0.64), (s * 5.475, -FACE - 0.006, MIDDLE + 0.03), 0.007)
+            for z in (-0.23, 0.29):
                 parts.append(screw(spin, s * 5.46, -FACE - 0.014, MIDDLE + z, 0.032, brass))
-            add((0.5, 0.02, 0.14), (s * 5.475, -5.722, -1.315), 0.006)
+            add((0.4, 0.02, 0.12), (s * 5.296, -5.496, -1.30), 0.006)
         for x in (-4.18, -2.475, 2.475, 4.18):
             y, z = -BACK - 0.13, MIDDLE + 0.10
             # A frame for the card, with a cup below it to pull at.
@@ -354,3 +351,118 @@ def seed_box():
     lamp = plain("#3A2A18", 0.1, name="lamp glass")
     lamp.use_backface_culling = True
     return [carcass(), *fittings()]
+
+
+# ---------------------------------------------------------------- the lid
+
+HALF_LID, LID_BOARDS, BOARD_THICK = 4.92, 4, 0.09
+LID_DOTS = 512
+
+
+def lid_picture():
+    """A quarter of what he painted on the lid, from its middle to its corner: the sun, a ring with the hours, and a wreath.
+    The other three are its mirror images."""
+    n = LID_DOTS * 4
+    im = Image.new("RGB", (n, n), "#245F63")
+    d = ImageDraw.Draw(im)
+    unit = n / HALF_LID
+
+    def polar(r, a):
+        # The middle of the lid is the lower left corner of the picture.
+        return r * math.cos(a) * unit, n - r * math.sin(a) * unit
+
+    def disc(r, colour, at=(0, 0)):
+        x, y = polar(math.hypot(*at), math.atan2(at[1], at[0])) if at != (0, 0) else (0, n)
+        d.ellipse([x - r * unit, y - r * unit, x + r * unit, y + r * unit], fill=colour)
+
+    def ray(a, r1, r2, wide, colour):
+        d.polygon([polar(r1, a - wide), polar(r1 + (r2 - r1) * 0.55, a - wide * 0.45), polar(r2, a), polar(r1 + (r2 - r1) * 0.55, a + wide * 0.45), polar(r1, a + wide)], fill=colour)
+
+    def leaf(x, y, long, wide, turn, colour, vein):
+        side_ = [(t / 12, wide / 2 * math.sin(math.pi * (t / 12) ** 0.8)) for t in range(13)]
+        pts = [(u * long, w) for u, w in side_] + [(u * long, -w) for u, w in side_[::-1]]
+        c, s = math.cos(turn), math.sin(turn)
+        d.polygon([((x + a * c - b * s) * unit, n - (y + a * s + b * c) * unit) for a, b in pts], fill=colour)
+        d.line([(x * unit, n - y * unit), ((x + long * 0.8 * c) * unit, n - (y + long * 0.8 * s) * unit)], fill=vein, width=5)
+
+    disc(3.72, "#E9B44A")
+    disc(3.64, "#F4E7C8")
+    disc(3.02, "#E9B44A")
+    disc(2.95, "#F7D98C")
+    for k in range(13):
+        a = k * math.pi / 24
+        ray(a, 1.0, 2.86 if k % 2 == 0 else 2.2, 0.085, "#D9622B" if k % 2 == 0 else "#EE9A2E")
+        # The hours of a day, on the ring.
+        x, y = 3.33 * math.cos(a * 1.0), 3.33 * math.sin(a * 1.0)
+        if k % 2 == 0:
+            disc(0.10 if k % 6 else 0.16, "#245F63" if k % 6 else "#C4452A", (x, y))
+    disc(1.22, "#D9622B")
+    disc(1.12, "#F2A92F")
+    disc(0.86, "#F9C850")
+    # A wreath in the corner, and a flower in it.
+    for along in (False, True):
+        for k in range(9):
+            t = 0.35 + k * 0.5
+            x, y, a = t, 4.27 + 0.05 * math.sin(k * 2.1), 0.0
+            if t > 4.1:
+                continue
+            for s in (-1, 1):
+                turn = a + s * 0.75
+                p, q = (x, y) if along else (y, x)
+                leaf(p, q, 0.44, 0.19, turn if along else math.pi / 2 - turn, "#8DB65A" if s > 0 else "#5E9A4E", "#D7E3A4")
+        for k in range(5):
+            x = 0.1 + k * 1.0
+            if x < 4.0:
+                disc(0.10, "#D8432A", (x, 4.27) if along else (4.27, x))
+                disc(0.035, "#F7C9A8", (x - 0.03, 4.30) if along else (4.24, x + 0.03))
+    for k in range(12):
+        a = k * math.pi / 6
+        for r, w, colour in ((0.52, 0.25, "#F6BE2C"),):
+            leaf(4.18 + 0.12 * math.cos(a), 4.18 + 0.12 * math.sin(a), r - 0.08, w, a, colour, "#D98A12")
+    disc(0.19, "#4A2A14", (4.18, 4.18))
+    disc(0.11, "#7A4A20", (4.18, 4.18))
+    for r, colour, w in ((4.62, "#F4E7C8", 0.035), (4.74, "#E9B44A", 0.05)):
+        for pts in (((0, r), (r, r)), ((r, 0), (r, r))):
+            d.line([(x * unit, n - y * unit) for x, y in pts], fill=colour, width=int(w * unit))
+    px = np.asarray(im.resize((LID_DOTS,) * 2, Image.LANCZOS), np.float32)[::-1] / 255
+    # Brushed on by hand along the boards, and worn through to the wood where they rub.
+    y, x = (np.mgrid[0:LID_DOTS, 0:LID_DOTS] + 0.5) / LID_DOTS * HALF_LID
+    rng = np.random.default_rng(3)
+
+    def grain(across, along):
+        small = rng.normal(size=(LID_DOTS // along + 2, LID_DOTS // across + 2))
+        wide = np.asarray(Image.fromarray(small.astype(np.float32)).resize((LID_DOTS, LID_DOTS), Image.BICUBIC))
+        return wide / wide.std()
+
+    stroke, spots = grain(3, 90), grain(7, 22) + 0.6 * grain(3, 9)
+    px = px * (1 + 0.05 * stroke + 0.03 * grain(40, 60))[..., None]
+    edge = np.minimum(x % (HALF_LID / LID_BOARDS), HALF_LID / LID_BOARDS - x % (HALF_LID / LID_BOARDS))
+    worn = np.clip((spots + 1.4 * np.exp(-edge / 0.05) - 1.9) * 3, 0, 1)[..., None]
+    wood_ = np.array((0.80, 0.55, 0.32)) * (1 + 0.12 * stroke)[..., None]
+    px = px + (wood_ - px) * worn
+    px = px * (1 - 0.45 * np.exp(-edge / 0.018))[..., None]
+    return picture("lid_colour", np.clip(px, 0, 1), (LID_DOTS,) * 2, False)
+
+
+def lid():
+    """Eight boards. Each hangs by its middle, and the game moves it: BoxLid.kt."""
+    image, boards = lid_picture(), []
+    long = HALF_LID / LID_BOARDS
+    for s, name in ((1, "east"), (-1, "west")):
+        for i in range(LID_BOARDS):
+            middle = s * long * (i + 0.5)
+            halves = [box((long - 0.012, HALF_LID, BOARD_THICK), (0, y * HALF_LID / 2, 0), plain("#245F63"), 0.018) for y in (-1, 1)]
+            ob = join(halves, f"{name}_{i}")
+            layer = ob.data.uv_layers.new(name="UVMap")
+            for p in ob.data.polygons:
+                for j in p.loop_indices:
+                    c = ob.data.vertices[ob.data.loops[j].vertex_index].co
+                    layer.data[j].uv = (min(abs(c.x + middle) / HALF_LID, 0.998), min(abs(c.y) / HALF_LID, 0.998))
+            finish(ob, {"colour": image, "roughness": 0.7})
+            ob.location.x = middle
+            ob.location.z = 0.18
+            boards.append(ob)
+    paint = boards[0].data.materials[0]
+    for ob in boards:
+        ob.data.materials[0] = paint
+    return boards

@@ -47,6 +47,7 @@ internal class TableHand(
     fun grab(entity: Entity?, start: Offset3D) {
         // A second hand does not take the first one's thing away unfinished.
         if (held != null) release()
+        scene.openAtOnce()
         way.begin()
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
@@ -79,6 +80,7 @@ internal class TableHand(
     }
 
     fun tap(entity: Entity, spot: Offset3D) {
+        scene.openAtOnce()
         // The end of a drag can look like a tap, and must not turn what was just put down.
         if (way.isDrag && (held != null || SystemClock.uptimeMillis() - releasedAt < AFTER_DRAG)) return
         // One pinch that trembles is not two, and must not cost two moves.

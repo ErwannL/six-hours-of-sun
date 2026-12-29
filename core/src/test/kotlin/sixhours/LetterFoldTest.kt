@@ -34,7 +34,7 @@ class LetterFoldTest {
             val letter = way.minOf { pose -> corners(pose).minOf(::side) }
             for (turn in 0 until 360 step 5) {
                 val stand = Stand(TIPPED, turn.toDouble())
-                val tray = listOf(-1, 1).flatMap { x -> listOf(-1, 1).map { z -> EASEL_AT + stand.toRoom(Vec(x * PLOT / 2, 0.0, z * PLOT / 2) * METRE_ON_TABLE) } }
+                val tray = listOf(-1, 1).flatMap { x -> listOf(-1, 1).map { z -> EASEL_AT + stand.toRoom(Vec(x * TRAY, 0.0, z * TRAY) * METRE_ON_TABLE) } }
                 for (corner in tray) assertTrue(side(corner) < letter, "turned by $turn: $corner")
             }
         }

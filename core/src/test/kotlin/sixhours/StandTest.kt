@@ -59,7 +59,7 @@ class StandTest {
     @Test
     fun `everything stays inside the volume, however the table is turned`() = everyTurn { turn, stand ->
         for (sx in listOf(-1, 1)) for (sz in listOf(-1, 1)) {
-            for (y in listOf(-TRAY_DEEP, 0.0)) assertTrue(inVolume(Vec(sx * TRAY, y, sz * TRAY), stand) > 0, "the tray is cut at $turn")
+            for ((out, y) in TRAY_OUTLINE) assertTrue(inVolume(Vec(sx * out, y, sz * out), stand) > 0, "the box is cut at $turn")
             for (level in LEVELS) for (thing in level.garden.things) {
                 // Whatever can be moved may end up in any corner of the plot. The models are a little taller than the rules.
                 val places = listOf(thing.x to thing.z) + if (thing.movable) listOf(5 - thing.halfX, thing.halfX - 5).flatMap { x -> listOf(5 - thing.halfZ, thing.halfZ - 5).map { x to it } } else emptyList()
