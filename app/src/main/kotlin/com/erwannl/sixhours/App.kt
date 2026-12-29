@@ -54,6 +54,7 @@ class SixHoursApp : Application() {
         super.onCreate()
         Memory.watch(this)
         // In a build for players: adb shell setprop log.tag.SixHours DEBUG
+        Visit.models.assets = assets
         FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || Log.isLoggable(TAG, Log.DEBUG)
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
         Visit.game.resume(saved.getString(LAST_GARDEN, null))

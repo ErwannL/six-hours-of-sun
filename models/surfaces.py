@@ -65,7 +65,7 @@ def render(size=1024, metres=1.2):
     pits = np.clip(c.grain(22, 90, 0.6) - 1.7, 0, 1.5)
     high = 0.0007 * stroke + 0.00028 * sand + 0.0006 * crumbs - 0.0016 * pits
     mottle = c.grain(2, 14, 1.4)
-    light, warm = tones("#F6E6C0", "#EBCD97")
+    light, warm = tones("#F5E4BE", "#EED6A6")
     px = warm + (light - warm) * soft(0.5 * mottle + 0.3 * stroke, -1.8, 1.2)[..., None]
     return px * (1 + 0.035 * sand + 0.05 * crumbs - 0.22 * pits + 0.03 * mottle)[..., None], high, metres
 
