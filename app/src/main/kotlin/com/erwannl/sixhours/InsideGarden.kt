@@ -46,6 +46,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
@@ -248,19 +249,27 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             onShow()
         }
         Visit.rising = true
+        // Behind that, the headset gets to know the country before it has to show all of it at once.
+        val met = launch {
+            while (!scene.landed) withFrameNanos {}
+            scene.meetLand()
+        }
         animate(RISE, scene::rise)
-        if (!scene.landed) {
+        Visit.steps.done("the small garden stands")
+        if (!met.isCompleted) {
             // It stands before the player, small and upright, and has its petals until there is a country to grow into.
-            scene.celebrate()
+            if (!scene.landed) scene.celebrate()
             withTimeoutOrNull(LAND_WAITS) {
                 // The meadow comes long before the rest of the country, and spreads for as long as that takes.
                 while (!scene.landed && !scene.hasMeadow) withFrameNanos {}
                 val start = withFrameNanos { it }
-                while (!scene.landed) scene.waitInMeadow((withFrameNanos { it } - start) / 1e9)
+                while (!met.isCompleted) scene.waitInMeadow((withFrameNanos { it } - start) / 1e9)
             }
             Visit.steps.done(if (scene.landed) "the land is there" else "the land comes later")
         }
+        met.cancelAndJoin()
         animate(GROW, scene::grow)
+        Visit.steps.done("the garden has grown")
         if (!shown.await()) return@LaunchedEffect
         scene.arrive()
         // Never while something moves: the garden does not wait for its bench, nor stumble over it.

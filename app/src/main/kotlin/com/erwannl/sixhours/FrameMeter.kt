@@ -38,9 +38,11 @@ class FrameMeter(private val where: String, private val root: Entity) {
         if (gap > LONG) Log.i("SixHours", "a long frame, $where: ${gap / 1_000_000} ms, of them ours ${before / 1_000_000} ms, after \"$lastStep\"")
         before = end - start
         longest = maxOf(longest, gap)
+        longestOfAll = maxOf(longestOfAll, gap)
         ours += end - start
         longestOurs = maxOf(longestOurs, end - start)
-        if (start - since < EVERY) return
+        // To count takes longer than a frame, so never while the garden comes.
+        if (start - since < EVERY || Visit.onTheWay) return
         val rate = frames * 1e9 / (start - since)
         val seen = root.family().filter { it.enabledInHierarchy }
         val drawn = seen.count { it.components[ModelComponent::class.java] != null }
@@ -67,6 +69,12 @@ class FrameMeter(private val where: String, private val root: Entity) {
 
         /** The last thing that was done, for the log: see [Steps]. A long frame has its reason near it. */
         var lastStep = ""
+
+        /** The longest frame of the table and the stage since somebody asked, in nanoseconds. */
+        private var longestOfAll = 0L
+
+        /** The same in milliseconds. From now on the next one is looked for. */
+        fun takeLongest() = (longestOfAll / 1_000_000).also { longestOfAll = 0L }
 
         private const val EVERY = 10_000_000_000L
         private const val LONG = 100_000_000L

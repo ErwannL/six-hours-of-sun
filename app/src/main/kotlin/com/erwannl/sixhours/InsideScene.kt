@@ -129,7 +129,10 @@ private val PATH = Vec(0.0, -0.02, 0.0)
 private const val SOIL_OF_BED = 0.215
 
 /** How deep the soil under the plot is while the garden is still a model, in garden metres. */
-private const val SOIL_DEEP = 0.7f
+internal const val SOIL_DEEP = 0.7f
+
+/** So small is the land while it is hidden in there: see [InsideScene.meetLand]. */
+internal const val IN_SOIL = 0.01f
 
 /** So far the mist sinks while the country comes, in metres: there may be water lower than the meadow. */
 private const val MIST_SINKS = 0.4f
@@ -554,6 +557,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         way = null
         growing = false
         awaited = false
+        Visit.onTheWay = false
         atRest = true
         // What was made while the garden was small is still felt as small, although it is drawn at true size.
         feelAgain()
@@ -783,6 +787,32 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         showCountry(countryAim)
     }
 
+    /**
+     * The headset is held up when it draws something for the first time, and without this all of the country would be drawn
+     * for the first time in one frame, while it grows. So each part is there for two frames before that: tiny,
+     * and inside the soil under the small garden, where nobody can see it. For who [enter]ed, before the garden grows.
+     */
+    suspend fun meetLand() {
+        val parts = country.filter { it.getName() in COUNTRY || it === borderPlants }
+        for (part in parts) {
+            if (closed || growing || atRest || seen > 0 || !part.valid) return
+            part.position = Vector3(0f, -SOIL_DEEP / 2 - 0.04f, 0f)
+            part.scale = Vector3(IN_SOIL, IN_SOIL, IN_SOIL)
+            part.enabled = true
+            var longest = 0L
+            try {
+                var last = withFrameNanos { it }
+                repeat(2) { withFrameNanos { longest = maxOf(longest, it - last); last = it } }
+            } finally {
+                // It comes out of the ground from there as if nothing had been: [riseFromGround] puts it into its place.
+                if (part.valid && seen == 0.0) part.enabled = false
+            }
+            Visit.steps.done("the headset knows ${part.getName()}, held up for ${longest / 1_000_000} ms")
+        }
+    }
+
+    private var borderPlants: Entity? = null
+
     /** The lawn blade by blade. */
     suspend fun addLawn(lawn: List<Blades>) {
         for (it in lawn) {
@@ -811,6 +841,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
         // All of it in one frame: none of it stands about alone.
         land.addChild(plants)
         country += plants
+        borderPlants = plants
         for ((id, foot) in feet) {
             things[id]?.let {
                 it.entity.addChild(foot)
@@ -1429,12 +1460,12 @@ private const val LATE = 3f
 private const val MEMORY_COMES = 15_000L
 
 /** From the middle of the plot to the outside of the bricks around it. */
-private const val EDGING = 5.12f
+internal const val EDGING = 5.12f
 
 private val FAR_AWAY = listOf("hedges", "country")
 
 /** What the meadow and the land beyond hold besides those bricks, which belong to the plot. */
-private val COUNTRY = listOf("country", "meadow", "wall", "tufts", "hedges")
+internal val COUNTRY = listOf("country", "meadow", "wall", "tufts", "hedges")
 private val FIELDS = listOf("country", "meadow")
 
 /** Where this is in [range]: 0 before it and 1 after it, with soft ends. */

@@ -111,6 +111,12 @@ object Visit {
     val tableStands
         get() = table?.stands == true
 
+    /**
+     * From the press on the button until the garden stands around the player, or does not open after all. Whatever holds
+     * up a frame and is not needed on the way waits for its end: sounds, and the finest picture of the lawn.
+     */
+    @Volatile var onTheWay = false
+
     /** Every model, for as long as the app runs. The table and the garden take their copies from here. */
     val models by lazy { Models() }
 
@@ -171,13 +177,12 @@ object Visit {
     /** The full-size garden, made ready while the table is still on show. */
     private var ready: InsideScene? = null
 
-    /** When the player asked for the garden, to write down how long it took. */
-    var steps = Steps("stepping in")
+    /** Begins with the press that asks for the garden, or for the table: to write down how long each step took, and its longest frame. */
+    var steps = Steps("stepping in", frames = true)
 
     private val oneAtATime = Mutex()
 
     suspend fun prepare(context: Context) {
-        steps = Steps("stepping in")
         oneAtATime.withLock {
             if (ready?.let(::suits) != true) make(context)
             ready?.awaited = true
@@ -330,6 +335,7 @@ class LaunchActivity : SpatialLaunchActivity() {
         // Whoever opens the app gets the table, whatever was left open.
         Visit.inside = false
         Visit.arrived = false
+        Visit.onTheWay = false
     }
 }
 
@@ -400,6 +406,8 @@ private fun Table() {
     fun stepInside(toBed: String? = null) {
         if (opening) return
         opening = true
+        Visit.onTheWay = true
+        Visit.steps = Steps("stepping in", frames = true)
         Visit.toBed = toBed
         me.again = null
         // By the time it has failed, nobody may know any more where it led.
@@ -409,10 +417,12 @@ private fun Table() {
             try {
                 // The table answers the press first: see [GardenLooksForward]. Hidden, it has no frames.
                 withTimeoutOrNull(FIRST_ANSWER) { repeat(2) { withFrameNanos {} } }
+                Visit.steps.done("the table has answered")
                 Visit.prepare(app)
                 if (!Visit.tour.calledOff) {
                     val answer = navigator.openStage(GARDEN, Visit.style)
                     if (answer is OpenStageResult.Allowed) {
+                        Visit.steps.done("the stage may open")
                         // As a rule this table closes now. If the stage goes first, or never comes, the way in is open again.
                         withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.inside }.first { it } }
                         snapshotFlow { Visit.inside }.first { !it }
@@ -434,6 +444,7 @@ private fun Table() {
             val missed = Visit.table === me && !Visit.arrived && !Visit.game.touring && !Visit.tour.calledOff
             Visit.tour.steppedBack()
             opening = false
+            Visit.onTheWay = false
             if (missed) me.again = WayAgain(toWindow) { if (toWindow) Visit.lookOut() else stepInside(toBed) }
         }
     }
@@ -442,7 +453,11 @@ private fun Table() {
     }
     DisposableEffect(Unit) {
         Visit.table = me
-        onDispose { goes() }
+        onDispose {
+            goes()
+            // Closed before there was a stage: then nobody else ends the way in.
+            if (!Visit.inside) Visit.onTheWay = false
+        }
     }
     LaunchedEffect(Unit) {
         // Once the player has settled down, all that the full-size garden needs comes in quietly.
@@ -465,6 +480,8 @@ private fun Table() {
         }
         Visit.models.fetchQuietly(listOf(MEADOW), ::notNow)
         while (Memory.short) delay(1000)
+        // Whoever paints the lawn has a picture to unpack first. That need not wait for the press.
+        Visit.later { Visit.lawn.keeper(app) }
         SkyDome.fetchPictures(app)
         launch {
             // Who comes late finds the garden anyway: see [InsideScene.decorate].
@@ -540,7 +557,9 @@ private fun Inside() {
     val atWindow = remember { Visit.atWindow }
     DisposableEffect(Unit) {
         Visit.inside = true
+        Visit.steps.done("the stage is built")
         onDispose {
+            Visit.onTheWay = false
             if (Visit.atWindow === atWindow) Visit.turnToWindow(false)
             Visit.arrived = false
             Visit.shrinking = false
@@ -603,7 +622,7 @@ private fun Inside() {
             Visit.shrinking = true
             // The table that comes gets the garden of the game ready again.
             if (Visit.atWindow === atWindow) Visit.turnToWindow(false)
-            Visit.steps = Steps("going back")
+            Visit.steps = Steps("going back", frames = true)
             // The table that opens now must not close at once, as the last one did. It takes a while to be built.
             Visit.arrived = false
             try {
