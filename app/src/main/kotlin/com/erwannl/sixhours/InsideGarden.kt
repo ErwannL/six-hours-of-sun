@@ -551,16 +551,16 @@ private fun BedSign(game: Game, id: String, spot: Spot) {
     ) {
         Sketch(drawingOf(crop), Modifier.size(72.dp))
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Words("${crop.label}: ${crop.wish}", 24, weight = FontWeight.Bold, book = true)
+            Words("${crop.label}: ${crop.wish}", 26, weight = FontWeight.Bold, book = true)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words(if (secret) "? h" else "$soFar h so far", 28, color = if (lit) BrassInk else Night, weight = FontWeight.Bold)
-                Words(behind ?: if (lit) "in the sun now" else "in the shade now", 20, color = if (lit) BrassInk else Night)
+                Words(behind ?: if (lit) "now in sun" else "now in shade", 24, color = if (lit) BrassInk else Night)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (secret) Words("Play the day to count", 22, color = InkSoft, weight = FontWeight.Bold)
+                if (secret) Words("Play the day to count", 24, color = InkSoft, weight = FontWeight.Bold)
                 else {
-                    Words("${oneDigit(day.hours)} h in the whole day", 22, color = mood.color, weight = FontWeight.Bold)
-                    MoodWords(mood, 22)
+                    Words("${oneDigit(day.hours)} h in all", 24, color = mood.color, weight = FontWeight.Bold)
+                    MoodWords(mood, 24)
                 }
             }
         }
