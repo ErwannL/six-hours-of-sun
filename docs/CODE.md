@@ -24,7 +24,8 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `UiSeat.kt` | The garden where the player wants shade too. The rule is in `Seat.kt` in core |
 | `Pools.kt` | The light of a day on the lawn, while something is in hand |
 | `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
-| `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from |
+| `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from. How plants hold themselves is in `Leaves.kt` in core |
+| `TheCat.kt` | The shape of the father's old cat. His mind is `OldCat.kt` in core, with the lawn as he knows it in `CatGround.kt` and his poses in `CatPose.kt` |
 | `ShadeSense.kt`, `Haptics.kt` | A shadow that is heard when it comes, and the ticks of a controller |
 | `WindowGarden.kt`, `WindowScene.kt` | The last scene: what the player does, and what is shown. Its days are in `LastScene.kt` in core |
 | `ShadowGarden.kt`, `UiShadow.kt` | What comes after it: his things behind the house, and the card that leads there. The hours, the wall and the finding are in `HisShadow.kt` in core |
