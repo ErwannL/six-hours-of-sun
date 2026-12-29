@@ -120,6 +120,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) {
         steps.done("first frame")
         // Which plants come first depends on it.
+        scene.showFares(game.faresNow)
         scene.showHappy(game.happyNow)
         scene.load(game.garden.things, game.level.place)
         steps.done("tray and lawn")
@@ -205,8 +206,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             page.shown(true, 0.7f + 0.3f * part * (2 - part))
         }
     }
-    // Once for each garden: whoever sleeps is not woken because the table turns.
-    LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveBeds(game.tableTurn) } }
+    // Once for each garden: whoever is on its way is not sent back because the table turns.
+    LaunchedEffect(Unit) { snapshotFlow { game.levelIndex }.collect { scene.giveWalk(game.tableTurn) } }
     LaunchedEffect(Unit) {
         // A solved garden: the next one can be on its way while the player looks around.
         snapshotFlow { LEVELS.getOrNull(game.levelIndex + 1)?.takeIf { game.solved && !game.visiting } }
@@ -261,6 +262,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) {
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
+    LaunchedEffect(Unit) { snapshotFlow { game.faresNow }.collect { scene.showFares(it) } }
     LaunchedEffect(Unit) { paintLawn(game, scene, Visit.lawn.onTable(context)) { painted = true } }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
@@ -269,6 +271,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             // After a pause, life goes on from where it stopped.
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             game.readHour(seconds.toDouble(), pages = !game.holding)
+            if (standing == game.levelIndex) scene.keepCat(game)
             scene.tick(seconds)
             thieves.tick(seconds)
             // While the hand of light has something to show, the sparks wait.

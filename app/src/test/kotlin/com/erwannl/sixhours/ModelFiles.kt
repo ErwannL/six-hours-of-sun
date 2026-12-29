@@ -3,6 +3,7 @@ package com.erwannl.sixhours
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import sixhours.CatBody
 import sixhours.Kind
 import sixhours.Thing
 
@@ -75,6 +76,13 @@ class ModelFile(name: String) {
     companion object {
         const val ANY = ""
     }
+}
+
+/** What there is to draw of the cat at one time: he has one body of four, and only when he stands does he need legs. The heaviest way he can be. */
+fun ModelFile.shownOfCat(): List<Part> {
+    val (bodies, rest) = parts.partition { it.name in CatBody.entries.map { body -> body.name.lowercase() } }
+    val always = rest.filter { !it.name.startsWith("leg_") && it.name != "asleep" }
+    return bodies.map { body -> always + body + rest.filter { it.name.startsWith("leg_") && body.name == "stand" } }.maxBy { all -> all.sumOf { it.triangles } }
 }
 
 /** Width times height, from the frame header of a JPEG. */

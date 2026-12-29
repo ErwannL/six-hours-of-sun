@@ -26,7 +26,7 @@ val TRUE_SIZE = Sizes(robin = 1f, bee = 1f, cat = 1f, hedgehog = 1f)
 private const val BEES = 3
 
 /**
- * Those who live in the garden: a robin, bees, a cat and a hedgehog, the same on the table and at full size.
+ * Those who live in the garden: a robin, bees, the cat and a hedgehog, the same on the table and at full size.
  * All places are in garden metres. They only look: none of them can be pinched, and none is known to the rules.
  */
 class Animals(private val models: Models, private val sizes: Sizes) {
@@ -35,7 +35,7 @@ class Animals(private val models: Models, private val sizes: Sizes) {
         private set
 
     private var bees = listOf<Bee>()
-    private var cat: Entity? = null
+    val cat = TheCat(sizes.cat)
     private var hedgehog: Hedgehog? = null
 
     /** So many bees come. The others fly home. */
@@ -43,7 +43,6 @@ class Animals(private val models: Models, private val sizes: Sizes) {
 
     private var blooming = listOf<Thing>()
     private var dusk = false
-    private var bed: Pair<Vec, Float>? = null
     private var walk: Pair<Vec, Vec>? = null
     private var time = 0f
 
@@ -57,20 +56,9 @@ class Animals(private val models: Models, private val sizes: Sizes) {
             }
         between()
         if (!entity.valid) return
-        cat = models.find("cat")?.also { entity.addChild(it.shadows().apply { enabled = false }) }
+        cat.load(models)?.let(entity::addChild)
         hedgehog = models.find("hedgehog")?.let { Hedgehog(it, sizes.hedgehog) }?.also { entity.addChild(it.entity.shadows()) }
-        bed?.let { (at, turn) -> sleepAt(at, turn) }
         walk?.let { (from, to) -> walkAlong(from, to) }
-    }
-
-    /** Where the cat sleeps, and which way it lies. */
-    fun sleepAt(at: Vec, degrees: Float) {
-        bed = at to degrees
-        cat?.apply {
-            position = at.metres()
-            quaternion = aboutY(degrees)
-            enabled = true
-        }
     }
 
     /** Where the hedgehog goes to and fro in the evening. */
@@ -94,8 +82,7 @@ class Animals(private val models: Models, private val sizes: Sizes) {
         // Bees are home before the dew falls.
         bees.forEachIndexed { i, it -> it.tick(seconds, time, if (dusk || i >= most) emptyList() else blooming) }
         hedgehog?.tick(seconds, time, dusk)
-        // Asleep: only the breath moves it.
-        cat?.takeIf { bed != null }?.scale = Vector3(1f, 1f + 0.02f * sin(time * 1.5f), 1f) * sizes.cat
+        cat.tick(seconds)
     }
 }
 

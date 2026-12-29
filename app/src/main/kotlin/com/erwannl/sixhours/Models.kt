@@ -26,9 +26,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.Crop
 import sixhours.Kind
+import sixhours.Leaves
 import sixhours.Place
 import sixhours.Style
 import sixhours.Thing
+import sixhours.looks
 
 /** How long each step of something takes, in the log: a run on a headset then shows where the time goes. */
 class Steps(private val what: String, private val frames: Boolean = false) {
@@ -258,11 +260,14 @@ fun Models.leaveNoLand() = names.filter { it.startsWith(LAND) }.forEach(::forget
 val Crop.model
     get() = name.lowercase()
 
-/** The files that make up [thing]. Of a bed only what it shows first, if it is known whether it is [happy]. */
-fun modelsOf(thing: Thing, place: Place, happy: Boolean? = null) =
+/** The file that shows it with this [look]. Most crops only know one way to fare badly. */
+fun Crop.modelOf(look: Leaves) = model + if (look == Leaves.WELL) "" else if (look == Leaves.DRY && Leaves.PALE in looks) "_dry" else "_sad"
+
+/** The files that make up [thing]. Of a bed only what it shows first, if its [look] is known. */
+fun modelsOf(thing: Thing, place: Place, look: Leaves? = null) =
     when (thing.kind) {
         Kind.HOUSE -> listOf(place.house)
-        Kind.BED -> thing.crop!!.model.let { well -> listOf("bed") + listOf(well, "${well}_sad").filterIndexed { i, _ -> happy == null || happy == (i == 0) } }
+        Kind.BED -> listOf("bed") + (look?.let(::listOf) ?: thing.crop!!.looks).map(thing.crop!!::modelOf)
         else -> listOf(thing.kind.name.lowercase())
     }
 

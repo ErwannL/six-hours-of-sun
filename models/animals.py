@@ -115,52 +115,6 @@ def robin():
     return split(ob, [("body", (0, 0, 0)), ("wing_left", (-0.034, -0.01, 0.084)), ("wing_right", (0.034, -0.01, 0.084)), ("head", (0, -0.035, 0.096))])
 
 
-def cat():
-    """A ginger cat asleep in a ring, 0.45 m across."""
-    p = Paint("ginger")
-    # Stripes run across the back, all the way round the ring.
-    split_ = p.node("ShaderNodeSeparateXYZ")
-    p.put(split_.inputs[0], p.at)
-    fur = p.noise(40, 7, 0.7)
-    around = p.math("ARCTAN2", split_.outputs[1], split_.outputs[0])
-    stripe = p.math("SINE", p.math("ADD", p.math("MULTIPLY", around, 15), p.math("MULTIPLY", p.noise(9), 7)))
-    base = p.mix(p.ramp(stripe, (0.35, "#000000"), (0.75, "#D0D0D0")), "#E79A4B", "#B25A1E")
-    white = p.node("ShaderNodeVectorMath", operation="DISTANCE")
-    p.put(white.inputs[0], p.at)
-    white.inputs[1].default_value = (0.02, -0.215, 0.055)
-    base = p.mix(p.ramp(p.math("ADD", white.outputs["Value"], p.math("MULTIPLY", fur, 0.03)), (0.062, "#FFFFFF"), (0.078, "#000000")), base, "#FBF3E6")
-    base = p.mix(0.35, base, p.ramp(fur, (0.3, "#8A6E58"), (0.65, "#FFFFFF")), "MULTIPLY")
-    ginger = p.done(base, 0.95, fur, 0.004)
-    balls = []
-    # The back, from the shoulders round to the hips.
-    for i in range(9):
-        a = math.radians(-35 + i * 27)
-        r, thick = 0.105, 0.075 + 0.02 * math.sin(math.pi * i / 8)
-        balls.append(((r * math.cos(a), r * math.sin(a), thick * 0.92), (thick, thick, thick * 0.95), None))
-    balls.append(((-0.13, -0.03, 0.075), (0.085, 0.1, 0.08), None))
-    balls.append(((0, 0, 0.045), (0.09, 0.09, 0.045), None))
-    # The head lies on the paws.
-    balls += [((0.045, -0.135, 0.088), (0.062, 0.058, 0.052), None), ((0.03, -0.18, 0.07), (0.032, 0.03, 0.024), None), ((0.1, -0.1, 0.07), (0.05, 0.05, 0.05), None)]
-    balls += [((0.03, -0.17, 0.025), (0.08, 0.03, 0.022), tilt(-12, "Z"))]
-    # The tail comes round to the nose.
-    for i in range(10):
-        a = math.radians(195 + i * 9.5)
-        balls.append(((0.2 * math.cos(a), 0.2 * math.sin(a), 0.026), (0.026, 0.026, 0.024), None))
-    body = melt(balls, ginger, 2300, 0.009, 4)
-    parts = [body]
-    pink, dark = plain("#E58E86", 0.6, name="nose"), plain("#3A2216", 0.8, name="lid")
-    for s in (-1, 1):
-        ear = solid([(-0.022, 0, 0), (0.022, 0, 0), (0, 0.004, 0.044), (0, 0.016, 0.004)], [(0, 1, 2), (1, 3, 2), (3, 0, 2)], ginger)
-        ear.matrix_world = Matrix.Translation((0.045 + s * 0.036, -0.122, 0.122)) @ Matrix.Rotation(s * 0.4, 4, "Y")
-        inner = solid([(-0.014, -0.002, 0.003), (0.014, -0.002, 0.003), (0, 0.002, 0.034)], [(0, 1, 2)], pink)
-        inner.matrix_world = ear.matrix_world.copy()
-        # Shut eyes are two happy lines.
-        arc = [(0.045 + s * 0.026 + 0.011 * math.cos(math.pi * k / 4), -0.187 + 0.004 * abs(k - 2), 0.092 - 0.004 * math.sin(math.pi * k / 4)) for k in range(5)]
-        parts += [ear, inner, tube(arc, [0.0022] * 5, dark, 4)]
-    parts.append(lathe([(0.007, 0), (0.0045, 0.004)], (0.03, -0.2085, 0.077), pink, 6, tilt(80)))
-    return [bake(join(parts, "cat"), 512, reach=0.15)]
-
-
 def hedgehog():
     """0.24 m long, all spikes and a wet nose."""
     skin = coat("#B08E68", ((0, -0.15, 0.03), 0.07, "#DCC19B", 0.05), name="hedgehog", scale=70)

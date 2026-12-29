@@ -343,6 +343,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             game.readHour(seconds.toDouble(), pages = !holding && !game.holding && !chair.held)
+            scene.keepCat(game, sunHeld = holding)
             scene.tick(seconds)
             thieves.tick(seconds)
             chair.tick(seconds)
@@ -374,6 +375,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         if (seat.bed == CHAIR) scope.launch { chair.satDown { sounds.play(Sound.HAPPY, chair.foot.metres()) } } else playing = true
     }) }
     LaunchedEffect(Unit) { snapshotFlow { game.happyNow }.drop(1).collect { scene.showHappy(it) } }
+    LaunchedEffect(Unit) { snapshotFlow { game.faresNow }.collect { scene.showFares(it) } }
     LaunchedEffect(Unit) {
         // In a garden without numbers, the evening tells whoever sits in a bed how it fares. It does not matter who moved the sun.
         snapshotFlow { seat.bed?.takeIf { seat.still && !leaving && Visit.inside && game.evening } }

@@ -149,7 +149,7 @@ object Visit {
             return
         }
         warm = true
-        models.startTable(game.garden.things, game.level.place, game.happyNow)
+        models.startTable(game.garden.things, game.level.place, game.faresNow)
         val garden = game.garden
         val sun = game.sun
         later { lawn.onTable(context) }

@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 import sixhours.ARM_PIECES
 import sixhours.Kind
+import sixhours.looks
 import sixhours.LEVELS
 import sixhours.arrival
 import sixhours.Flight
@@ -26,8 +27,8 @@ class InsideCostTest {
                 level.garden.things.sumOf {
                     when (it.kind) {
                         Kind.HOUSE -> triangles(level.place.house)
-                        // The heavier of the two: a bed in bloom.
-                        Kind.BED -> triangles("bed") + maxOf(triangles(it.crop!!.model), triangles("${it.crop!!.model}_sad"))
+                        // The heaviest of its moods.
+                        Kind.BED -> triangles("bed") + it.crop!!.looks.maxOf { look -> triangles(it.crop!!.modelOf(look)) }
                         else -> triangles(it.kind.name.lowercase())
                     }
                 }
@@ -37,7 +38,7 @@ class InsideCostTest {
             // Never drawn itself, but it throws a shadow. Its arms hang, or others move in their place.
             val arms = ModelFile(PLAYER).parts.filter { it.name.startsWith("arm_") }.sumOf { it.triangles }
             val player = triangles(PLAYER) - arms + maxOf(arms, 2 * ARM_PIECES * triangles(ARM_PIECE))
-            val animals = triangles("robin") + 3 * triangles("bee") + triangles("cat") + triangles("hedgehog")
+            val animals = triangles("robin") + 3 * triangles("bee") + ModelFile("cat").shownOfCat().sumOf { it.triangles } + triangles("hedgehog")
             // The meadow that spreads while the garden grows is gone when all the rest is there.
             val around = ModelFile(MEADOW).atRest + triangles(level.place.country)
             // Of what grows at the feet of things only that is shown which has one.
