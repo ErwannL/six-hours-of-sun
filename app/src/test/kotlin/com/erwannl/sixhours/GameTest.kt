@@ -9,6 +9,8 @@ import sixhours.LEVELS
 import sixhours.OWN_START
 import sixhours.Progress
 import sixhours.Sun
+import sixhours.arrival
+import sixhours.leavesRoom
 import sixhours.save
 import kotlin.math.hypot
 import kotlin.test.Test
@@ -413,6 +415,18 @@ class GameTest {
         assertTrue(game.solved)
         assertNull(game.hint)
         assertNull(game.hintPlace)
+    }
+
+    @Test
+    fun `nobody who stands where the hint wants its thing is shown that place`() {
+        val game = Game().apply { open(2) }
+        runBlocking { game.hint() }
+        game.showPlace()
+        val there = game.hintPlace!!
+        val near = game.level.arrival(game.garden, game.sun, 15.0)
+        assertFalse(there.leavesRoom(near) || game.landing(there.id, there.x, there.z, near).free)
+        assertNull(game.hintPlace(near))
+        assertEquals(there, game.hintPlace(game.level.arrival(game.garden, game.sun, 10.0)))
     }
 
     @Test

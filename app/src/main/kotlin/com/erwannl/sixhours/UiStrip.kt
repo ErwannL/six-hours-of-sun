@@ -50,7 +50,7 @@ fun Control(game: Game, spot: Spot, chair: ChairInside, hands: PlayersHands, pla
             derivedStateOf {
                 // All signs are green, and yet it is not solved: that is about the other date.
                 val other = game.level.seasons.firstOrNull { it != game.season && !game.own && !game.solved && game.happyNow.size == game.garden.beds.size }
-                chair.words() ?: HAND_STEALS.takeIf { hands.bed != null } ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else game.dayOnStrip() ?: ruleOnStrip(game.level.nap, game.hour), first = game.uncounted, lookDown = hands.mayAsk, hinted = game.hintPlace?.takeIf { !game.guarded(it.id) } != null)
+                chair.words() ?: HAND_STEALS.takeIf { hands.bed != null } ?: MOVE_IT.takeIf { game.hintPlace != null && game.hintPlace(spot) == null } ?: stripWords(game.solved, other?.label, game.garden.things, spot.wayToSun(game.sun.direction(game.hour)), rule = if (game.level.seat == spot) seatOnStrip(game.seatShaded, game.hour) else game.dayOnStrip() ?: ruleOnStrip(game.level.nap, game.hour), first = game.uncounted, lookDown = hands.mayAsk, hinted = game.hintPlace?.takeIf { !game.guarded(it.id) } != null)
             }
         }
         Box(Modifier.fillMaxWidth().height(high.words.dp), contentAlignment = Alignment.Center) {

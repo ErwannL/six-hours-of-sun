@@ -342,7 +342,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         // The first one stands here already, unless it was changed just now.
         snapshotFlow { game.garden }.collect { scene.place(it) }
     }
-    LaunchedEffect(Unit) { snapshotFlow { game.hintPlace }.collectLatest(scene::showHint) }
+    LaunchedEffect(Unit) { snapshotFlow { game.hintPlace(spot) }.collectLatest(scene::showHint) }
     LaunchedEffect(Unit) { snapshotFlow { game.sun }.drop(1).collect(scene::turnTo) }
     LaunchedEffect(Unit) { thieves.follow() }
     LaunchedEffect(Unit) { chair.follow() }

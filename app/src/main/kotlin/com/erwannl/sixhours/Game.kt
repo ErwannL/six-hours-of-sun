@@ -462,6 +462,9 @@ class Game {
     val hintPlace: Thing?
         get() = hint?.takeIf { placeShown }?.let { hint -> garden.things.firstOrNull { it.id == hint.thingId }?.copy(x = hint.x, z = hint.z, turned = hint.turned) }
 
+    /** The same for a player who stands in the garden at [spot]. Not where they stand themselves: there it could not be put. */
+    fun hintPlace(spot: Spot) = hintPlace?.takeIf { it.leavesRoom(spot) }
+
     fun clearHint() = hintIs(null)
 
     fun showPlace() {
