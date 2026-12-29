@@ -77,6 +77,20 @@ class RulesTest {
     }
 
     @Test
+    fun `from where the player stands first, the mint can be put right, and the tomatoes only from the table`() {
+        val garden = byEye.garden
+        val sun = Sun(byEye.place.latitude, byEye.seasons[0].dayOfYear)
+        val spot = garden.standingSpot(sun)
+        fun placesInView(id: String) =
+            (-20..20).flatMap { x -> (-20..20).map { z -> garden.landing(id, x / 4.0, z / 4.0) } }
+                .filter { it.free && it.thing.leavesRoom(spot) }.map { it.thing }.distinct()
+                .count { garden.move(id, it.x, it.z).let { next -> next.behind(spot, it) == null && BedDay(next, it, sun).hours in it.crop!!.hours } }
+        assertTrue(placesInView("mint") > 100)
+        // The house stands before every good place: this is why the page sends whoever sat in a wrong one to the table.
+        assertEquals(0, placesInView("tomato"))
+    }
+
+    @Test
     fun `a wrong day counts once for each place, and not where the bed was found`() {
         val start = byEye.garden
         val found = start["tomato"]

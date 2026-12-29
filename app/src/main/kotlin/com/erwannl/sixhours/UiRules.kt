@@ -68,6 +68,9 @@ internal fun Game.dayOnStrip(): String? {
 internal const val ONLY_SHADOWS = "From here you see only shadows. Sit in a bed for a day, or ask for hints."
 internal const val ALL_IN_PLACE = "All is in place. Sit in each bed for more stars, or press Play for one."
 
+/** What to do about a wrong place: the good ones may lie behind the house, and only the table shows the whole garden. */
+internal const val MOVE_IT = "Move it at the table, and return"
+
 /** What a day in the place of a bed has shown, in few words. */
 internal val Mood.here
     get() =
@@ -89,7 +92,7 @@ internal fun DayCount.inWords() =
 @Composable
 internal fun EveningInBed(game: Game, mood: Mood) {
     Words(mood.here, 24, color = mood.color, weight = FontWeight.Bold)
-    val next = if (game.solved) "All happy! $GARDENER has written" else if (mood == Mood.HAPPY) game.dayOnStrip() else "Stand up and move the bed"
+    val next = if (game.solved) "All happy! $GARDENER has written" else if (mood == Mood.HAPPY) game.dayOnStrip() else MOVE_IT
     next?.let { Words(it, 21, color = InkSoft, weight = FontWeight.SemiBold, lines = 2, align = TextAlign.Center) }
 }
 

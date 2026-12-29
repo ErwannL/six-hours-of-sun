@@ -48,7 +48,7 @@ class StripTest {
         for (level in LEVELS) for (hour in listOf(9.0, 14.0, 16.0))
             ruleOnStrip(level.nap, hour)?.let { assertTrue(lines(it) <= 2, it) }
         // In the garden without numbers, for its two beds.
-        for (words in listOf("Spend a day with the tomatoes", "Spend a day with the mint", "The tomatoes want another place", "The mint wants another place")) assertTrue(lines(words) <= 2, words)
+        for (words in listOf(MOVE_IT, "Spend a day with the tomatoes", "Spend a day with the mint", "The tomatoes want another place", "The mint wants another place")) assertTrue(lines(words) <= 2, words)
         val things = LEVELS[0].garden.things
         known()()
         assertEquals("Pull anywhere to move the sun", stripWords(false, null, things, null))
