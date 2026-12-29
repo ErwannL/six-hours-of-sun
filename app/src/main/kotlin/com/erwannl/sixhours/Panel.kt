@@ -2,6 +2,7 @@ package com.erwannl.sixhours
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -61,7 +62,7 @@ val PAGE_WIDTH: Dp = PANEL_WIDTH - PANEL_PAD * 2
 
 /** The page beside the garden. It keeps its size, so that nothing moves away under the player's eyes. */
 @Composable
-fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, onTour: (() -> Unit)? = null, onVisit: (() -> Unit)? = null, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
+fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing? = null, asking: Asking = Asking.NOBODY, onTour: (() -> Unit)? = null, onVisit: (() -> Unit)? = null, onSeeAs: (Thing) -> Unit = {}, onStepInside: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var ownPage by remember { mutableStateOf(OwnPage.BEDS) }
@@ -104,7 +105,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                     FirstLesson(steps, Modifier.weight(1f))
                     return@Column
                 }
-                if (game.own) OwnGardenPages(game, ownPage) { ownPage = it }
+                if (game.own) OwnGardenPages(game, ownPage, asking) { ownPage = it }
                 else {
                     SeasonTabs(game)
                     // The first garden waits for its last step, and nobody is hurried while something is in hand.
@@ -112,7 +113,7 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
                         Solved(game, onSeeAs = { if (!opening) onSeeAs(it) }) { if (game.lastLetterWaits) book = LAST_LETTER else if (game.isLast) picking = true else game.open(game.levelIndex + 1) }
                     } else {
                         Message(game, steps, chosen)
-                        Beds(game) { if (!opening) onSeeAs(it) }
+                        Beds(game, asking) { if (!opening) onSeeAs(it) }
                     }
                 }
                 DayRuler(
@@ -266,9 +267,16 @@ private fun SeasonTab(game: Game, season: Season, modifier: Modifier) {
     }
 }
 
+/** Which bed the player asks about, on the page as on its sign: only of that one the hours are told. */
+class Asking(val bed: () -> String?, val toggle: (String) -> Unit) {
+    companion object {
+        val NOBODY = Asking({ null }, {})
+    }
+}
+
 /** The beds share the room between the message and the ruler, and say as much as fits in it. */
 @Composable
-fun ColumnScope.Beds(game: Game, onSit: (Thing) -> Unit = {}) =
+fun ColumnScope.Beds(game: Game, asking: Asking = Asking.NOBODY, onSit: (Thing) -> Unit = {}) =
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         val beds = game.days.getValue(game.season)
         if (beds.isEmpty()) return@BoxWithConstraints
@@ -280,8 +288,12 @@ fun ColumnScope.Beds(game: Game, onSit: (Thing) -> Unit = {}) =
         val shown = game.dayShown
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             beds.forEach { (bed, day) ->
-                if (game.uncounted) bed.crop?.let { UncountedCard(it, game.fares(bed), Modifier.height(height)) { onSit(bed) } }
-                else BedCard(bed, day, game.sun, shown, { game.hourOnPage }, detail, Modifier.height(height), waits = game.placing)
+                val crop = bed.crop ?: return@forEach
+                val asked = asking.bed() == bed.id
+                val ask = { asking.toggle(bed.id) }
+                if (game.uncounted) UncountedCard(crop, game.fares(bed), Modifier.height(height).clickable(onClick = ask), asked) { onSit(bed) }
+                else if (!asked) QuietCard(crop, Mood.of(crop, day.hours).takeUnless { game.placing }, detail, Modifier.height(height), ask)
+                else BedCard(bed, day, game.sun, shown, { game.hourOnPage }, detail, Modifier.height(height), waits = game.placing, onAsk = ask)
             }
             if (game.level.seat != null) SeatCard(game.seatShaded.takeUnless { game.placing }, Modifier.height(height))
         }

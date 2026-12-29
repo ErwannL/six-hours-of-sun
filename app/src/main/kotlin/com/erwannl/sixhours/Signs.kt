@@ -43,6 +43,7 @@ import sixhours.Garden
 import sixhours.METRE_ON_TABLE
 import sixhours.SIGN
 import sixhours.Stand
+import sixhours.Thing
 import sixhours.Vec
 import sixhours.lookingAt
 import sixhours.signHeight
@@ -163,11 +164,11 @@ private val Thirsty = Color(0xFFB4532A)
 private const val ROUND = 12f
 
 /**
- * The face of a sign. The green band outside is what the plants ask for. The ring fills with the sun
+ * The face of a sign: the plant and one word for how it fares. For whoever [asks] about the bed it is a clock of light. The green band outside is what the plants ask for. The ring fills with the sun
  * they have had since the morning, and in pale what the rest of the day still brings.
  */
 @Composable
-fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {}) {
+fun SignFace(game: Game, sign: BedSign, width: Dp, asks: () -> Boolean = { true }, onPress: (String) -> Unit = {}) {
     val id = sign.bed
     val today by remember(id) {
         derivedStateOf { game.days.getValue(game.season).firstOrNull { it.first.id == id } }
@@ -180,6 +181,7 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
         val happy = day.hours in wish
         val secret = game.uncounted
         val fares = if (secret) game.fares(bed) else null
+        if (!asks()) return@Box QuietFace(bed, if (secret) fares else Mood.of(bed.crop!!, day.hours).takeUnless { game.placing }, unknown = secret && !game.placing, width) { onPress(bed.id) }
         Canvas(Modifier.fillMaxSize().clip(CircleShape).clickable(onClickLabel = "Show its light") { onPress(bed.id) }) {
             val w = size.width
             drawCircle(Rim)
@@ -206,6 +208,26 @@ fun SignFace(game: Game, sign: BedSign, width: Dp, onPress: (String) -> Unit = {
             maxLines = 1,
         )
     }
+}
+
+/** What a sign says unasked: which plant this is, and in one word how it fares, in green or in rust. Nothing of that while something is carried. */
+@Composable
+private fun QuietFace(bed: Thing, mood: Mood?, unknown: Boolean, width: Dp, onPress: () -> Unit) {
+    Canvas(Modifier.fillMaxSize().clip(CircleShape).clickable(onClickLabel = "Show its light", onClick = onPress)) {
+        drawCircle(Rim)
+        drawCircle(Enamel, size.width * 0.475f)
+        if (mood != null) drawCircle(if (mood == Mood.HAPPY) Wish else Thirsty, size.width * 0.435f, style = Stroke(size.width * 0.035f))
+    }
+    val said = mood?.words ?: if (unknown) "?" else ""
+    Sketch(drawingOf(bed.crop!!), Modifier.offset(y = if (said.isEmpty()) 0.dp else width * -0.13f).size(width * if (said.isEmpty()) 0.56f else 0.44f))
+    Text(
+        said,
+        modifier = Modifier.offset(y = width * 0.21f),
+        color = if (mood == null) Print else if (mood == Mood.HAPPY) Wish else Thirsty,
+        fontSize = (width.value * 0.155f).sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+    )
 }
 
 /** Part of the ring, from noon on the clock face, between two numbers of hours. */

@@ -23,6 +23,24 @@ class RayWatchTest {
     }
 
     @Test
+    fun `hours are told of a bed that was asked, and not of one that was only taken`() {
+        assertNull(watch.figures)
+        watch.held("tomato")
+        assertNotNull(watch.thieves)
+        assertNull(watch.figures)
+        // A tap on its sign after that asks, and does not only put the rays away.
+        watch.toggle("tomato")
+        assertEquals("tomato", watch.figures)
+        watch.held("tomato")
+        assertEquals("tomato", watch.figures)
+        repeat(30) { watch.tick(1f) }
+        assertNull(watch.figures)
+        watch.show("tomato")
+        game.open(4)
+        assertNull(watch.figures)
+    }
+
+    @Test
     fun `the rays go when nobody does anything but not while the sun is moved`() {
         watch.show("tomato")
         repeat(30) {
