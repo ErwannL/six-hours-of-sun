@@ -96,7 +96,7 @@ The branch names are local. The commits of the first two tables are in the histo
 
 **4. Checks.** `tools/check.sh` runs what a machine can decide:
 
-- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`, 358 after the review of the fourth round, 440 after the fifth, 501 now.
+- **Tests** of the sun, the shadows, the rules and the game: 265 at commit `3fe2049`, 358 after the review of the fourth round, 440 after the fifth, 540 now.
 - **The solver.** Every garden must be solvable in the number of moves we promise, and not clearly easier than the one before.
 - **The build.**
 - **The models.** `models/check.py` compares the shadow of each house, shed, fence and tree with the shadow the rules count. Above the limit, the check fails. Faces that may flicker only give a warning, and some models still have a few.
