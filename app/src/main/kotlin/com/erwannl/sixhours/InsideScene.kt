@@ -1439,7 +1439,7 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     fun keepCat(game: Game, sunHeld: Boolean) = animals.cat.live(game, eyesInGarden().first, stands = true, sunHeld)
 
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
-    fun tick(seconds: Float) = meter.frame(pulled = sunMoves) { live(seconds) }
+    fun tick(seconds: Float) = meter.frame(pulled = sunMoves) { if (!apart) live(seconds) }
 
     private val meter = FrameMeter("stage", root)
 
@@ -1539,6 +1539,21 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
     /** Whether nobody wants it any more. */
     var closed = false
         private set
+
+    /** Whether its models go already. */
+    private var apart = false
+
+    /** Nobody sees it any more: its models go one by one, so that [close] has little left to do. From here on nothing moves in it. */
+    suspend fun takeApart() {
+        apart = true
+        val steps = Steps("the full-size garden goes")
+        for (it in pieces.mapNotNull { it.shown } + props.map { it.second } + country) {
+            breathe()
+            if (closed) return
+            if (it.valid) it.destroy(true)
+        }
+        steps.done("taken apart")
+    }
 
     /** Leaves nothing of this visit behind: the next one makes its own. */
     fun close() {

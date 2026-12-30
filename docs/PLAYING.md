@@ -7,6 +7,7 @@ Everything the game does, for whoever wants to know more than the [README](../RE
 - **The box.** The garden on the table stands in an old seed box. When the game starts, the box is there first, closed, and the sun goes up its
   rail. Once the whole garden is ready, the lid opens and everything rises together with its shade: about two and a half seconds the first time, one
   second later on. Take anything, and it is open at once, or as soon as it is ready.
+  When you go to another garden, the old one sinks into the lawn at once and the page turns blank. The new garden and its page come together.
 - **The sun.** Drag it along its rail of brass, which has a mark for each hour. It carries the hour.
 - **Your room.** At noon it is as it is. Towards evening amber light spreads behind the table, and when the sun touches the horizon that part of your room
   sinks into blue dusk: stars come out, the windows of the house shine on the grass, and fireflies are about. Pull the sun back, and the room is clear again. The armchair

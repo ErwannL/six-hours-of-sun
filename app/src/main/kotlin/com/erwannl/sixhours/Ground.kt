@@ -43,10 +43,14 @@ class Lawn(turf: Bitmap) {
         return picture(dots(map, garden, dots), dots)
     }
 
+    /** The lawn on the day of [sun] with nothing on it, for as long as one garden makes room for the next. */
+    fun paintBare(sun: Sun): Bitmap = picture(open(sun), TABLE_DOTS)
+
+    private fun open(sun: Sun) = Garden(emptyList()).let { dots(SunMap(it, sun), it, TABLE_DOTS) }
+
     /** The same lawn on the day of [sun], from the first without anything that shades it to the last with all of it. */
     fun paintShade(map: SunMap, garden: Garden, sun: Sun): List<Bitmap> {
-        val bare = Garden(emptyList())
-        val open = dots(SunMap(bare, sun), bare, TABLE_DOTS)
+        val open = open(sun)
         val shaded = dots(map, garden, TABLE_DOTS)
         return List(SHADES) { picture(between(open, shaded, it / (SHADES - 1f)), TABLE_DOTS) }
     }

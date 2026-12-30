@@ -20,6 +20,7 @@ class Unboxing(private val lid: BoxLid? = null, private val rise: Double = lid?.
     private val said = mutableSetOf<Unboxed>()
     private var waited = 0.0
     private var up = 0.0
+    private var opened = 0.0
     private var wanted = false
 
     fun has(step: Unboxed) = step in said
@@ -60,6 +61,7 @@ class Unboxing(private val lid: BoxLid? = null, private val rise: Double = lid?.
         if (wanted && mayOpen) lid?.hurry()
         lid?.tick(seconds, mayOpen)
         if (mayOpen && lid?.closed != true) say(Unboxed.OPENS)
+        if (has(Unboxed.OPENS)) opened += seconds
         if (!has(Unboxed.ALL) || lid?.open == false) return
         up += seconds
         if (up >= rise) say(Unboxed.STANDS)
@@ -67,6 +69,13 @@ class Unboxing(private val lid: BoxLid? = null, private val rise: Double = lid?.
 
     /** Whether somebody may come up who stands [x] metres from the middle and is [wide] to each side. */
     fun clears(x: Double, wide: Double) = has(Unboxed.OPENS) && lid?.clears(x, wide) != false
+
+    /**
+     * How far the lawn has come up, from 0 to 1. Under a lid it lies there already. Without one it rises with the garden:
+     * nobody sees a lawn on which nothing stands.
+     */
+    val lawn
+        get() = if (has(Unboxed.STANDS) || lid != null && has(Unboxed.BOX)) 1.0 else if (!has(Unboxed.OPENS)) 0.0 else softly(opened / rise)
 
     /** How much of the garden's shade lies on the lawn while the least of what casts it has [grown] so far, from 0 to 1. */
     fun shade(grown: Double) = if (has(Unboxed.STANDS)) 1.0 else if (!has(Unboxed.OPENS) || !has(Unboxed.ALL)) 0.0 else grown.coerceIn(0.0, 1.0)

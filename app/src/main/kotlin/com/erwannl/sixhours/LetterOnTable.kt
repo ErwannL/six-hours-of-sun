@@ -198,11 +198,12 @@ class LetterOnTable(room: Entity) {
     fun close() = papers.forEach { if (it.valid) it.close() }
 }
 
-/** The face of the letter: her name while it is folded, and one passage when it is open. */
+/** The face of the letter: her name while it is folded, and one passage when it is open. Empty until it may be [drawn]. */
 @Composable
-fun LetterSheet(letter: LetterOnTable, game: Game, onSeeAs: (Thing) -> Unit) =
+fun LetterSheet(letter: LetterOnTable, game: Game, drawn: Boolean, onSeeAs: (Thing) -> Unit) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
         Box(Modifier.size(WIDE, HIGH)) {
+            if (!drawn) return@Box
             // Drawn before it is seen.
             if (letter.opens || letter.ink > 0f) LetterWriting(letter, game, onSeeAs)
             if (letter.ink == 0f) {

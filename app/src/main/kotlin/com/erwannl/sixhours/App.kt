@@ -167,12 +167,12 @@ object Visit {
 
     private var risen = false
 
-    /** Whether the next table is a first look: the box opens on it, and the sun comes up. */
-    private val opensBox
-        get() = !risen && !shrinking && !tour.wanted && !stepInAtOnce && !game.sun.neverSets
+    /** Whether the box is closed on the next table, and opens once its garden is there. Not for whoever comes back or is in a hurry. */
+    val opensBox
+        get() = !shrinking && !tour.wanted && !stepInAtOnce
 
-    /** The hour of the first sunrise, once for as long as the app runs. None for whoever is in a hurry. */
-    fun sunrise(): Double? = game.sun.sunrise.takeIf { opensBox }.also { risen = true }
+    /** The hour of the first sunrise, once for as long as the app runs. None where it never sets, nor for whoever is in a hurry. */
+    fun sunrise(): Double? = game.sun.sunrise.takeIf { opensBox && !risen && !game.sun.neverSets }.also { risen = true }
 
     /** The first garden as it was in her last summer, for as long as the player is on the way to it or there. See WindowScene.kt. */
     var atWindow: Game? = null
@@ -404,6 +404,9 @@ private const val WAITS_FOR_IT = 2
 
 /** The longest that the way in waits for the table to answer the press, in milliseconds. */
 private const val FIRST_ANSWER = 100L
+
+/** The longest that the stage stays for that, in milliseconds. */
+private const val TAKEN_APART = 2000L
 
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
@@ -644,6 +647,8 @@ private fun Inside() {
         snapshotFlow { Visit.inside }.first { !it }
         // The app can also be opened again while the player stands in the garden. Then its table takes a moment.
         withTimeoutOrNull(TABLE_COMES) { snapshotFlow { Visit.tableStands }.first { it } }
+        // It has melted away by now. Taken apart in one frame, it would hold up the table that has just come.
+        if (returning && atWindow == null) withTimeoutOrNull(TAKEN_APART) { scene?.takeApart() }
         navigator.closeStage()
     }
     LaunchedEffect(Unit) {

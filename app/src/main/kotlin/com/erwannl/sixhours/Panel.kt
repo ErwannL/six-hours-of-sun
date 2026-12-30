@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -132,6 +133,13 @@ fun Panel(game: Game, steps: FirstSteps, opening: Boolean = false, chosen: Thing
         }
     }
 }
+
+/** The page while it is turned: the garden that it is about is not there yet. Nothing can be pressed on it. */
+@Composable
+fun BlankPage() =
+    Box(Modifier.width(PANEL_WIDTH).height(PANEL_HEIGHT).page().onAnyTouch(blocked = { true }) {}, contentAlignment = Alignment.Center) {
+        Sketch(SUN, Modifier.size(96.dp).alpha(NOT_NOW), Brass)
+    }
 
 /** Runs the sun through its day. False if the player took it back, or opened another garden or date. */
 internal suspend fun playTheDay(game: Game): Boolean {

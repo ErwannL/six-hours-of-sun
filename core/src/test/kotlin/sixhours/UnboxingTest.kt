@@ -104,6 +104,30 @@ class UnboxingTest {
         }
 
     @Test
+    fun `without a lid the lawn comes with its garden, and under one it is there`() {
+        with(Table(null)) {
+            look.boxIsThere()
+            repeat(60) { look.tick(FRAME) }
+            assertEquals(0.0, look.lawn)
+            look.allIsThere()
+            val seen = List(45) { look.tick(FRAME).let { look.lawn } }
+            assertTrue(seen.first() < 0.05 && seen.zipWithNext().all { (a, b) -> b >= a })
+            assertEquals(1.0, seen.last())
+        }
+        with(Table(BoxLid(first = false))) {
+            assertEquals(0.0, look.lawn)
+            look.boxIsThere()
+            assertEquals(1.0, look.lawn)
+        }
+        with(Table(null, rise = 0.0)) {
+            look.boxIsThere()
+            assertEquals(0.0, look.lawn)
+            look.allIsThere()
+            assertEquals(1.0, look.lawn)
+        }
+    }
+
+    @Test
     fun `whoever comes back finds everything as it was`() =
         with(Table(null, rise = 0.0)) {
             look.boxIsThere()
