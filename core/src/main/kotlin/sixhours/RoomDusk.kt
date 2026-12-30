@@ -10,8 +10,9 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 // The player's own room takes the hour of the garden: nothing at noon, amber in the evening, and blue once the sun touches
-// the horizon. The volume on the table can draw nothing outside itself, and nobody but a stage may tint the room. So the
-// dusk hangs in the volume, in a bowl behind the garden that is open to the player, and fades out before the volume ends.
+// the horizon. Nobody but a stage may tint the room, so one opens beside the table with the dusk all around: see EveningStage.kt.
+// Without it the dusk hangs in the volume, in a bowl behind the garden that is open to the player, and fades out before the
+// volume ends. The glow low in the sky, the stars and the fireflies are in the volume either way.
 
 /** From this height up, as a sine, there is no evening. In winter, where the sun never gets there, noon counts as high. */
 private const val HIGH_SUN = 0.5
@@ -39,14 +40,41 @@ private val HUES =
         Hue(1.00, DARKEST, Tint(0.078, 0.227, 0.455)),
     )
 
-fun roomLook(evening: Double): RoomLook {
-    if (evening <= HUES.first().from) return RoomLook(HUES.first().veil, 0.0, 0.0, 0.0)
-    val next = HUES.indexOfFirst { evening <= it.from }.let { if (it < 0) HUES.lastIndex else it }
-    val (a, b) = HUES[next - 1] to HUES[next]
+/** What lies over a wall: a [veil] of this colour, as [solid] as that. */
+class Veil(val veil: Tint, val solid: Double)
+
+private fun List<Hue>.at(evening: Double): Veil {
+    if (evening <= first().from) return Veil(first().veil, 0.0)
+    val next = indexOfFirst { evening <= it.from }.let { if (it < 0) lastIndex else it }
+    val (a, b) = this[next - 1] to this[next]
     val part = softly((evening - a.from) / (b.from - a.from))
+    return Veil(a.veil.to(b.veil, part), a.solid + (b.solid - a.solid) * part)
+}
+
+/** All around the player there is a little less of it: whoever gets up has to see where they go. */
+const val ALL_AROUND = 0.85
+
+/**
+ * The bowl on its own, where the room can have no dusk all around. Only a part of a wall lies behind it, and in a bright room
+ * whatever darkens that looks like a stain. So it is thin and light, and goes from amber over rose to a clear blue, never to grey.
+ */
+private val BOWL_HUES =
+    listOf(
+        Hue(0.22, 0.0, Tint(0.965, 0.733, 0.443)),
+        Hue(0.55, 0.20, Tint(0.965, 0.733, 0.443)),
+        Hue(0.75, 0.26, Tint(0.957, 0.624, 0.408)),
+        Hue(0.88, 0.29, Tint(0.800, 0.410, 0.600)),
+        Hue(1.00, 0.36, Tint(0.196, 0.361, 0.784)),
+    )
+
+fun bowlLook(evening: Double): Veil = BOWL_HUES.at(evening)
+
+fun roomLook(evening: Double): RoomLook {
+    val over = HUES.at(evening)
+    if (over.solid == 0.0) return RoomLook(over.veil, 0.0, 0.0, 0.0)
     return RoomLook(
-        a.veil.to(b.veil, part),
-        a.solid + (b.solid - a.solid) * part,
+        over.veil,
+        over.solid,
         softly((evening - 0.30) / 0.45) * (1 - 0.72 * softly((evening - 0.84) / 0.16)),
         softly((evening - 0.89) / 0.11),
     )
@@ -102,7 +130,7 @@ fun bowl(right: Double, up: Double): Vec {
 }
 
 /** How much of the veil there is in that direction, and how much of the ember, from 0 to 1. Both are gone at the rim. */
-fun veilAt(right: Double, up: Double) = 1 - softly((hypot(right, up) - 0.50) / 0.50)
+fun veilAt(right: Double, up: Double) = 1 - softly((hypot(right, up) - 0.10) / 0.90)
 
 fun emberAt(right: Double, up: Double): Double {
     val x = right * BOWL_WIDE

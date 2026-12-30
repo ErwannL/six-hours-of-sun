@@ -43,10 +43,12 @@ import sixhours.VOLUME
 import sixhours.Vec
 import sixhours.LIGHT_REACHES
 import sixhours.bowl
+import sixhours.bowlLook
 import sixhours.drift
 import sixhours.emberAt
 import sixhours.evening
 import sixhours.roomLook
+import sixhours.softly
 import sixhours.veilAt
 import sixhours.windowLight
 import sixhours.windowLightAt
@@ -88,6 +90,12 @@ private const val NIGHT = 2
 private const val EMBER_LIGHT = 0.20f
 private const val WINDOWS = 0.62f
 
+/** The bowl alone, without the dusk all around, has less of that light: on a bright wall it would be a red stain. */
+private const val BOWL_EMBER = 0.12f
+
+/** How long the bowl takes to come when it has to do without the stage, in seconds. */
+private const val BOWL_COMES = 1.5
+
 /** Over the longest blades, and over the light of [Pools], in metres of the garden. */
 private const val OVER_GRASS = OVER_TABLE_GRASS + 0.01
 
@@ -112,6 +120,10 @@ private class DuskInVolume(private val scene: Scene) {
     private var time = 0.0
     private var swarm = 0
 
+    /** How much of the bowl is there, from 0 to 1. None while the whole room has the dusk: see [RoomStage]. */
+    private var alone = 0.0
+    private var bowl: Entity? = null
+
     private fun light() = shining(0x000000, BlendingMode.ADD).apply { setDepthWrite(false) }
 
     /** The picture is the same for every table: after a trip it is still there. */
@@ -135,7 +147,7 @@ private class DuskInVolume(private val scene: Scene) {
         fly.setBaseColorTexture(glow)
         withFrameNanos {}
         val shape = kept("bowl of dusk") { bowlMesh() }
-        room.addChild(ModelEntity(shape, veil))
+        room.addChild(ModelEntity(shape, veil).also { it.enabled = false; bowl = it })
         room.addChild(ModelEntity(shape, ember).at(0f, 0f, 0.004f))
         withFrameNanos {}
         nights.addChild(ModelEntity(kept("stars") { sparksMesh(STARS, "stars", BEHIND) }, star))
@@ -159,6 +171,12 @@ private class DuskInVolume(private val scene: Scene) {
     }
 
     fun show(evening: Double, house: Thing?, seconds: Double) {
+        val before = alone
+        alone = (alone + if (RoomStage.bowl) seconds / BOWL_COMES else -seconds / BOWL_COMES).coerceIn(0.0, 1.0)
+        if (alone != before && shown[VEIL] > 0) {
+            turns.ask(VEIL)
+            if (alone == 0.0 || alone == 1.0) turns.ask(EMBER)
+        }
         if (evening != this.evening) {
             this.evening = evening
             val look = roomLook(evening)
@@ -187,10 +205,13 @@ private class DuskInVolume(private val scene: Scene) {
             VEIL -> {
                 val on = shown[VEIL] > 0
                 if (room.selfEnabled != on) room.enabled = on
-                veil.setBaseColor(look.veil.asLight(1f))
-                veil.setOpacity(if (RoomStage.open) 0f else look.solid.toFloat())
+                bowl?.let { if (it.selfEnabled != alone > 0) it.enabled = alone > 0 }
+                if (alone == 0.0) return
+                val over = bowlLook(evening)
+                veil.setBaseColor(over.veil.asLight(1f))
+                veil.setOpacity((over.solid * softly(alone)).toFloat())
             }
-            EMBER -> ember.setBaseColor(EMBERS.asLight(EMBER_LIGHT * look.ember.toFloat()))
+            EMBER -> ember.setBaseColor(EMBERS.asLight((if (RoomStage.bowl) BOWL_EMBER else EMBER_LIGHT) * look.ember.toFloat()))
             NIGHT -> {
                 val on = shown[NIGHT] > 0
                 val night = look.night.toFloat()
@@ -234,14 +255,16 @@ suspend fun roomTakesHour(context: Context, game: Game, scene: Scene, stands: su
     val dusk = DuskInVolume(scene)
     try {
         dusk.make()
+        RoomStage.ready = true
         val room = RoomEvening()
         var last = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9).coerceAtMost(0.1)
             last = now
-            val aim = if (!RoomDusk.wanted || away()) 0.0 else evening(scene.sunAt.y, game.sun.direction(12.0).y)
-            RoomStage.evening = room.tick(aim, seconds)
+            val aim = if (!RoomDusk.wanted || away() || AppSeen.paused) 0.0 else evening(scene.sunAt.y, game.sun.direction(12.0).y)
+            // It waits for whoever carries it, and then comes softly: never first the one and then the other.
+            RoomStage.comes(aim, room.tick(if (RoomStage.decided) aim else 0.0, seconds))
             dusk.show(room.now, game.garden.things.firstOrNull { it.kind == Kind.HOUSE && !(game.placing && it.movable) }, seconds)
         }
     } catch (e: CancellationException) {
@@ -249,6 +272,8 @@ suspend fun roomTakesHour(context: Context, game: Game, scene: Scene, stands: su
     } catch (e: Exception) {
         Log.w(LOG, "the room stays as it is", e)
     } finally {
+        RoomStage.ready = false
+        RoomStage.comes(0.0, 0.0)
         dusk.close()
     }
 }

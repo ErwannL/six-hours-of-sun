@@ -54,6 +54,7 @@ class SixHoursApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Memory.watch(this)
+        AppSeen.watch(this)
         // In a build for players: adb shell setprop log.tag.SixHours DEBUG
         Visit.models.assets = assets
         FrameMeter.on = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 || Log.isLoggable(LOG, Log.DEBUG)
@@ -353,6 +354,7 @@ class LaunchActivity : SpatialLaunchActivity() {
     }
 
     private fun startAfresh() {
+        RoomStage.afresh()
         // A tour or a visit that was left half way is over.
         Visit.short.stop()
         Visit.short.steppedBack()
@@ -408,6 +410,10 @@ private const val FIRST_ANSWER = 100L
 /** How long a stage that was allowed to open may take, in milliseconds. */
 private const val STAGE_COMES = 20_000L
 
+/** So many times more the garden asks for its stage right after the evening had one, and so long after each other, in milliseconds. */
+private const val STAGE_TRIES = 5
+private const val STAGE_AGAIN = 200L
+
 /**
  * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage
  * that takes the whole space, for the same garden at its true size.
@@ -447,6 +453,8 @@ private fun Table() {
     // Whoever comes from the full-size garden has just been there. On a short visit they go on at once.
     val back = remember { Visit.shrinking && !Visit.game.visiting }
     var opening by remember { mutableStateOf(false) }
+    // Whoever is taken to the full-size garden at once gets no evening before.
+    var straightIn by remember { mutableStateOf(Visit.stepInAtOnce) }
     fun stepInside(toBed: String? = null) {
         if (opening) return
         opening = true
@@ -454,6 +462,8 @@ private fun Table() {
         Visit.steps = Steps("stepping in", frames = true)
         Visit.toBed = toBed
         me.again = null
+        // It takes a moment to go, and the garden needs the only stage there is.
+        RoomStage.leave()
         // By the time it has failed, nobody may know any more where it led.
         val toWindow = Visit.atWindow != null
         val toHisThings = Visit.atWindow?.own == true
@@ -468,8 +478,15 @@ private fun Table() {
                 // The last one may have been called off, and the system takes its time to close a stage.
                 withTimeoutOrNull(STAGE_COMES) { snapshotFlow { Visit.stage }.first { !it } }
                 if (!Visit.calledOff) {
-                    RoomStage.close(navigator)
-                    val answer = navigator.openStage(GARDEN, Visit.style)
+                    val evening = RoomStage.gone()
+                    if (evening) Visit.steps.done("the evening has gone from the room")
+                    var answer = navigator.openStage(GARDEN, Visit.style)
+                    // For the system the evening may still be on its way out.
+                    var tries = if (evening) STAGE_TRIES else 0
+                    while (answer !is OpenStageResult.Allowed && tries-- > 0 && !Visit.calledOff) {
+                        delay(STAGE_AGAIN)
+                        answer = navigator.openStage(GARDEN, Visit.style)
+                    }
                     if (answer is OpenStageResult.Allowed) {
                         Visit.steps.done("the stage may open")
                         // As a rule this table closes now. If the stage goes first, or never comes, the way in is open again.
@@ -584,14 +601,19 @@ private fun Table() {
     }
     LaunchedEffect(Unit) {
         // On the way back the garden's own stage has to go first: there is only one at a time.
-        snapshotFlow { me.stands && !Visit.stage }.first { it }
-        if (!Visit.stepInAtOnce) RoomStage.open(navigator)
+        RoomStage.keep(
+            navigator,
+            mine = { Visit.table === me },
+            free = { me.stands && !straightIn && !opening && !Visit.toWindow && !Visit.inside && !Visit.stage && !Visit.shrinking },
+            busy = { Visit.game.holding || Visit.game.placing },
+        )
     }
     LaunchedEffect(Unit) {
         if (!Visit.stepInAtOnce) return@LaunchedEffect
         Visit.stepInAtOnce = false
         delay(3000)
         stepInside()
+        straightIn = false
     }
     LaunchedEffect(Unit) {
         snapshotFlow { Visit.toWindow }.collect {

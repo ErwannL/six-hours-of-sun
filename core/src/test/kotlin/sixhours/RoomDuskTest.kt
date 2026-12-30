@@ -51,6 +51,26 @@ class RoomDuskTest {
     }
 
     @Test
+    fun `all around, more than two fifths of the light of the room always come through`() {
+        for (i in 0..1000) assertTrue(roomLook(i / 1000.0).solid * ALL_AROUND <= 0.52)
+    }
+
+    @Test
+    fun `on a white wall the bowl alone is thin, never grey, and has no edge`() {
+        val white = Tint(1.0, 1.0, 1.0)
+        for (i in 0..1000) {
+            val evening = i / 1000.0
+            val look = bowlLook(evening)
+            assertTrue(look.solid <= 0.7 * roomLook(evening).solid + 1e-9 || roomLook(evening).solid < 0.05, "$evening")
+            val wall = white.to(look.veil, look.solid)
+            val parts = (0..2).map { wall[it] }
+            assertTrue(parts.max() - parts.min() >= 0.2 * look.solid, "grey at $evening: $parts")
+            assertTrue(parts.min() > 0.6, "a stain at $evening: $parts")
+        }
+        for (i in 0 until 200) assertTrue(veilAt(i / 200.0, 0.0) - veilAt((i + 1) / 200.0, 0.0) < 0.0085)
+    }
+
+    @Test
     fun `however fast the sun goes, the room follows softly, never swings back, and comes to rest`() {
         for (frame in listOf(1 / 90.0, 1 / 60.0, 1 / 30.0, 0.1)) {
             val room = RoomEvening()
