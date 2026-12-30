@@ -91,7 +91,7 @@ private const val SMALL_ACROSS = 3
 /** The hours of every bed: in full while there are few, and in short when there are many. */
 @Composable
 private fun ColumnScope.OwnBeds(game: Game, asking: Asking) {
-    val beds = game.days.getValue(game.season)
+    val beds = game.daysNow
     if (beds.size <= 1) Sentence(game.level.brief)
     if (beds.size in 1..FULL_CARDS) Beds(game, asking)
     else if (beds.isEmpty()) {

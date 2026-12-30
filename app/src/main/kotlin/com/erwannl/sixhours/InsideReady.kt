@@ -1,8 +1,6 @@
 package com.erwannl.sixhours
 
 import android.content.Context
-import android.util.Log
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -10,18 +8,20 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import sixhours.BEFORE_HIS_WALL
 import sixhours.BEHIND_THE_HOUSE
 import sixhours.CHAIR_GARDEN
+import sixhours.Garden
 import sixhours.Prop
+import sixhours.PropAt
+import sixhours.Spot
 import sixhours.Sun
 import sixhours.Wind
 import sixhours.eveningWalk
 import sixhours.propsAround
 import sixhours.arrival
-
-private const val TAG = "SixHours"
 
 /** What stands around the full-size garden and lives in it: all that may come a moment later. */
 val GUESTS = listOf("robin", "bee", "cat", "hedgehog") + Prop.entries.map { it.model }
@@ -138,51 +138,59 @@ val Game.ownSpot
     get() = if (own) BEFORE_HIS_WALL else BEHIND_THE_HOUSE
 
 /** Before his wall nothing else may throw a shadow. In the garden with his chair no bench stands about: he would have two seats, and two hats. */
-private fun InsideScene.propsFor(game: Game) =
+internal fun propsFor(game: Game, garden: Garden, spot: Spot, dates: List<Sun>): List<PropAt> =
     if (spot == BEFORE_HIS_WALL) emptyList() else garden.propsAround(spot, *dates.toTypedArray()).filter { game.letter?.garden != CHAIR_GARDEN || it.prop != Prop.BENCH }
 
-/** Fills the scene. Better a garden with something missing than a player left at the door. Only without memory it gives up. */
+/** Every date of the garden, and the one on show, which may be another. */
+internal val Game.allDates
+    get() = level.seasons.map { Sun(level.place.latitude, it.dayOfYear) } + sun
+
+/**
+ * Fills the scene. Better a garden with something missing than a player left at the door: each step fails by itself, and
+ * takes nothing along that comes after it. Only without memory it gives up.
+ */
 suspend fun InsideScene.furnish(context: Context, game: Game, models: Models) {
     val steps = Steps("garden ${game.levelIndex + 1}")
     val sun = game.sun
     val direction = sun.direction(game.hour)
-    dates = game.level.seasons.map { Sun(place.latitude, it.dayOfYear) } + sun
-    try {
-        coroutineScope {
-            // All that needs no render thread, side by side.
-            val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) }.map(models::onTable)) }
-            val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
-            val soil =
-                async {
-                    painter = Visit.lawn.keeper(context)
-                    // After a trip to the table the fine one is still there.
-                    if (Visit.lawn.ready(garden, sun) != null) null
-                    else withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) }
-                }
-            val around =
-                async(Dispatchers.Default) { propsFor(game).let { it to garden.eveningWalk(spot, it) } }
-            sky.showAir(air.await(), direction)
-            moveSun(direction)
+    dates = game.allDates
+    // One that fails must not call off the others, as it would in a coroutineScope.
+    supervisorScope {
+        // All that needs no render thread, side by side.
+        val loaded = async { models.fetch(garden.things.flatMap { modelsOf(it, place) }.map(models::onTable)) }
+        val air = async(Dispatchers.Default) { SkyDome.paintAir(direction) }
+        val soil =
+            async {
+                painter = Visit.lawn.keeper(context)
+                // After a trip to the table the fine one is still there.
+                if (Visit.lawn.ready(garden, sun) != null) null
+                else withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) }
+            }
+        val around =
+            async(Dispatchers.Default) { propsFor(game, garden, spot, dates).let { it to garden.eveningWalk(spot, it) } }
+        orElseMissing("$INCOMPLETE: its sky") { sky.showAir(air.await(), direction) }
+        orElseMissing("$INCOMPLETE: its sun") { moveSun(direction) }
+        orElseMissing("$INCOMPLETE: its lawn") {
             val coarse = soil.await()
             val fine = Visit.lawn.ready(garden, sun)
             if (fine != null) showLawn(fine)
             else showGround(coarse ?: withContext(Dispatchers.Default) { painter!!.quickly(garden, Visit.light.of(garden, sun)) })
-            steps.done("sky and ground")
-            // What the way in waits for longest. The pictures that were needed first are done, so it holds up none of them.
-            if (mayComeEarly(game, models)) models.start(listOf(MEADOW, place.country, place.border))
-            loaded.await()
-            steps.done("models")
-            build()
-            chairBehindPlayer(game, this@furnish)
-            showFares(game.faresNow)
-            showHappy(game.happyNow)
-            guests = around.await()
-            steps.done("garden")
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.e(TAG, "the full-size garden is not complete", e)
+        steps.done("sky and ground")
+        // What the way in waits for longest. The pictures that were needed first are done, so it holds up none of them.
+        orElseMissing("$INCOMPLETE: the land is late") { if (mayComeEarly(game, models)) models.start(listOf(MEADOW, place.country, place.border)) }
+        orElseMissing("$INCOMPLETE: some models") { loaded.await() }
+        steps.done("models")
+        orElseMissing("$INCOMPLETE: its things") { build() }
+        orElseMissing("$INCOMPLETE: the chair") { chairBehindPlayer(game, this@furnish) }
+        orElseMissing("$INCOMPLETE: how its beds fare") { showFares(game.faresNow) }
+        orElseMissing("$INCOMPLETE: who is happy") { showHappy(game.happyNow) }
+        // Without a bench there are still the cat, the robin and the bees: see [InsideScene.decorate].
+        guests = emptyList<PropAt>() to null
+        orElseMissing("$INCOMPLETE: what stands around it") { guests = around.await() }
+        steps.done("garden")
     }
     ready = sun
 }
+
+private const val INCOMPLETE = "the full-size garden is not complete"

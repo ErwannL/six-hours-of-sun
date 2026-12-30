@@ -224,7 +224,7 @@ private fun Message(game: Game, steps: FirstSteps, chosen: Thing?) {
     val hint = game.hint
     when {
         // Somebody who tapped the thing of the hint still wants the hint.
-        chosen != null && chosen.id != hint?.thingId -> Sentence(chosen.inWords(game.days.getValue(game.season), game.level.nap?.refusal?.takeIf { game.guarded(chosen.id) }), weight = FontWeight.SemiBold)
+        chosen != null && chosen.id != hint?.thingId -> Sentence(chosen.inWords(game.daysNow, game.level.nap?.refusal?.takeIf { game.guarded(chosen.id) }), weight = FontWeight.SemiBold)
         hint != null ->
             Row(
                 Modifier.fillMaxWidth().card(paper = LeafPale, edge = Leaf, edgeWidth = 2.dp).padding(horizontal = 14.dp, vertical = if (game.fewLines < 3) 3.dp else 8.dp),
@@ -287,7 +287,7 @@ class Asking(val bed: () -> String?, val toggle: (String) -> Unit) {
 @Composable
 fun ColumnScope.Beds(game: Game, asking: Asking = Asking.NOBODY, onSit: (Thing) -> Unit = {}) =
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val beds = game.days.getValue(game.season)
+        val beds = game.daysNow
         if (beds.isEmpty()) return@BoxWithConstraints
         val gap = 8.dp
         val cards = beds.size + if (game.level.seat == null) 0 else 1

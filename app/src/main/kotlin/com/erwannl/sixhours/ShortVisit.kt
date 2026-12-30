@@ -191,7 +191,7 @@ fun VisitStrip(step: VisitStep, game: Game, bed: Thing?, playing: Boolean, onPla
             if (bed == null) StripLine("The same garden, at its true size", BrassInk)
             else if (!over) BedsOwnWords(game, bed)
             else {
-                val hours = game.days.getValue(game.season).first { it.first.id == bed.id }.second.hours
+                val hours = game.daysNow.first { it.first.id == bed.id }.second.hours
                 Words("The day is over", 22, color = InkSoft, weight = FontWeight.SemiBold)
                 if (game.level.byEye) Mood.of(bed.crop!!, hours).let { Words(it.here, 26, color = it.color, weight = FontWeight.Bold) }
                 else {

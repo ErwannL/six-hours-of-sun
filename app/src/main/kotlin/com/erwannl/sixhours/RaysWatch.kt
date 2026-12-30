@@ -35,7 +35,7 @@ class RayWatch(private val game: Game) {
 
     /** The bed whose light is on show, if any: of a chosen thing it is the one that loses the most to it. */
     val bed: String? by derivedStateOf {
-        asked ?: chosen?.let { one -> game.days[game.season]?.let { robbedMost(one.id, it) }?.first?.id }
+        asked ?: chosen?.let { one -> robbedMost(one.id, game.daysNow)?.first?.id }
     }
 
     /** The bed whose hours are told in figures, if any. Of all others the plants themselves say how they fare, and one word. */
@@ -43,7 +43,7 @@ class RayWatch(private val game: Game) {
 
     /** Its day as it is now: it changes with every move and every date. Null as soon as the bed is gone. */
     val thieves: Thieves? by derivedStateOf {
-        bed?.takeIf { game.page == page && !game.uncounted }?.let { id -> game.days[game.season]?.firstOrNull { it.first.id == id }?.second?.thieves }
+        bed?.takeIf { game.page == page && !game.uncounted }?.let { id -> game.daysNow.firstOrNull { it.first.id == id }?.second?.thieves }
     }
 
     private var idle = 0f

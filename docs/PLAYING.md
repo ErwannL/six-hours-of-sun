@@ -9,9 +9,10 @@ Everything the game does, for whoever wants to know more than the [README](../RE
   second later on. Take anything, and it is open at once, or as soon as it is ready.
   When you go to another garden, the old one sinks into the lawn at once and the page turns blank. The new garden and its page come together.
 - **The sun.** Drag it along its rail of brass, which has a mark for each hour. It carries the hour.
-- **Your room.** At noon it is as it is. Towards evening amber light spreads behind the table, and when the sun touches the horizon that part of your room
-  sinks into blue dusk: stars come out, the windows of the house shine on the grass, and fireflies are about. Pull the sun back, and the room is clear again. The armchair
-  at the foot of the page turns this off. It is also off if animations are turned off for the whole headset.
+- **Your room.** At noon it is as it is. Towards evening amber light fills it, all around you, and when the sun touches the horizon it
+  sinks into blue dusk, never so dark that you cannot see where you go: stars come out, the windows of the house shine on the grass, and fireflies are about. Pull the sun back, and the room is clear again. The armchair
+  at the foot of the page turns this off. It is also off if animations are turned off for the whole headset. Where the
+  headset does not let the whole room change, a fainter dusk hangs behind the table.
 - **The letter.** Each garden comes with one, which opens beside the model. Take the sun or anything else and it folds
   itself away. It stands there to be read again, and opens once more with an answer when the garden is solved.
 - **The garden.** Drag what can be moved. While you hold it, the grass sinks into dusk, and gold light lies

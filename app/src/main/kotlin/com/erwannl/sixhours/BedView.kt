@@ -138,7 +138,7 @@ suspend fun InsideScene.behindLeaves(from: Vec, to: Vec, change: suspend () -> U
 @Composable
 fun BedsOwnWords(game: Game, bed: Thing) {
     val crop = bed.crop ?: return
-    val day = game.days[game.season]?.firstOrNull { it.first.id == bed.id }?.second ?: return
+    val day = game.daysNow.firstOrNull { it.first.id == bed.id }?.second ?: return
     val sun = game.sun
     val seen = remember(day) { game.garden.seenFrom(bed, sun) }
     val thief by remember(day) { derivedStateOf { seen.firstOrNull { game.hour < it.to }?.thief?.let(day.thieves::nameOf) } }

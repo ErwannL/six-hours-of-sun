@@ -145,11 +145,18 @@ class Game {
     /** Each bed's day, on every date that counts. */
     val days: Map<Season, List<Pair<Thing, BedDay>>> by derivedStateOf { daysOf(garden) }
 
-    private fun daysOf(garden: Garden) =
-        level.seasons.associateWith { season ->
-            val sun = Sun(level.place.latitude, season.dayOfYear)
-            garden.beds.map { it to BedDay(garden, it, sun) }
-        }
+    private fun daysOf(garden: Garden) = level.seasons.associateWith { dayOf(garden, it) }
+
+    private fun dayOf(garden: Garden, season: Season): List<Pair<Thing, BedDay>> {
+        val sun = Sun(level.place.latitude, season.dayOfYear)
+        return garden.beds.map { it to BedDay(garden, it, sun) }
+    }
+
+    /**
+     * Each bed's day on the date on show. That may be one that does not count here: the last scene shows the first garden in
+     * her summer. So whoever wants the day on show asks this, and not [days].
+     */
+    val daysNow: List<Pair<Thing, BedDay>> by derivedStateOf { days[season] ?: dayOf(garden, season) }
 
     /** In a garden without numbers: the days that the player has spent with its beds. */
     var dayCount by mutableStateOf(DayCount())
@@ -165,7 +172,7 @@ class Game {
 
     /** What a day with [bed] has shown, where it stands now. Null as long as there was none. */
     fun fares(bed: Thing): Mood? =
-        days.getValue(season).firstOrNull { it.first == bed && dayCount.knows(bed) }?.let { (_, day) -> Mood.of(bed.crop!!, day.hours) }
+        daysNow.firstOrNull { it.first == bed && dayCount.knows(bed) }?.let { (_, day) -> Mood.of(bed.crop!!, day.hours) }
 
     /** The bed that still waits for the player's day, if this is a garden that asks for one. */
     val bedToLive: Thing?
@@ -217,7 +224,7 @@ class Game {
 
     /** What each bed looks like on the date on show. Without numbers it tells no more than the player knows. */
     val faresNow: Map<String, Fares> by derivedStateOf {
-        days.getValue(season).associate { (bed, day) ->
+        daysNow.associate { (bed, day) ->
             bed.id to
                 if (!level.byEye) bed.crop!!.fares(day.hours)
                 else if (dayCount.looks(bed)) Fares(Leaves.WELL)
@@ -227,7 +234,8 @@ class Game {
 
     /** The beds that are happy on the date on show. */
     val happyNow by derivedStateOf {
-        happy.filter { it.first == season }.map { it.second }.toSet()
+        if (level.byEye) happy.filter { it.first == season }.map { it.second }.toSet()
+        else daysNow.filter { (bed, day) -> day.hours in bed.crop!!.hours }.map { it.first.id }.toSet()
     }
 
     /** Whether the player has a thing in hand, and wants to know where the light is. */
