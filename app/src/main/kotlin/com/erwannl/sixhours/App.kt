@@ -162,8 +162,8 @@ object Visit {
         models.startTable(game.garden.things, game.level.place, game.faresNow)
         val garden = game.garden
         val sun = game.sun
-        later { lawn.onTable(context) }
-        later { withContext(Dispatchers.Default) { light.of(garden, sun) } }
+        // The first time this takes long, because nothing of it has run before: so it does not wait for the table.
+        later { lawn.shadeAhead(context, garden, sun) }
     }
 
     private var risen = false

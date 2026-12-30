@@ -34,6 +34,7 @@ import sixhours.InTurn
 import sixhours.Vec
 import sixhours.daylight
 import sixhours.haloColour
+import sixhours.nightfall
 import sixhours.sameAir
 import sixhours.skyColour
 import sixhours.sunHalo
@@ -264,7 +265,7 @@ class SkyDome {
 
     private fun lightGlow() {
         Told.one()
-        glow.setBaseColor((glowColour * lights).let { Color4(it.x, it.y, it.z, 1f) })
+        glow.setBaseColor((glowColour * (lights * (1 - night))).let { Color4(it.x, it.y, it.z, 1f) })
     }
 
     /** The lamp belongs to the garden, not to the sky around the player: its beam is centred on the plot. */
@@ -300,6 +301,10 @@ class SkyDome {
     private var softness = SOFT_LIGHT
     private var day = 1f
 
+    /** How much of a night it is, and how much of it the sky was last told. */
+    private var night = 0f
+    private var darkened = 0f
+
     /** What each part of the light was last told of how clear the air is, or, for the clouds, how much of the day it is. */
     private val shown = List(PARTS) { Hair(A_HAIR_CLEARER) }
     private val turns = InTurn(PARTS)
@@ -310,15 +315,17 @@ class SkyDome {
      * so they take turns: see [tick]. Before there are frames, all of it is done [atOnce].
      */
     fun moveSun(direction: Vec, atOnce: Boolean = false) {
-        beam.quaternion = lightTowards(direction)
+        // Never from below: it goes out before that would be seen.
+        beam.quaternion = lightTowards(if (direction.y < 0) Vec(direction.x, 0.0, direction.z) else direction)
+        night = nightfall(direction).toFloat()
         sun.quaternion = lightTowards(direction * -1.0)
         clear = clearness(direction)
         day = daylight(direction).toFloat()
         glowColour = haloColour(direction).let { Vector3(it.r.toFloat(), it.g.toFloat(), it.b.toFloat()) }
-        val bright = 0.72f + 0.1f * day
+        val bright = (0.72f + 0.1f * day) * (1 - 0.7f * night)
         cloudColour = Vector3(bright, bright * (0.52f + 0.48f * day), bright * (0.38f + 0.62f * day))
         // While the sun is high nothing of this changes at all.
-        for (part in 0 until PARTS) if (shown[part].moves((if (part == CLOUDED) day else clear).toDouble())) turns.ask(part)
+        for (part in 0 until PARTS) if (shown[part].moves(((if (part == CLOUDED) day else clear) - night).toDouble())) turns.ask(part)
         if (atOnce) while (true) lightPart(turns.next() ?: break)
     }
 
@@ -332,11 +339,16 @@ class SkyDome {
             // The brightest thing there is, in a golden light that no sky swallows.
             SEEN -> {
                 disc.setBaseColor(Color4(1f, 0.90f + 0.07f * clear, 0.62f + 0.22f * clear, 1f))
+                if (night != darkened) {
+                    darkened = night
+                    Told.one()
+                    air.setBaseColor(Color4(1 - 0.75f * night, 1 - 0.68f * night, 1 - 0.5f * night, 1f))
+                }
                 lightGlow()
             }
             else -> {
                 lightClouds()
-                softness = SOFT_LIGHT - 1.5f * (1 - day)
+                softness = SOFT_LIGHT - 1.5f * (1 - day) - 0.8f * night
                 fillIn()
             }
         }
@@ -360,7 +372,7 @@ class SkyDome {
 
     private fun shine() {
         sunlight.color = Color4(1f, (0.46f + 0.45f * clear) * (1 - 0.10f * warmth), (0.16f + 0.58f * clear) * (1 - 0.35f * warmth), 1f)
-        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear) * (1 + 0.35f * warmth)
+        sunlight.intensity = SUNLIGHT * (0.36f + 0.64f * clear) * (1 + 0.35f * warmth) * (1 - night)
     }
 
     /** The sun under which the picture of the sky was painted that is there. */

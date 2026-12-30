@@ -39,7 +39,7 @@ class UnboxingTest {
             }
             look.allIsThere()
             val lasts = until(Unboxed.STANDS)
-            assertEquals(if (first) 2.6 else 1.0, lasts, 0.05)
+            assertEquals(if (first) 1.75 else 1.0, lasts, 0.05)
             assertEquals(inOrder, told)
         }
     }
@@ -49,7 +49,7 @@ class UnboxingTest {
         with(Table(BoxLid(first = true))) {
             look.boxIsThere()
             look.allIsThere()
-            assertTrue(until(Unboxed.OPENS) in 0.8..1.0)
+            assertTrue(until(Unboxed.OPENS) in 0.25..0.35)
         }
 
     @Test
@@ -77,7 +77,7 @@ class UnboxingTest {
             look.allIsThere()
             // Nothing more to wait for.
             assertTrue(until(Unboxed.OPENS) < 0.05)
-            assertEquals(2.6, until(Unboxed.STANDS), 0.06)
+            assertEquals(1.75, until(Unboxed.STANDS), 0.06)
         }
 
     @Test

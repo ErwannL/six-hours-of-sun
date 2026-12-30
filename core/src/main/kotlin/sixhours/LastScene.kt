@@ -229,6 +229,12 @@ fun pace(day: Int, hour: Double) = if (hour < HE_IS_GONE) if (day == 0 || day ==
 
 const val FOUR = 4
 
+/** How long the night between two of the days takes, in seconds. The garden is in view all the while. */
+const val NIGHT_LASTS = 2.0
+
+/** Where the sun is in the night after a day that ended at the hour [from], from 0 to 1: it goes on below the horizon, and comes up in the east. */
+fun sunAtNight(from: Double, sun: Sun, part: Double): Vec = if (part >= 1) sun.direction(sun.sunrise) else sun.direction(from + (24 + sun.sunrise - from) * softly(part))
+
 /** The last hour of a day that she sees. */
 const val HER_EVENING = 19.05
 

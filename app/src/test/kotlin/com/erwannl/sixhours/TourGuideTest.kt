@@ -473,4 +473,39 @@ class TourGuideTest {
         assertFalse(tour.on)
         assertTrue(touch.taps())
     }
+
+    @Test
+    fun `a press ends the tour before it is a tap or a drag, and neither does anything else`() {
+        var now = 1000L
+        val tour = TourGuide(Game())
+        val touch = TourTouch(tour) { now }
+        for (drags in listOf(true, false)) {
+            tour.start()
+            touch.presses()
+            assertFalse(tour.on)
+            // However long the hand is held still before it moves or opens.
+            now += 3000
+            if (drags) assertTrue(touch.drags()).also { touch.dragEnds() }
+            assertTrue(touch.taps())
+            now += 3000
+            // The next one is the player's.
+            touch.presses()
+            assertFalse(touch.drags())
+            assertFalse(touch.taps())
+        }
+    }
+
+    @Test
+    fun `a tour that has not begun is called off by any touch, which is the player's own`() {
+        for (touches in listOf<TourTouch.() -> Boolean>({ presses(); taps() }, { taps() }, { drags() })) {
+            val tour = TourGuide(Game())
+            tour.wanted = true
+            assertFalse(TourTouch(tour) { 1000L }.touches())
+            assertFalse(tour.wanted || tour.on)
+        }
+        val tour = TourGuide(Game())
+        tour.wanted = true
+        tour.start()
+        assertTrue(tour.on && !tour.wanted)
+    }
 }

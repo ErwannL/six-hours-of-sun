@@ -357,4 +357,28 @@ class LastSceneTest {
         for ((a, b) in all.zipWithNext()) assertTrue(abs(a.aside - b.aside) < 0.03)
         for ((a, b) in all.dropWhile { it.aside > 0 }.zipWithNext()) assertTrue(b.shape - a.shape in 0..1, "$a, $b")
     }
+
+    @Test
+    fun `a night is one way of the sun, from where the day ended to where the next begins`() {
+        for (from in listOf(sun.sunset - 0.05, sun.sunset)) {
+            assertEquals(sun.direction(from), sunAtNight(from, sun, 0.0))
+            assertEquals(sun.direction(sun.sunrise), sunAtNight(from, sun, 1.0))
+            val way = (0..120).map { sunAtNight(from, sun, it / 120.0) }
+            // It never leaps: at the most five degrees in a frame, and no light is left while it goes fastest.
+            for ((a, b) in way zip way.drop(1)) assertTrue((a dot b) > cos(Math.toRadians(5.0)), "$a to $b")
+            val light = way.map { 1 - nightfall(it) }
+            for ((a, b) in light zip light.drop(1)) assertTrue(abs(a - b) < 0.12, "$a to $b")
+            assertEquals(1.0, light.first(), 1e-9)
+            assertEquals(1.0, light.last(), 1e-9)
+            // The lamp goes from the west to the east while it is out, so no shadow is seen to turn about.
+            assertTrue(way.zip(light).filter { (at, _) -> abs(at.x) < 0.5 }.all { (_, lit) -> lit == 0.0 })
+            // There is time enough in the dark for what holds up a frame.
+            assertTrue(light.count { it == 0.0 } * NIGHT_LASTS / 120 in 0.6..1.5)
+        }
+    }
+
+    @Test
+    fun `by day nothing of the night is seen`() {
+        for (hour in hours) assertEquals(0.0, nightfall(sun.direction(hour)), 1e-9)
+    }
 }

@@ -34,6 +34,9 @@ private val GLARE = tint(0xFFF0C4)
 /** 0 when the sun touches the horizon, 1 when it stands high enough for a plain blue day. */
 fun daylight(sun: Vec) = smooth((sun.y / 0.42).coerceIn(0.0, 1.0))
 
+/** 0 for as long as the sun is up, and 1 once it is so far below the horizon that nothing of it is left: only the last scene goes there. */
+fun nightfall(sun: Vec) = smooth((-sun.y / 0.2).coerceIn(0.0, 1.0))
+
 private fun smooth(t: Double) = t * t * (3 - 2 * t)
 
 /**

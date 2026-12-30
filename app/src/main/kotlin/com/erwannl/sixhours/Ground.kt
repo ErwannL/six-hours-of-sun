@@ -52,7 +52,7 @@ class Lawn(turf: Bitmap) {
     fun paintShade(map: SunMap, garden: Garden, sun: Sun): List<Bitmap> {
         val open = open(sun)
         val shaded = dots(map, garden, TABLE_DOTS)
-        return List(SHADES) { picture(between(open, shaded, it / (SHADES - 1f)), TABLE_DOTS) }
+        return List(SHADES) { picture(if (it == 0) open else if (it == SHADES - 1) shaded else between(open, shaded, it / (SHADES - 1f)), TABLE_DOTS) }
     }
 
     private fun dots(map: SunMap, garden: Garden, dots: Int) = lawnPicture(if (dots == LAWN_DOTS) grass else fine, map, garden.tableGround(dots / SQUARE))

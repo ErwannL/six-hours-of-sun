@@ -52,7 +52,11 @@ internal class TableHand(
         val thing = entity?.let(::thingOf)
         val sun = entity != null && scene.isSun(entity)
         // Nothing there: only the golden day ends, as with any touch. The letter and the page stay as they are.
-        if (entity == null || thing == null && !sun && !scene.isEdge(entity)) return moment.skip()
+        if (entity == null || thing == null && !sun && !scene.isEdge(entity)) {
+            // Nor does the hand of light go on showing something to whoever wants to begin.
+            if (lesson?.shows == true) lesson.touched()
+            return moment.skip()
+        }
         if (thing != null && game.guarded(thing.id)) return refuse(thing)
         // The lawn behind a house moves the sun, also for whoever wanted the house.
         haptics.take()

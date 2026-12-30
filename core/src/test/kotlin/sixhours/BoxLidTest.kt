@@ -34,12 +34,12 @@ class BoxLidTest {
 
     @Test
     fun `the first time it is seen closed, and later it is short`() {
-        assertTrue(BoxLid(first = true).lasts <= 3.0)
+        assertTrue(BoxLid(first = true).lasts <= 1.75)
         assertTrue(BoxLid(first = false).lasts <= 1.0)
         val lid = BoxLid(first = true)
-        lid.tick(0.7)
+        lid.tick(0.2)
         assertFalse(lid.moves)
-        lid.tick(0.4)
+        lid.tick(0.2)
         assertTrue(lid.moves)
     }
 

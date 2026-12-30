@@ -63,11 +63,11 @@ private fun setOut(far: Double) = if (far <= 0) 0.0 else if (far < APART) far * 
 
 /** The first look, from its first frame to its last. [first]: for somebody who has never seen it. Later it is short. */
 class BoxLid(first: Boolean) {
-    private val waits = if (first) 0.9 else 0.2
-    private val opens = if (first) 1.9 else 0.65
+    private val waits = if (first) 0.3 else 0.2
+    private val opens = if (first) 1.4 else 0.65
 
-    /** How long a thing takes to come up once nothing lies over it: with the boards 2.6 seconds, and later one. */
-    val rises = if (first) RISES else 0.35
+    /** How long a thing takes to come up once nothing lies over it: with the boards 1.75 seconds, and later one. */
+    val rises = 0.35
     private var time = 0.0
 
     /** How long all of it takes, in seconds. */

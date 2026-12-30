@@ -154,8 +154,8 @@ class LetterOnTable(room: Entity) {
         if (way > 0) animate(UNFOLDS * way) { show(from + (aim - from) * it) }
     }
 
-    /** Opens and folds it as the game goes on. It waits for the garden that it is about to [stand]. */
-    suspend fun follow(game: Game, sounds: Sounds, stand: () -> Boolean) {
+    /** Opens and folds it as the game goes on. It waits until its face [mayDraw], and for the garden that it is about to [stand]. */
+    suspend fun follow(game: Game, sounds: Sounds, mayDraw: () -> Boolean, stand: () -> Boolean) {
         snapshotFlow { Triple(game.letter, game.reading, game.answering) }
             .collectLatest { (letter, reading, answering) ->
                 val next =
@@ -171,7 +171,10 @@ class LetterOnTable(room: Entity) {
                     turnTo(0.0)
                 }
                 if (next == null) opens = false
-                if (letter != null && !there) drawn { signed }
+                if (letter != null && !there) {
+                    withTimeoutOrNull(GARDEN_STANDS) { snapshotFlow(mayDraw).first { it } }
+                    drawn { signed }
+                }
                 there = letter != null
                 show(part)
                 if (next == null) return@collectLatest

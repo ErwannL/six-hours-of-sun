@@ -51,6 +51,7 @@ import sixhours.HER_EVENING
 import sixhours.HER_EYES
 import sixhours.LEVELS
 import sixhours.LastScene
+import sixhours.NIGHT_LASTS
 import sixhours.Part
 import sixhours.PotInHand
 import sixhours.SITS_FOR
@@ -63,9 +64,11 @@ import sixhours.WAY_BACK_LARGER
 import sixhours.WAY_BACK_SMALLER
 import sixhours.fatherAt
 import sixhours.greets
+import sixhours.nightfall
 import sixhours.pace
 import sixhours.redness
 import sixhours.seenFromKitchen
+import sixhours.sunAtNight
 
 private const val WAY_BACK = "way back"
 private const val LINE = "line"
@@ -100,10 +103,6 @@ private const val SAID_AT = 6f
 /** The sun goes on so many times a second when it goes by itself, and its sky is painted so often, in milliseconds. */
 private const val SUN_STEPS = 30
 private const val SKY_WAITS = 90L
-
-/** How long a night lasts behind the closed sky, in milliseconds, and how long it waits for what is made in it. */
-private const val NIGHT = 500L
-private const val NIGHT_WAITS = 1200L
 
 /** Years later it is evening too, so many hours before the sun goes down. */
 private const val BEFORE_SUNSET = 0.8
@@ -140,6 +139,10 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val since = remember { floatArrayOf(0f) }
     val nights = remember { Nights { story.part != Part.SUMMER } }
 
+    // The sun of a night, while one goes by.
+    var atNight by remember { mutableStateOf<Vec?>(null) }
+    fun sunNow() = atNight ?: game.sun.direction(game.hour)
+
     /** Closes the sky, lets [change] happen behind it, and opens it again. */
     fun behindTheSky(change: suspend () -> Unit) {
         if (busy) return
@@ -160,10 +163,34 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             }
         }
     }
-    fun night() = behindTheSky {
-        story.nextDay()
-        game.showHour(game.sun.sunrise)
-        nights.fall()
+    /** From one day to the next, over the same garden: the sun goes on below the horizon, and its light goes out and comes again. */
+    fun night() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val from = game.hour
+            val sun = game.sun
+            var next = false
+            try {
+                animate(NIGHT_LASTS) {
+                    val way = sunAtNight(from, sun, it)
+                    atNight = way
+                    nights.dark = nightfall(way) >= 1
+                    // At its darkest, although nothing in the garden jumps by it.
+                    if (it >= 0.5 && !next) {
+                        next = true
+                        story.nextDay()
+                    }
+                }
+            } finally {
+                nights.dark = false
+                if (!next) story.nextDay()
+                game.showHour(sun.sunrise)
+                atNight = null
+                since[0] = 0f
+                busy = false
+            }
+        }
     }
     fun standUp() {
         if (busy || story.part != Part.SEATED) return
@@ -248,13 +275,13 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { game.sun.direction(game.hour) }.collect {
+        snapshotFlow { sunNow() }.collect {
             scene.moveSun(it)
             window.showSun(it)
         }
     }
     LaunchedEffect(Unit) {
-        snapshotFlow { game.sun.direction(game.hour) }
+        snapshotFlow { sunNow() }
             .conflate()
             .collect {
                 scene.sky.showAir(withContext(Dispatchers.Default) { SkyDome.paintAir(it) }, it)
@@ -416,31 +443,13 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     )
 }
 
-/** What takes a frame or more is done [work] by work while the sky is closed for a night, or at once when no more nights come. */
+/** What takes a frame or more is done [work] by work in the dark of a night, or at once when no more nights come. */
 private class Nights(private val over: () -> Boolean) {
     var dark by mutableStateOf(false)
-        private set
-    private var working = 0
-
-    /** Behind the closed sky: gives time for what waits, and does not end in the middle of it. */
-    suspend fun fall() {
-        dark = true
-        try {
-            delay(NIGHT)
-            withTimeoutOrNull(NIGHT_WAITS) { while (working > 0) withFrameNanos {} }
-        } finally {
-            dark = false
-        }
-    }
 
     suspend fun work(task: suspend () -> Unit) {
         while (!dark && !over()) delay(50)
-        working++
-        try {
-            task()
-        } finally {
-            working--
-        }
+        task()
     }
 }
 

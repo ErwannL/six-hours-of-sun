@@ -170,6 +170,8 @@ internal fun halved(dots: IntArray, side: Int): IntArray {
 class LightKept {
     @Volatile private var last: Triple<List<Thing>, Sun, SunMap>? = null
 
+    /** Whoever asks while it is worked out waits for that, rather than doing the same once more. */
+    @Synchronized
     fun of(garden: Garden, sun: Sun): SunMap =
         last?.takeIf { it.first == garden.casting && it.second === sun }?.third
             ?: SunMap(garden, sun).also { last = Triple(garden.casting, sun, it) }
@@ -220,6 +222,19 @@ class LawnAhead {
         oneSmall.withLock {
             small ?: withContext(Dispatchers.IO) { context.assets.open("models/turf.png").use { Lawn(BitmapFactory.decodeStream(it)) } }.also { small = it }
         }
+
+    private val shades = Ahead<Pair<Garden, Sun>, List<Bitmap>>()
+
+    /** The pictures of the first garden's shade, made while its box is still on its way. */
+    suspend fun shadeAhead(context: Context, garden: Garden, sun: Sun) =
+        shades.make(garden to sun) {
+            val steps = Steps("the first lawn")
+            onTable(context).let { withContext(Dispatchers.Default) { it.paintShade(Visit.light.of(garden, sun), garden, sun) } }.also { steps.done("painted") }
+        }
+
+    /** The same for the table, which needs them once. */
+    suspend fun shade(lawn: Lawn, garden: Garden, sun: Sun): List<Bitmap> =
+        shades.take(garden to sun) ?: withContext(Dispatchers.Default) { lawn.paintShade(Visit.light.of(garden, sun), garden, sun) }
 
     /** The one for [garden] on the day of [sun], if it is there already. Beds cast no shadow: they may have moved since. */
     fun ready(garden: Garden, sun: Sun) = last?.takeIf { it.garden.casting == garden.casting && it.sun === sun && it.texture.valid }

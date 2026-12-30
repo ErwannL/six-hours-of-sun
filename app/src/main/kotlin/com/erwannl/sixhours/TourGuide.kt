@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -110,6 +111,7 @@ class TourGuide(game: Game) : Guide(game) {
     var wanted = false
 
     fun start() {
+        wanted = false
         if (on) return
         game.startTour()
         clock = TourClock()
@@ -120,6 +122,7 @@ class TourGuide(game: Game) : Guide(game) {
 
     /** Ends the tour. Whoever plays it lets go, and the garden on the table is the player's again. */
     override fun stop() {
+        wanted = false
         clock.stop()
         super.stop()
     }
@@ -285,10 +288,22 @@ class TourGuide(game: Game) : Guide(game) {
 /** How long after the touch that ended the tour a tap still belongs to it, in milliseconds. */
 private const val SAME_TOUCH = 400L
 
-/** Any touch ends the tour, and does nothing else: the garden it was meant for is already gone. */
-class TourTouch(private val tour: TourGuide) {
+/**
+ * Any touch ends the tour, and does nothing else: the garden it was meant for is already gone. A tour that has not begun
+ * yet does not begin any more, and then the touch is the player's: it is their own garden that is there.
+ */
+class TourTouch(private val tour: TourGuide, private val clock: () -> Long = SystemClock::uptimeMillis) {
     private var dragging = false
+
+    /** The hand is still down that ended the tour. Whatever its press turns into belongs to the tour. */
+    private var pressed = false
     private var quietUntil = 0L
+
+    /** A hand closes, long before anybody knows whether that is a tap or a drag. */
+    fun presses() {
+        pressed = tour.on
+        if (tour.on || tour.wanted) tour.stop()
+    }
 
     /** True if a drag that starts belongs to the tour. */
     fun drags(): Boolean {
@@ -299,8 +314,13 @@ class TourTouch(private val tour: TourGuide) {
 
     /** True if a tap belongs to the tour. */
     fun taps(): Boolean {
-        val now = SystemClock.uptimeMillis()
-        if (!tour.on) return dragging || now < quietUntil
+        val now = clock()
+        val ended = pressed
+        pressed = false
+        if (!tour.on && !ended) {
+            if (tour.wanted) tour.stop()
+            return dragging || now < quietUntil
+        }
         tour.stop()
         quietUntil = now + SAME_TOUCH
         return true
@@ -308,7 +328,10 @@ class TourTouch(private val tour: TourGuide) {
 
     /** The end of a drag can look like a tap. */
     fun dragEnds() {
-        if (dragging) quietUntil = SystemClock.uptimeMillis() + SAME_TOUCH
+        if (dragging) quietUntil = clock() + SAME_TOUCH
         dragging = false
     }
 }
+
+/** For what hangs in the garden and is no button of the tour: a press on it, too, gives the game back, and does nothing else. */
+internal fun Modifier.endsTour(tour: TourGuide) = onAnyTouch(blocked = { tour.on }) { if (tour.on || tour.wanted) tour.stop() }

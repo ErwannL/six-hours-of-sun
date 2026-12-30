@@ -570,10 +570,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 }
             }
             AttachmentPanel(CAPTION) { Caption(tour, WORDS_WIDTH, LARGE_LETTERS) }
-            AttachmentPanel(HOUR) { HourSign { game.hourRead } }
-            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot, asked = { thieves.watch.figures == bed.id }, hour = { if (aside.hides(bed.id)) game.hourOnPage else game.hourRead }) { hands.bed == bed.id } } } }
+            AttachmentPanel(HOUR) { Box(Modifier.endsTour(tour)) { HourSign { game.hourRead } } }
+            scene.garden.beds.forEach { bed -> AttachmentPanel(bed.id) { Box(Modifier.endsTour(tour).fades { aside.seen(bed.id) }) { BedSign(game, bed.id, spot, asked = { thieves.watch.figures == bed.id }, hour = { if (aside.hides(bed.id)) game.hourOnPage else game.hourRead }) { hands.bed == bed.id } } } }
             if (asks) AttachmentPanel(HANDS) { Box(Modifier.fades { aside.seen }) { HandsQuestion(hands::answer) } }
-            thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
+            thieves.names.forEachIndexed { i, name -> AttachmentPanel("$THIEF $i") { Box(Modifier.endsTour(tour).fades { aside.seen }) { ThiefFace(name, perMetre * NAME_SHARP) } } }
         },
     )
 }

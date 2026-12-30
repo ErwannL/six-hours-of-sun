@@ -439,7 +439,7 @@ class WindowScene(private val context: Context, val scene: InsideScene, private 
 
     /**
      * Everything that is not needed at once, while the first days go by. A large picture holds up a frame or two, so
-     * each step waits for [night], when the sky is closed and nobody can see it.
+     * each step waits for the dark of a [night], when nothing in view is bright or fast.
      */
     suspend fun furnishKitchen(night: suspend (suspend () -> Unit) -> Unit) {
         if (kitchen != null || closed) return

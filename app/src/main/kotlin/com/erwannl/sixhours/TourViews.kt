@@ -238,9 +238,9 @@ fun TourOnTable(
     }
     LaunchedEffect(Unit) {
         if (!tour.wanted) return@LaunchedEffect
-        tour.wanted = false
         delay(3000)
-        tour.start()
+        // A press has called it off meanwhile.
+        if (tour.wanted) tour.start()
     }
 }
 
@@ -277,7 +277,7 @@ fun Caption(tour: TourGuide, wide: Dp, letters: Float = LETTERS) {
     }
     // Sizes follow from the width alone: 46 letters fit on the line, and the text size of the headset is left out.
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
-        Box(Modifier.width(wide).height(wide * (CAPTION_HIGH + (letters - LETTERS) * 1.4f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.endsTour(tour).width(wide).height(wide * (CAPTION_HIGH + (letters - LETTERS) * 1.4f)), contentAlignment = Alignment.Center) {
             val line = words ?: return@Box
             Box(
                 Modifier.alpha(ink.value).card(paper = Paper, edge = Brass, edgeWidth = 2.dp)
