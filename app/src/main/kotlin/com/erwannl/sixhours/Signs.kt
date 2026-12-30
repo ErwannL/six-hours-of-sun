@@ -171,7 +171,7 @@ private const val ROUND = 12f
 fun SignFace(game: Game, sign: BedSign, width: Dp, asks: () -> Boolean = { true }, onPress: (String) -> Unit = {}) {
     val id = sign.bed
     val today by remember(id) {
-        derivedStateOf { game.days.getValue(game.season).firstOrNull { it.first.id == id } }
+        derivedStateOf { game.daysNow.firstOrNull { it.first.id == id } }
     }
     // Without a bed the panel keeps its size and stays empty.
     Box(Modifier.size(width), contentAlignment = Alignment.Center) {
