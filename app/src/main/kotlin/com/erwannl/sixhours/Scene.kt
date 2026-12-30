@@ -1,6 +1,7 @@
 package com.erwannl.sixhours
 
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.runtime.withFrameNanos
 import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
@@ -555,11 +556,10 @@ class Scene(private val models: Models) {
     /**
      * Puts the models of a new garden on the table, which is known as [name]. False if meanwhile another one is wanted,
      * for [still] says no: then nobody sees this one. If it is [another] garden, and not the same one with a thing more,
-     * the old one goes at once, and does not come back but by [stay].
+     * the old one goes when all of the new one is ready, so that nobody waits before an empty lawn.
      */
     suspend fun build(all: List<Thing>, place: Place, name: Any, another: Boolean, still: () -> Boolean): Boolean {
         building = true
-        if (another && things.values.any { it.grown > 0f }) leave()
         try {
             return change(all, place, name, another, still)
         } finally {
@@ -627,6 +627,8 @@ class Scene(private val models: Models) {
         // The shade on the lawn belongs to what stands there: they come in the same frame.
         withTimeoutOrNull(SHADE_COMES) { while (shadesFor != name && still()) delay(10) }
         if (!still()) return false
+        if (!empty) changing?.done("the new garden is ready")
+        if (another && things.values.any { it.grown > 0f }) leave()
         // Hidden there are no frames in which it could go.
         if (change.goes) withTimeoutOrNull(LONGEST_LEAVE) { while (!change.gone && still()) delay(5) }
         if (!still()) return false
@@ -970,7 +972,7 @@ class Scene(private val models: Models) {
     suspend fun showGround(pictures: List<Bitmap>, name: Any) {
         if (pictures.isNotEmpty()) {
             // Not to be cancelled, or nobody would close what was made.
-            val next = notLost { pictures.map { TextureResource.create(it) } }
+            val next = notLost { pictures.map { TextureResource.create(it) } }.onEach { it.toGlobal() }
             if (closed) return next.forEach { it.close() }
             val old = shades
             shades = next
@@ -988,6 +990,7 @@ class Scene(private val models: Models) {
     suspend fun keepBare(picture: Bitmap) {
         val next = notLost { TextureResource.create(picture) }
         if (!needsBare) return next.close()
+        next.toGlobal()
         bare = next
         shade()
     }
@@ -1010,8 +1013,13 @@ class Scene(private val models: Models) {
         old.forEach { if (it !== next && it.valid) it.close() }
     }
 
+    /**
+     * The SDK closes a picture that is not global as soon as the lawn shows another one. These come back, the bare lawn with
+     * every garden: so they are global, and closed here. A lawn with the wrong shade is still better than no game.
+     */
     private fun lay(next: TextureResource) {
         if (next === turfTexture) return
+        if (!next.valid) return Log.w(LOG, "a picture of the lawn is gone").let {}
         val old = turfTexture
         if (old == null) turf.setBaseColor(colour(0xFFFFFF))
         turf.setBaseColorTexture(next)

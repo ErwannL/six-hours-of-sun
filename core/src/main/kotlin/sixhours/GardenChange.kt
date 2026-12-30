@@ -1,6 +1,6 @@
 package sixhours
 
-// From one garden to the next, on a table that stands. The old one goes the moment the player asks for another. The new
+// From one garden to the next, on a table that stands. The page answers the press at once, and the old one goes when the new one is ready. That
 // one rises, and its page is turned, in one and the same frame: nobody reads about a garden while they look at another.
 
 /** How long a garden takes to go, in seconds. */
