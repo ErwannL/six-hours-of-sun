@@ -414,8 +414,8 @@ private const val TAKEN_APART = 2000L
 private const val STAGE_COMES = 20_000L
 
 /** So many times more the garden asks for its stage right after the evening had one, and so long after each other, in milliseconds. */
-private const val STAGE_TRIES = 5
-private const val STAGE_AGAIN = 200L
+internal const val STAGE_TRIES = 5
+internal const val STAGE_AGAIN = 200L
 
 /**
  * One volume, the size of a big model on a table, which can be left open next to other apps. And one stage

@@ -56,6 +56,9 @@ private const val CLOSES = 1500L
 /** How long there may be no table before the dusk goes too, in milliseconds. */
 private const val NO_TABLE = 500L
 
+/** For so long the table may say nothing before the dusk goes, in milliseconds. A long frame is no silence. */
+private const val SILENT = 700L
+
 /**
  * The dusk all around the player, and not only behind the table. A volume cannot draw beyond itself, so this opens a stage
  * beside the table that holds nothing but one see-through dome, which is not drawn as long as there is no evening.
@@ -87,8 +90,15 @@ object RoomStage {
     private var near = false
     private var dusky by mutableStateOf(false)
 
+    private var told = 0L
+
+    /** Whether the table still says so. One that the system has put away gets no frames: nobody may be left in its dusk. */
+    val heard
+        get() = System.nanoTime() - told < SILENT * 1_000_000
+
     /** The sun says how much evening there should be, [aim], and so much there is [now]. */
     fun comes(aim: Double, now: Double) {
+        told = System.nanoTime()
         near = aim > NEAR
         evening = now
         dusky = now > 0
@@ -121,7 +131,13 @@ object RoomStage {
                     quiet = if (busy()) 0 else quiet + 100
                 }
                 keeper.ask {
-                    val answer = navigator.openStage(EVENING, StageStyle.Mixed)
+                    var answer = navigator.openStage(EVENING, StageStyle.Mixed)
+                    // For the system the garden that was left may still be on its way out.
+                    var tries = STAGE_TRIES
+                    while (answer !is OpenStageResult.Allowed && tries-- > 0) {
+                        delay(STAGE_AGAIN)
+                        answer = navigator.openStage(EVENING, StageStyle.Mixed)
+                    }
                     if (answer is OpenStageResult.Allowed) null else "not allowed, $answer"
                 }
             }
@@ -155,7 +171,7 @@ private fun AllAround() {
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             last = now
-            val stays = keeper.now.value == EveningStage.OPEN && !AppSeen.paused && !AppSeen.hidden
+            val stays = keeper.now.value == EveningStage.OPEN && RoomStage.heard && !AppSeen.paused && !AppSeen.hidden
             there[0] = (there[0] + if (stays) seconds / COMES else -seconds / GOES).coerceIn(0f, 1f)
             val look = roomLook(RoomStage.evening)
             val part = softly(there[0].toDouble())

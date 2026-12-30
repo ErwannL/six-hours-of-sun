@@ -575,6 +575,8 @@ class Scene(private val models: Models) {
 
     /** The garden that is there is the one that is wanted. */
     fun stay() {
+        // The next garden may have been called off: no house that stands here goes for it.
+        place?.let { comingHouse = it.house }
         if (!change.goes) return
         change.stay()
         changing?.done("the old garden stays")
