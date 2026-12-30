@@ -11,7 +11,7 @@ Melbourne to Tromsø, each with its true sun. The garden stands in an old seed b
 
 - **Read the light, not the numbers.** Plants hang pale with too little sun, curl up with too much, and stand up when they are happy. The hours of a bed show only when you tap it.
 - **An old cat** walks to the sunniest free place on the lawn, and goes on when the shade takes him.
-- **Your own room takes the hour.** Amber light spreads behind the table towards evening, then blue dusk with stars and fireflies. One button turns it off.
+- **Your own room takes the hour.** Amber light fills the room towards evening, then blue dusk with stars and fireflies. One button turns it off.
 - **A story in letters**, with a last scene, and one more place where the shadow is the puzzle.
 
 [docs/PLAYING.md](docs/PLAYING.md) tells everything the game does.

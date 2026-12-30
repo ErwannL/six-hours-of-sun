@@ -337,7 +337,7 @@ private fun Tools(game: Game) {
         if (changed || game.canUndo || game.turnedTable || game.levelIndex > 1) Spacer(Modifier.weight(1f))
         else {
             Sketch(TURN, Modifier.padding(start = 6.dp).size(28.dp), InkSoft)
-            Words("Pull the edge to turn the table", 22, Modifier.weight(1f), color = InkSoft)
+            Words("Pull the edge to turn it", 22, Modifier.weight(1f), color = InkSoft)
         }
         // Without a goal there is nothing to give a hint about.
         if (!game.own && !game.solved) HintTool(game)
