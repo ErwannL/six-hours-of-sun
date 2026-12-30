@@ -64,7 +64,10 @@ private fun setOut(far: Double) = if (far <= 0) 0.0 else if (far < APART) far * 
 /** The first look, from its first frame to its last. [first]: for somebody who has never seen it. Later it is short. */
 class BoxLid(first: Boolean) {
     private val waits = if (first) 0.9 else 0.2
-    private val opens = if (first) 1.7 else 0.8
+    private val opens = if (first) 1.9 else 0.65
+
+    /** How long a thing takes to come up once nothing lies over it: with the boards 2.6 seconds, and later one. */
+    val rises = if (first) RISES else 0.35
     private var time = 0.0
 
     /** How long all of it takes, in seconds. */
@@ -77,8 +80,18 @@ class BoxLid(first: Boolean) {
     val moves
         get() = time > waits && !open
 
-    fun tick(seconds: Double) {
-        time += seconds
+    /** Whether they have not set out yet. */
+    val closed
+        get() = time <= waits
+
+    /** Until it [may] open, it stays closed. */
+    fun tick(seconds: Double, may: Boolean = true) {
+        time = if (may || !closed) time + seconds else minOf(time + seconds, waits)
+    }
+
+    /** It has been looked at for long enough. */
+    fun hurry() {
+        time = maxOf(time, waits)
     }
 
     /** Somebody wants to do something: it is open now. */

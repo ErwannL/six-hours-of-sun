@@ -5,9 +5,11 @@ import sixhours.FULL_SUN
 import sixhours.Garden
 import sixhours.LAWN_DOTS
 import sixhours.PLOT
+import sixhours.Sun
 import sixhours.SunMap
 import sixhours.TABLE_DOTS
 import sixhours.Tint
+import sixhours.between
 import sixhours.litGrass
 import sixhours.lawnPicture
 
@@ -22,6 +24,9 @@ private const val STRIPES = 0.06f
 /** The foot of walls is painted in squares of so many dots. */
 private const val SQUARE = 4
 
+/** In how many steps the shade comes over the lawn while the garden rises: each is a picture, made while the lid is closed. */
+private const val SHADES = 7
+
 /** The lawn on the table from above, tinted by the light each spot gets in a day. The full-size garden has a [Sward]. */
 class Lawn(turf: Bitmap) {
     private val fine =
@@ -35,8 +40,20 @@ class Lawn(turf: Bitmap) {
     /** Runs again for every step of a shed that is dragged: then it is [coarse], a quarter of the work and of the picture. */
     fun paint(map: SunMap, garden: Garden, coarse: Boolean): Bitmap {
         val dots = if (coarse) LAWN_DOTS else TABLE_DOTS
-        return Bitmap.createBitmap(lawnPicture(if (coarse) grass else fine, map, garden.tableGround(dots / SQUARE)), dots, dots, Bitmap.Config.ARGB_8888)
+        return picture(dots(map, garden, dots), dots)
     }
+
+    /** The same lawn on the day of [sun], from the first without anything that shades it to the last with all of it. */
+    fun paintShade(map: SunMap, garden: Garden, sun: Sun): List<Bitmap> {
+        val bare = Garden(emptyList())
+        val open = dots(SunMap(bare, sun), bare, TABLE_DOTS)
+        val shaded = dots(map, garden, TABLE_DOTS)
+        return List(SHADES) { picture(between(open, shaded, it / (SHADES - 1f)), TABLE_DOTS) }
+    }
+
+    private fun dots(map: SunMap, garden: Garden, dots: Int) = lawnPicture(if (dots == LAWN_DOTS) grass else fine, map, garden.tableGround(dots / SQUARE))
+
+    private fun picture(colours: IntArray, dots: Int) = Bitmap.createBitmap(colours, dots, dots, Bitmap.Config.ARGB_8888)
 }
 
 /** The lawn of the table without its grass, [squares] each way: mown in lanes, and dark where a wall or a trunk meets it. */

@@ -60,7 +60,7 @@ private const val ANSWER_WAITS = 1300L
 
 /** The longest that it waits for its writing, and for its garden, in milliseconds. */
 private const val DRAWS = 4000L
-private const val GARDEN_STANDS = 8000L
+private const val GARDEN_STANDS = 15_000L
 
 /** Hardly there: what is not there at all is not drawn either. */
 private const val UNSEEN = 0.01f

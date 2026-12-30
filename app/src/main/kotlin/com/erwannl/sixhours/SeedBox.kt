@@ -15,6 +15,7 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.pow
+import kotlinx.coroutines.CompletableDeferred
 import sixhours.BoxLid
 import sixhours.LID_BOARDS
 import sixhours.Shape
@@ -45,6 +46,9 @@ class SeedBox(private val table: Entity) {
     private var picture: TextureResource? = null
     private var written: Pair<String, String>? = null
 
+    /** Done once it has a name. */
+    val named = CompletableDeferred<Unit>()
+
     private val flame =
         shining(0xFFB04A, BlendingMode.ADD).apply {
             setDepthWrite(false)
@@ -74,6 +78,7 @@ class SeedBox(private val table: Entity) {
         picture?.close()
         picture = next
         names.enabled = true
+        named.complete(Unit)
     }
 
     /** The light of the lanterns, from 0 by day to 1 at the ends of it. They always face the player. */
@@ -90,45 +95,27 @@ class SeedBox(private val table: Entity) {
     private var lid: BoxLid? = null
     private var boards = listOf<Pair<Pose, Entity>>()
     private var model: Entity? = null
-    private var onOpens: () -> Unit = {}
 
-    /** For the very first look at the table: a closed lid, if its [model] is here. Nobody waits for it. */
-    fun close(model: Entity, first: Boolean, onOpens: () -> Unit) {
+    /** For the first look at the table: the closed [lid], if all of its [model] is here. */
+    fun close(model: Entity, lid: BoxLid): Boolean {
         val parts = listOf("east", "west").flatMap { side -> List(LID_BOARDS) { model.part("${side}_$it") } }
-        if (closed || parts.any { it == null }) return model.destroy(true).let {}
+        if (closed || parts.any { it == null }) {
+            model.destroy(true)
+            return false
+        }
         this.model = model
-        this.onOpens = onOpens
+        this.lid = lid
         boards = parts.map { Pose(it!!) to it }
-        lid = BoxLid(first)
         table.addChild(model.shadows())
         show()
+        return true
     }
 
     val open
         get() = lid == null
 
-    /** Whether nothing lies over somebody who stands [x] metres from the middle and is [wide] to each side. */
-    fun clears(x: Double, wide: Double) = lid?.clears(x, wide) != false
-
-    /** Whoever takes something has an open box at once. True if it was not open yet. */
-    fun openAtOnce(): Boolean {
-        val lid = lid ?: return false
-        lid.openAtOnce()
-        show()
-        return true
-    }
-
-    /** True in the frame in which the last board is gone. */
-    fun tick(seconds: Float): Boolean {
-        val lid = lid ?: return false
-        val moved = lid.moves
-        lid.tick(seconds.toDouble())
-        if (!moved && lid.moves) onOpens()
-        show()
-        return lid.open
-    }
-
-    private fun show() {
+    /** Puts the boards where the lid has them by now. */
+    fun show() {
         val lid = lid ?: return
         for ((n, part) in boards.withIndex()) {
             val (pose, entity) = part

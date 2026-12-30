@@ -32,3 +32,15 @@ fun lawnPicture(grass: IntArray, map: SunMap, ground: FloatArray = floatArrayOf(
         colour
     }
 }
+
+/** Between two pictures of the same lawn: the first with [part] 0, the second with 1. */
+fun between(first: IntArray, second: IntArray, part: Float) =
+    IntArray(first.size) { i ->
+        var colour = 0xFF
+        for (c in 2 downTo 0) {
+            val shift = 8 * c
+            val from = first[i] shr shift and 0xFF
+            colour = (colour shl 8) or (from + ((second[i] shr shift and 0xFF) - from) * part + 0.5f).toInt()
+        }
+        colour
+    }

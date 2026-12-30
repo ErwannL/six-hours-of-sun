@@ -55,6 +55,7 @@ import sixhours.PANEL_LARGER
 import sixhours.PANEL_PITCH
 import sixhours.PANEL_YAW
 import sixhours.Thing
+import sixhours.Unboxed
 import sixhours.Vec
 
 /** The table: a plot of land, the sun above it and a panel beside it. */
@@ -67,6 +68,8 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val scene = remember {
         Scene(Visit.models).also {
             it.arriving = back
+            // Nothing hangs in the air before the box is there.
+            if (!back) it.sprout(0.0)
             it.nextHouse = game.waiting?.second?.house
             steps.done("scene")
         }
@@ -121,6 +124,9 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     val touch = remember { TourTouch(tour) }
     var standing by remember { mutableIntStateOf(-1) }
     var painted by remember { mutableStateOf(false) }
+    // The box is there, and the garden has risen in it. Whoever comes back sees neither happen.
+    var boxed by remember { mutableStateOf(back) }
+    var risen by remember { mutableStateOf(back) }
     // The hour of the first morning, which goes by while the first garden comes up.
     var dawn by remember { mutableStateOf(Visit.sunrise()) }
     val openingNow by rememberUpdatedState(opening)
@@ -136,35 +142,42 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         scene.showHappy(game.happyNow)
         // The very first look: a closed box, which opens while the sun comes up. Later it opens fast.
         val seen = save.getBoolean(SAW_LID, false)
-        scene.load(game.garden.things, game.level.place, lid = dawn != null, firstEver = !seen) {
+        val lid = dawn != null
+        scene.load(game.garden.things, game.level.place, lid, firstEver = !seen, back) {
+            steps.done(it.said)
+            if (it == Unboxed.BOX) boxed = true
+            if (it == Unboxed.STANDS) risen = true
+            if (it != Unboxed.OPENS || !lid) return@load
             sounds.play(Sound.TABLE)
             save.edit().putBoolean(SAW_LID, true).apply()
         }
-        steps.done("tray and lawn")
         var built: Any? = null
         snapshotFlow { game.garden to game.level.place }
-            .collect { (garden, place) ->
-                // In the player's own garden, things come and go while it is open.
-                val wanted = Triple(game.levelIndex, garden.things.map { it.id }, place.house)
-                if (wanted != built) scene.build(garden.things, place)
-                built = wanted
+            .collect {
+                // The player may go on while the next garden is on its way.
+                while (game.known != built) {
+                    val wanted = game.known
+                    if (scene.build(game.garden.things, game.level.place, wanted) { game.known == wanted }) built = wanted
+                }
+                val garden = game.garden
                 // The models that a hint is about may only have come now.
                 scene.showHint(hinted(game))
-                // The garden can have changed while its models were loading. Then it comes by again.
-                if (garden == game.garden) scene.place(garden)
-                standing = wanted.first
+                scene.place(garden)
+                standing = game.levelIndex
             }
     }
     LaunchedEffect(Unit) {
         // Once the light lies on the lawn too, and two frames have shown it. A hidden volume may have no frames.
         snapshotFlow { standing >= 0 && painted }.first { it }
+        withTimeoutOrNull(LONGEST_RISE) { snapshotFlow { risen }.first { it } }
+        risen = true
         withTimeoutOrNull(1000) { repeat(2) { withFrameNanos {} } }
-        steps.done("it stands")
+        steps.done("it stands, and so does its light")
         onStands()
     }
     LaunchedEffect(Unit) {
         // What the player does not see yet, and better pictures for what they see.
-        snapshotFlow { standing to Visit.models.came }
+        snapshotFlow { (if (risen) standing else -1) to Visit.models.came }
             .collectLatest { (level, _) ->
                 if (level >= 0) scene.finish { !game.placing && (!game.touring || game.visiting) && !openingNow && !Visit.inside && lesson?.shows != true }
             }
@@ -203,11 +216,17 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             }
     }
     LaunchedEffect(Unit) { scene.loadAnimals() }
-    LaunchedEffect(Unit) { letter.follow(game, sounds) { standing == game.levelIndex && painted } }
-    LaunchedEffect(Unit) { fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) } }
-    LaunchedEffect(Unit) { chairOnTable(game, scene.table, SCALE) }
+    LaunchedEffect(Unit) { letter.follow(game, sounds) { standing == game.levelIndex && painted && risen } }
     LaunchedEffect(Unit) {
-        lesson?.play(ready = { standing >= 0 && painted && dawn == null }, busy = { hand.holds })
+        snapshotFlow { risen }.first { it }
+        fathersChair(game, scene.table, SCALE) { scene.stand.eye * (1 / SCALE.toDouble()) }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { risen }.first { it }
+        chairOnTable(game, scene.table, SCALE)
+    }
+    LaunchedEffect(Unit) {
+        lesson?.play(ready = { standing >= 0 && painted && risen && dawn == null }, busy = { hand.holds })
         Visit.teaching = false
     }
     LaunchedEffect(Unit) {
@@ -232,7 +251,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             .collectLatest { next ->
                 next?.let { scene.nextHouse = it.second.house }
                 // Never together with the garden that the player still waits for.
-                snapshotFlow { standing >= 0 && painted }.first { it }
+                snapshotFlow { standing >= 0 && painted && risen }.first { it }
                 while (Memory.short) delay(1000)
                 next?.let { (garden, place) -> scene.prepare(garden.things, place) }
             }
@@ -262,7 +281,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     LaunchedEffect(Unit) { snapshotFlow { game.level.title to game.level.place.label }.collectLatest { (title, place) -> scene.write(title, place) } }
     LaunchedEffect(Unit) { snapshotFlow { game.sun to game.level.nap }.collect { (sun, nap) -> scene.drawArc(sun, nap) } }
     LaunchedEffect(Unit) {
-        if (dawn != null) firstMorning(game, scene) { dawn = it }
+        if (dawn != null) firstMorning(game, scene, { snapshotFlow { boxed }.first { it } }) { dawn = it }
         dawn = null
         followSun({ game.levelIndex to game.sun }, { game.sun.direction(game.hour) }) { scene.moveSun(it) }
     }
@@ -275,7 +294,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
             }
     }
     LaunchedEffect(Unit) { thieves.follow() }
-    LaunchedEffect(Unit) { roomTakesHour(context, game, scene, { snapshotFlow { standing >= 0 && painted && dawn == null }.first { it }.also { scene.arrived() } }) { openingNow || Visit.rising || Visit.shrinking || Visit.inside } }
+    LaunchedEffect(Unit) { roomTakesHour(context, game, scene, { snapshotFlow { standing >= 0 && painted && risen && dawn == null }.first { it }.also { scene.arrived() } }) { openingNow || Visit.rising || Visit.shrinking || Visit.inside } }
     PlaySounds(game, scene, sounds)
     LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = SCALE) }
     LaunchedEffect(Unit) { haptics.feelHappy(game) }
@@ -284,7 +303,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         snapshotFlow { game.happyNow }.collect { scene.showHappy(it) }
     }
     LaunchedEffect(Unit) { snapshotFlow { game.faresNow }.collect { scene.showFares(it) } }
-    LaunchedEffect(Unit) { paintLawn(game, scene, Visit.lawn.onTable(context)) { painted = true } }
+    LaunchedEffect(Unit) { paintLawn(game, scene, Visit.lawn.onTable(context), { !risen }) { painted = true } }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
         while (true) {
@@ -420,13 +439,16 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
 }
 
 /**
- * The sun comes up over a table that is still empty, and the shadows are there when the things come. [show] gets the hour.
+ * The sun goes up its rail while the box is still closed, from the moment when it [comes], and goes on over the garden as
+ * that rises. [show] gets the hour.
  * Whoever takes the sun, or opens another garden, has it at once.
  */
-private suspend fun firstMorning(game: Game, scene: Scene, show: (Double) -> Unit) {
+private suspend fun firstMorning(game: Game, scene: Scene, comes: suspend () -> Unit, show: (Double) -> Unit) {
     val sun = game.sun
     val aim = game.hour
     var part = 0f
+    scene.moveSun(sun.direction(sun.sunrise))
+    comes()
     var last = withFrameNanos { it }
     while (part < 1 && game.hour == aim && game.sun === sun) {
         val eased = part * part * (3 - 2 * part)
@@ -439,27 +461,47 @@ private suspend fun firstMorning(game: Game, scene: Scene, show: (Double) -> Uni
     }
 }
 
-/** Paints the light of a whole day on the lawn, for each garden and date. The shadows are the real sun's work. */
-private suspend fun paintLawn(game: Game, scene: Scene, lawn: Lawn, onPainted: () -> Unit) {
+/** Paints the light of a whole day on the lawn, for each garden and date, and in steps for one that still [rises]. The shadows are the real sun's work. */
+private suspend fun paintLawn(game: Game, scene: Scene, lawn: Lawn, rises: () -> Boolean, onPainted: () -> Unit) {
     var shown: SunMap? = null
     var coarse = false
-    snapshotFlow { Triple(game.garden, game.sun, game.placing) }
+    snapshotFlow { Triple(game.garden, game.sun, game.placing) to game.known }
         .conflate()
-        .collect { (garden, sun, placing) ->
+        .collect { (now, known) ->
+            val (garden, sun, placing) = now
             val map = withContext(Dispatchers.Default) { Visit.light.of(garden, sun) }
             if (placing && !game.level.byEye) scene.pools.show(lawn.grass, garden, map, game.carried) else scene.pools.hide()
             // A bed changes nothing about it. Its tufts come back once the hand has let go.
-            if (map !== shown || coarse && !placing) {
-                coarse = placing
-                scene.showGround(withContext(Dispatchers.Default) { lawn.paint(map, garden, coarse = placing) })
-            }
+            val fresh = map !== shown || coarse && !placing
+            if (fresh) coarse = placing
+            val pictures =
+                if (!fresh) emptyList()
+                else withContext(Dispatchers.Default) { if (rises() && !placing) lawn.paintShade(map, garden, sun) else listOf(lawn.paint(map, garden, coarse = placing)) }
+            scene.showGround(pictures, known)
             shown = map
             onPainted()
         }
 }
 
-/** How long the first morning takes, in seconds: about as long as the first garden needs to come. */
+/** How long the first morning takes, in seconds: longer than the first garden needs to come. */
 private const val DAWN = 5f
+
+/** By what the scene knows a garden. In the player's own one, things come and go while it is open. */
+private val Game.known
+    get() = Triple(levelIndex, garden.things.map { it.id }, level.place.house)
+
+/** The longest that anything waits until the garden has risen, in milliseconds. A hidden volume may have no frames. */
+private const val LONGEST_RISE = 4000L
+
+/** For the log: when each step of the first look came. */
+private val Unboxed.said
+    get() =
+        when (this) {
+            Unboxed.BOX -> "the box is there"
+            Unboxed.ALL -> "everything is there"
+            Unboxed.OPENS -> "it opens"
+            Unboxed.STANDS -> "the garden stands"
+        }
 
 /** The longest that the table takes to come after a visit to the full-size garden, in milliseconds. */
 private const val LONGEST_SPROUT = 1500L

@@ -25,6 +25,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import sixhours.BoxLid
 import sixhours.EASEL_AT
 import sixhours.Fares
 import sixhours.Garden
@@ -38,6 +39,7 @@ import sixhours.METRE_ON_TABLE
 import sixhours.NearCorner
 import sixhours.PLOT
 import sixhours.QuietMoment
+import sixhours.RISES
 import sixhours.RAIL_REACH
 import sixhours.Nap
 import sixhours.Place
@@ -47,6 +49,8 @@ import sixhours.Stand
 import sixhours.Sun
 import sixhours.TIPPED
 import sixhours.Thing
+import sixhours.Unboxed
+import sixhours.Unboxing
 import sixhours.Vec
 import sixhours.Wind
 import sixhours.bearing
@@ -98,24 +102,25 @@ private class Standing(val entity: Entity) {
     var crown: Entity? = null
 
     /** How far it has grown, from 0 to 1. */
-    private var grown = 1f
+    var grown = 1f
+        private set
 
     /** It comes up from now on, rather than being there at once. */
     fun comeUp() {
-        grown = 0f
-        grow(0f)
+        grow(-1f)
     }
 
-    fun grow(seconds: Float) {
-        if (grown == 1f && seconds > 0f) return
-        grown = minOf(grown + seconds / COMES_UP, 1f)
-        val size = (1 - exp(-6f * grown) * cos(8f * grown) * (1 - grown)).coerceAtLeast(0.01f)
+    /** By this [part] of the way. */
+    fun grow(part: Float) {
+        if (grown == 1f && part > 0f) return
+        grown = (grown + part).coerceIn(0f, 1f)
+        val size = (1 - exp(-6f * grown) * cos(8f * grown) * (1 - grown)).coerceAtLeast(SEED)
         body.scale = Vector3(size, size, size)
     }
 }
 
-/** How long a thing takes to come up on an empty table, in seconds. */
-private const val COMES_UP = 0.7f
+/** How large a thing is before it comes up: too small to be seen, but never nothing. */
+private const val SEED = 0.001f
 
 /** One model of a thing, in [slot]. [dress] gives it what the file does not know. */
 private class Piece(val name: String, val slot: Entity, val dress: (Entity) -> Unit) {
@@ -173,6 +178,18 @@ class Scene(private val models: Models) {
 
     private val turf = matt(BlendingMode.OPAQUE, FRESH)
     private var turfTexture: TextureResource? = null
+
+    /** The pictures of the lawn that is on its way, with less or more of its shade: the first is bare, the last has all of it. */
+    private var shades = listOf<TextureResource>()
+
+    /** For which garden they are, or else the picture on show. */
+    private var shadesFor: Any? = null
+
+    /** Which garden stands on the table. */
+    private var standsFor: Any? = null
+
+    /** All that casts a shadow there. */
+    private var casters = listOf<Standing>()
     private val ground = ModelEntity(kept("plot") { plotMesh() }, turf)
 
     /** The light of a day, while a thing is in hand. */
@@ -203,6 +220,10 @@ class Scene(private val models: Models) {
 
     /** What the garden stands in, and the lid of it. */
     private val box = SeedBox(table)
+
+    /** What comes when, as long as the table is new. */
+    private var unboxing = Unboxing()
+    private var rise = RISES.toFloat()
 
     /** The wood of the box, to all sides. Whoever takes it turns the table. */
     private val rim = Entity()
@@ -245,6 +266,8 @@ class Scene(private val models: Models) {
         table.addChild(beam)
         butterflies.forEach { air.addChild(it.entity) }
         air.scale = Vector3(DRAWN, DRAWN, DRAWN)
+        // They fly over flowers, not over a lid.
+        air.enabled = false
         table.addChild(air)
         buildRim()
         table.family().forEach { it.shadows() }
@@ -295,24 +318,41 @@ class Scene(private val models: Models) {
         table.addChild(rim)
     }
 
-    /** The parts that every garden shares. What the [first] one needs besides is on its way behind them. With a [lid] the box is closed at first. */
-    suspend fun load(first: List<Thing>, place: Place, lid: Boolean = false, firstEver: Boolean = false, onOpens: () -> Unit = {}) {
-        // Small, and asked for first: with luck it is here before the box is. If not, there is none.
-        if (lid) {
-            models.start(listOf(LID))
-            // No lawn lies about without its box.
-            ground.enabled = false
-        }
+    /**
+     * The parts that every garden shares. What the [first] one needs besides is on its way behind them. Nothing is seen
+     * before the box has come, which is closed at first with a [lid]. Whoever comes [back] sees none of it. It [tell]s of
+     * each step of the first look.
+     */
+    suspend fun load(first: List<Thing>, place: Place, lid: Boolean = false, firstEver: Boolean = false, back: Boolean = false, tell: (Unboxed) -> Unit = {}) {
+        // Small, and asked for first, for the box is not complete without it.
+        if (lid) models.start(listOf(LID))
+        // No lawn lies about without its box.
+        ground.enabled = false
         models.startTable(first, place, fares)
-        models.fetch(SHARED)
-        val wood = model("plot").shadows()
+        // Under a lid nobody misses the lawn.
+        if (withTimeoutOrNull(NO_BOX) { models.fetch(if (lid) listOf(BOX) else SHARED) } == null) appear(back)
+        if (lid) withTimeoutOrNull(LID_COMES) { models.fetch(listOf(LID)) }
+        withTimeoutOrNull(NAME_COMES) { box.named.await() }
+        val wood = model(BOX).shadows()
         wood.part("lamps")?.paint(paint.window)
-        if (lid && models.has(listOf(LID))) box.close(model(LID), firstEver, onOpens)
+        val boards = BoxLid(firstEver)
+        val closed = lid && models.has(listOf(LID)) && box.close(model(LID), boards)
+        unboxing = if (closed) Unboxing(boards, tell = tell) else Unboxing(rise = if (back) 0.0 else RISES, tell = tell)
+        rise = (if (closed) boards.rises else RISES).toFloat()
         table.addChild(wood)
+        appear(back)
+        unboxing.boxIsThere()
         val lawn = model("lawn").shadows(casts = false)
         lawn.part("lawn")?.paint(turf)
         table.addChild(lawn)
         ground.enabled = true
+    }
+
+    /** Everything on the table is seen from now on, unless the garden around the player is still there, or rises already. */
+    private fun appear(back: Boolean) {
+        if (back || Visit.rising) return
+        sprout(1.0)
+        feelAgain()
     }
 
     /** Whether the player has only just come back to this table. What can wait, waits until it has come out of its light. */
@@ -331,7 +371,7 @@ class Scene(private val models: Models) {
     /** The animals come when the garden stands, and never keep it waiting. */
     suspend fun loadAnimals() {
         standing.await()
-        while (!box.open) delay(100)
+        while (!unboxing.has(Unboxed.STANDS)) delay(100)
         arrived()
         val steps = Steps("animals of the table")
         animals.load(::breathe)
@@ -403,10 +443,12 @@ class Scene(private val models: Models) {
     /** The name of the garden, on the enamel of the box. */
     suspend fun write(title: String, place: String) = box.write(title, place)
 
-    /** Somebody takes something: whatever is still opening or growing is there now. */
+    /** Somebody takes something: whatever is still opening or growing is there now, or as soon as it has come. */
     fun openAtOnce() {
-        if (!box.openAtOnce()) return
-        things.values.forEach { it.grow(COMES_UP) }
+        if (!unboxing.take()) return
+        box.show()
+        things.values.forEach { it.grow(1f) }
+        shade()
         placeSigns()
     }
 
@@ -448,18 +490,22 @@ class Scene(private val models: Models) {
     var building = false
         private set
 
-    /** Puts the models of a new garden on the table. */
-    suspend fun build(all: List<Thing>, place: Place) {
+    /**
+     * Puts the models of a new garden on the table, which is known as [name]. False if meanwhile another one is wanted,
+     * for [still] says no: then the old one stays, and nobody sees this one.
+     */
+    suspend fun build(all: List<Thing>, place: Place, name: Any, still: () -> Boolean): Boolean {
         building = true
         try {
-            change(all, place)
+            return change(all, place, name, still)
         } finally {
             building = false
         }
     }
 
-    private suspend fun change(all: List<Thing>, place: Place) {
-        // On an empty table each thing comes as soon as it can. A garden that is there stays until the next is whole.
+    private suspend fun change(all: List<Thing>, place: Place, name: Any, still: () -> Boolean): Boolean {
+        // On an empty table each thing is put in its place as soon as it can be, but none rises before all are there. A garden
+        // that is there stays until the next is whole.
         val empty = things.isEmpty()
         if (empty) models.startTable(all, place, fares)
         else models.fetch(all.inOrder().flatMap { modelsOf(it, place) }.map(models::onTable))
@@ -480,21 +526,29 @@ class Scene(private val models: Models) {
                     mover.tick(1f, time)
                     plants?.feel(lookOf(thing))
                     // On the way back from the full-size garden everything stands where it stood.
-                    if (!Visit.shrinking) comeUp()
+                    if (!Visit.shrinking && !unboxing.has(Unboxed.STANDS)) comeUp()
                     table.addChild(entity)
+                    // If the lid has waited for too long, each comes up by itself.
+                    things[thing.id] = this
                 }
         }
+        // The shade on the lawn belongs to what stands there: they come in the same frame.
+        withTimeoutOrNull(SHADE_COMES) { while (shadesFor != name && still()) delay(10) }
+        if (!empty && !still()) return false
         letGo()
         this.place = place
         calling = null
         animals.robin?.goHome()
-        things.values.forEach { it.entity.removeFromParent() }
+        if (!empty) things.values.forEach { it.entity.removeFromParent() }
         things.clear()
         things.putAll(next)
         for (thing in all) next.getValue(thing.id).apply {
             mover.jumpTo(thing)
             plants?.feel(lookOf(thing))
-            if (!empty) table.addChild(entity)
+            if (empty) return@apply
+            // The player went on before anything had risen here.
+            if (!unboxing.has(Unboxed.ALL)) comeUp()
+            table.addChild(entity)
         }
         // One house is as heavy as all the rest: only this one and the next stay.
         models.names.filter { it.model.let { house -> house.startsWith("house_") && house != place.house && house != nextHouse } }.forEach { file ->
@@ -506,7 +560,12 @@ class Scene(private val models: Models) {
             }
             models.forget(file)
         }
+        unboxing.allIsThere()
+        casters = all.filter { it.kind != Kind.BED }.map { next.getValue(it.id) }
+        standsFor = name
+        shade()
         standing.complete(Unit)
+        return true
     }
 
     /** The house first, for it is what the player knows the garden by. But if it takes long, the others do not wait for it. */
@@ -594,7 +653,7 @@ class Scene(private val models: Models) {
         signs.forEachIndexed { i, sign ->
             val bed = garden.beds.getOrNull(i)?.id
             sign.standBy(bed, garden, rest)
-            sign.hide(bed == held && held != null || !box.open)
+            sign.hide(bed == held && held != null || !unboxing.has(Unboxed.STANDS))
         }
     }
 
@@ -789,14 +848,38 @@ class Scene(private val models: Models) {
         label?.position = EASEL + Vector3(at.x.toFloat(), at.y.toFloat() + SUN_RADIUS.toFloat() * 1.15f + 0.034f * DRAWN, at.z.toFloat() + 0.05f * DRAWN)
     }
 
-    suspend fun showGround(bitmap: Bitmap) {
-        // Not to be cancelled, or nobody would close what was made.
-        val next = notLost { TextureResource.create(bitmap) }
-        if (closed) return next.close()
-        if (turfTexture == null) turf.setBaseColor(colour(0xFFFFFF))
-        turf.setBaseColorTexture(next)
-        turfTexture?.close()
-        turfTexture = next
+    /**
+     * The lawn of the garden that is known as [name], with less or more of its shade. It lies there once that garden
+     * stands: before that, nobody would know what casts it. Without [pictures] the last ones are right for it, too.
+     */
+    suspend fun showGround(pictures: List<Bitmap>, name: Any) {
+        if (pictures.isNotEmpty()) {
+            // Not to be cancelled, or nobody would close what was made.
+            val next = notLost { pictures.map { TextureResource.create(it) } }
+            if (closed) return next.forEach { it.close() }
+            shades.forEach { if (it !== turfTexture) it.close() }
+            shades = next
+        }
+        shadesFor = name
+        shade()
+    }
+
+    /** Lays down as much of the shade as there is of what casts it. */
+    private fun shade() {
+        // Until the first garden stands, a bare lawn is all there is to see.
+        val stands = standsFor == shadesFor
+        if (shades.isEmpty() || !stands && (standsFor != null || shades.size == 1)) return
+        val part = if (stands) unboxing.shade(casters.minOfOrNull { it.grown.toDouble() } ?: 1.0) else 0.0
+        val next = shades[(part * shades.lastIndex).toInt()]
+        if (next !== turfTexture) {
+            if (turfTexture == null) turf.setBaseColor(colour(0xFFFFFF))
+            turf.setBaseColorTexture(next)
+            turfTexture?.let { if (it !in shades) it.close() }
+            turfTexture = next
+        }
+        if (next !== shades.last()) return
+        shades.forEach { if (it !== next) it.close() }
+        shades = emptyList()
     }
 
     /** What moves by itself: leaves in the wind, plants that perk up, butterflies. */
@@ -805,7 +888,7 @@ class Scene(private val models: Models) {
     private fun live(seconds: Float) {
         time += seconds
         turns.next()?.let(::lightPart)
-        if (box.tick(seconds)) placeSigns()
+        firstLook(seconds)
         if (!swinging && turned != aimedTurn) {
             turned += (aimedTurn - turned) * (1 - exp(-seconds * 7.0))
             if (abs(aimedTurn - turned) < 0.05) turned = aimedTurn
@@ -816,8 +899,6 @@ class Scene(private val models: Models) {
         val wind = aboutX(0.5f * sin(time * 1.1f) + 0.25f * sin(time * 2.7f))
         for (it in things.values) {
             it.mover.tick(seconds, time)
-            // Under a lid that is still closed nothing can come up.
-            if (box.clears(it.entity.position.x / SCALE.toDouble(), 0.8)) it.grow(seconds)
             it.plants?.tick(seconds, time)
             it.crown?.quaternion = wind
         }
@@ -837,6 +918,22 @@ class Scene(private val models: Models) {
         }
     }
 
+    private var seen = false
+
+    /** The lid, and what comes up from under it. */
+    private fun firstLook(seconds: Float) {
+        if (seen) return
+        unboxing.tick(seconds.toDouble())
+        box.show()
+        // Under a lid that is still closed nothing can come up.
+        for (it in things.values) if (unboxing.clears(it.entity.position.x / SCALE.toDouble(), 0.8)) it.grow(seconds / rise)
+        shade()
+        seen = unboxing.has(Unboxed.STANDS) && things.values.all { it.grown == 1f }
+        if (!seen) return
+        air.enabled = true
+        placeSigns()
+    }
+
     private var closed = false
 
     /** Frees everything but the models, which the full-size garden shares. */
@@ -846,7 +943,7 @@ class Scene(private val models: Models) {
         (listOf(root) + built.values.map { it.entity }).forEach { if (it.valid) it.destroy(true) }
         // These were made to outlive the things they are on, and every new table makes its own.
         (littleSun.materials + turf).forEach { if (it.valid) it.close() }
-        turfTexture?.takeIf { it.valid }?.close()
+        (shades + listOfNotNull(turfTexture)).distinct().forEach { if (it.valid) it.close() }
         pools.close()
         box.close()
         built.values.forEach { it.pieces.forEach(::letGoOf) }
@@ -910,7 +1007,8 @@ class Scene(private val models: Models) {
 }
 
 /** What every garden on the table has. Neither is used anywhere else, so neither has a twin. */
-private val SHARED = listOf("plot", "lawn")
+private const val BOX = "plot"
+private val SHARED = listOf(BOX, "lawn")
 
 /** Asks for all that an empty table shows first, best before anybody waits for it. Beds come as they [fares]. */
 fun Models.startTable(things: List<Thing>, place: Place, fares: Map<String, Fares>) {
@@ -929,6 +1027,14 @@ private const val FRESH = 0x6B7F42
 
 /** The longest that anything waits for a table to come out of its light, in milliseconds. */
 private const val LONGEST_ARRIVAL = 8000L
+
+/** The longest that everything else waits for the box, and the box for its lid and for its name, in milliseconds. */
+private const val NO_BOX = 15_000L
+private const val LID_COMES = 1500L
+private const val NAME_COMES = 500L
+
+/** The longest that a garden waits for its shade on the lawn, in milliseconds. */
+private const val SHADE_COMES = 2000L
 
 /** The longest that the others wait for the house, in milliseconds. */
 private const val HOUSE_FIRST = 2500L

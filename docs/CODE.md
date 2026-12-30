@@ -9,7 +9,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | --- | --- |
 | `App.kt` | The volume, the stage, and the way from one to the other |
 | `GardenTable.kt`, `TableHand.kt`, `Scene.kt`, `Signs.kt`, `Touch*.kt` | The model: hands, shadows, signs, the solved moment |
-| `SeedBox.kt` | The box the garden stands in: the name on its enamel, its lanterns, and the lid that opens on the first look. How the lid moves is in `BoxLid.kt` in core, and the brass rail of the sun in `SunRail.kt` |
+| `SeedBox.kt` | The box the garden stands in: the name on its enamel, its lanterns, and the lid that opens on the first look. How the lid moves is in `BoxLid.kt` in core, what comes when in `Unboxing.kt`, and the brass rail of the sun in `SunRail.kt` |
 | `Entities.kt`, `Models.kt`, `Failures.kt` | What all of them use: materials and small shapes, the models with their memory, and how to go on without something that failed |
 | `GhostHand.kt`, `UiFirstSteps.kt` | The first lesson |
 | `Rays*.kt` | The sun thieves |
