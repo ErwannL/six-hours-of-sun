@@ -95,13 +95,14 @@ const val DUSK_FADES = 1.2
 
 /**
  * The evening in the room: it starts softly, goes after the sun without haste, and comes to rest where that is. When the sun
- * leaps back it does not follow, for on its way lies all the red of a sunset: it goes out in the colour it has.
+ * leaps back it does not follow, for on its way lies all the red of a sunset: it goes out in the colour it has. And where
+ * there was none, a late sun that is suddenly there brings its own colour at once, out of nothing.
  */
 class RoomEvening {
     var now = 0.0
         private set
 
-    /** How much of its look is left while it goes out, from 1 to 0. */
+    /** How much of its look is there: from 1 to 0 while it goes out, and back while it comes. */
     val left
         get() = 1 - softly(out)
 
@@ -112,6 +113,10 @@ class RoomEvening {
 
     fun tick(aim: Double, seconds: Double): Double {
         if (before - aim > LEAPS && now > 0) goes = true
+        else if (aim - before > LEAPS && now == 0.0) {
+            now = aim
+            out = 1.0
+        }
         before = aim
         if (goes) {
             out += seconds / DUSK_FADES
@@ -121,8 +126,10 @@ class RoomEvening {
             out = 0.0
             now = 0.0
             speed = 0.0
+            before = 0.0
             return now
         }
+        out = (out - seconds / DUSK_FADES).coerceAtLeast(0.0)
         val wanted = ((aim - now) * FOLLOWS).coerceIn(-EVENING_FALLS, EVENING_FALLS)
         speed += (wanted - speed) * (1 - exp(-TAKES_UP * seconds))
         now = (now + speed * seconds).coerceIn(0.0, 1.0)

@@ -229,6 +229,36 @@ class StageKeeperTest {
     }
 
     @Test
+    fun `after the Home button a hand on the garden brings the stage back, but not for ever`() = play {
+        repeat(5) {
+            repeat(2) {
+                until(EveningStage.NONE)
+                ask()
+                until(EveningStage.OPEN)
+                keeper.lost()
+            }
+            assertEquals(EveningStage.BOWL, keeper.now.value)
+            keeper.touched()
+        }
+        repeat(2) {
+            until(EveningStage.NONE)
+            ask()
+            until(EveningStage.OPEN)
+            keeper.lost()
+        }
+        keeper.touched()
+        assertEquals(EveningStage.BOWL, keeper.now.value)
+    }
+
+    @Test
+    fun `one that was refused is not asked for again by a touch`() = play {
+        ask(refused = "no")
+        until(EveningStage.BOWL)
+        keeper.touched()
+        assertEquals(EveningStage.BOWL, keeper.now.value)
+    }
+
+    @Test
     fun `one that is frozen and does not even go leaves the bowl after a second`() = play {
         ask()
         until(EveningStage.OPEN)

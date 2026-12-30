@@ -26,6 +26,7 @@ class StageKeeper(private val scope: CoroutineScope, private val patience: Long 
     /** Which stage it is about, counted from 1. One of an earlier round may still be on its way out, and that one counts no longer. */
     private var round = 0
     private var lost = 0
+    private var chances = 0
 
     private fun on(event: StageEvent, words: String): Boolean {
         val before = state.value
@@ -93,7 +94,7 @@ class StageKeeper(private val scope: CoroutineScope, private val patience: Long 
     /** It is said to be open, but the player sees nothing of it. It makes way for another, and the second time for the bowl. */
     fun lost() {
         if (state.value != EveningStage.OPEN) return
-        if (++lost > 1) fail("it stands still again") else leave("it stands still, and has to go", minOf(patience, FROZEN))
+        if (++lost > 1) fail("it stands still again").also { chances++ } else leave("it stands still, and has to go", minOf(patience, FROZEN))
     }
 
     /** The stage is no more. If nobody sent it away, either the player [left] the app, which takes a moment to show, or the system closed it. */
@@ -114,6 +115,14 @@ class StageKeeper(private val scope: CoroutineScope, private val patience: Long 
         on(StageEvent.AFRESH, "may be asked for again")
     }
 
+    /**
+     * The player has a hand on the garden. Behind the question of the Home button a stage stands still, and the table does not:
+     * whoever goes on playing after that has opened the app anew, and nothing else tells. But not again and again.
+     */
+    fun touched() {
+        if (state.value == EveningStage.BOWL && lost > 1 && chances <= CHANCES) afresh()
+    }
+
     /** Sends it away and waits until it is gone. True if there was one. */
     suspend fun clear(): Boolean {
         if (state.value.clear) return false
@@ -125,6 +134,9 @@ class StageKeeper(private val scope: CoroutineScope, private val patience: Long 
 
 /** How long an answer, a stage and its end may take, each, in milliseconds. */
 private const val PATIENCE = 4000L
+
+/** So many times a stage that stood still gets another chance. */
+private const val CHANCES = 5
 
 /** How long a stage that stands still may take to go, in milliseconds: until then the room is bright. */
 private const val FROZEN = 1000L

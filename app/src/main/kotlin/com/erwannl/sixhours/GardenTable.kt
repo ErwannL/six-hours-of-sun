@@ -156,7 +156,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     /** A press beside the garden, on what there is to read. */
     fun pressed() {
-        AppSeen.touched()
+        RoomStage.touched()
         if (tour.on || tour.wanted) return tour.stop()
         moment.skip()
         if (lesson?.shows == true) lesson.touched()
@@ -390,14 +390,14 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
         modifier =
             Modifier.fillMaxSize()
                 .feltBy(haptics)
-                .onAnyTouch { AppSeen.touched(); touch.presses() }
+                .onAnyTouch { RoomStage.touched(); touch.presses() }
                 .pointerInput(Unit) {
                     detectSpatialDragGesture(
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onDragStart = { at, value ->
                             Log.i(LOG, "grab ${value.interactionKind} ${value.targetEntity?.id}")
-                            AppSeen.touched()
+                            RoomStage.touched()
                             if (touch.drags() || Visit.inside) return@detectSpatialDragGesture
                             endMorning(takesSun = value.targetEntity?.let(scene::isSun) == true)
                             hand.grab(value.targetEntity, at)

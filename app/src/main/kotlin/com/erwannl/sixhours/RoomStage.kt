@@ -98,6 +98,11 @@ object RoomStage {
         if (!bowlOnly) keeper.afresh()
     }
 
+    fun touched() {
+        AppSeen.touched()
+        if (!bowlOnly) keeper.touched()
+    }
+
     fun leave() = keeper.leave()
 
     /** Returns once there is none any more, or none that will ever go. True if there was one. */

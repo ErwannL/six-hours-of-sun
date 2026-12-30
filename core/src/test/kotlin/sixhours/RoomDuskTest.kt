@@ -77,8 +77,10 @@ class RoomDuskTest {
             var last = 0.0
             var speed = 0.0
             var time = 0.0
+            var sun = 0.0
             while (room.now < 1.0) {
-                val now = room.tick(1.0, frame)
+                sun = minOf(1.0, sun + 0.2)
+                val now = room.tick(sun, frame)
                 val next = (now - last) / frame
                 assertTrue(now >= last && next <= EVENING_FALLS + 1e-9)
                 if (now < 1.0) assertTrue(abs(next - speed) <= EVENING_FALLS * (1 - Math.exp(-10 * frame)) + 1e-9, "$frame: from $speed to $next")
@@ -113,6 +115,23 @@ class RoomDuskTest {
             assertEquals(1.0, room.left)
             repeat(1000) { room.tick(next, frame) }
             assertEquals(next, room.now)
+        }
+    }
+
+    @Test
+    fun `an evening that is suddenly there comes in its own colour, and never through the red`() {
+        for (frame in listOf(1 / 60.0, 0.1)) {
+            val room = RoomEvening()
+            repeat(10) { room.tick(0.0, frame) }
+            var last = 0.0
+            var time = 0.0
+            do {
+                assertEquals(1.0, room.tick(1.0, frame))
+                assertTrue(room.left >= last && room.left - last < 1.6 * frame / DUSK_FADES + 1e-9)
+                last = room.left
+                time += frame
+            } while (last < 1)
+            assertTrue(time in DUSK_FADES - 1e-6..DUSK_FADES + 2 * frame)
         }
     }
 
