@@ -94,6 +94,40 @@ class RoomDuskTest {
     }
 
     @Test
+    fun `another garden puts the dusk out in the colour it has, and only then the room follows the new sun`() {
+        for (frame in listOf(1 / 60.0, 0.1)) for (first in listOf(1.0, 0.88)) for (next in listOf(0.0, 0.3, 0.6)) {
+            val room = RoomEvening()
+            repeat(1000) { room.tick(first, frame) }
+            assertEquals(1.0, room.left)
+            var solid = roomLook(first).solid
+            var time = 0.0
+            while (room.now > 0) {
+                room.tick(next, frame)
+                time += frame
+                assertTrue(room.now == first || room.now == 0.0, "never through the red")
+                val now = roomLook(room.now).solid * room.left
+                assertTrue(now <= solid && solid - now < DARKEST * 1.6 * frame / DUSK_FADES + 1e-9)
+                solid = now
+            }
+            assertTrue(time in DUSK_FADES - 1e-6..DUSK_FADES + 2 * frame)
+            assertEquals(1.0, room.left)
+            repeat(1000) { room.tick(next, frame) }
+            assertEquals(next, room.now)
+        }
+    }
+
+    @Test
+    fun `a hand that pulls the sun back takes the dusk with it`() {
+        val room = RoomEvening()
+        repeat(1000) { room.tick(1.0, 1 / 60.0) }
+        for (i in 60 downTo 0) {
+            room.tick(i / 60.0, 1 / 60.0)
+            assertEquals(1.0, room.left)
+        }
+        assertTrue(room.now in 0.01..0.99)
+    }
+
+    @Test
     fun `the dusk is whole in the volume, and gone at its rim`() {
         for (i in 0 until 72) for (part in listOf(0.0, 0.25, 0.5, 0.75, 1.0)) {
             val angle = 2 * PI * i / 72

@@ -25,7 +25,7 @@ Inside `app`, `Game.kt` holds the state, and everything else shows it or changes
 | `UiSeat.kt` | The garden where the player wants shade too. The rule is in `Seat.kt` in core |
 | `Pools.kt` | The light of a day on the lawn, while something is in hand |
 | `RoomDusk.kt` | The player's own room takes the hour of the garden: amber, then blue dusk. Here are the glow, the stars and the fireflies in the volume, and the fainter bowl behind the table for when there is no stage. How much, and where, is in `RoomDusk.kt` in core |
-| `RoomStage.kt`, `StageKeeper.kt`, `AppSeen.kt` | The dusk all around, on a stage beside the table: when it opens, how it makes way for the full-size garden, and whether the player is with the app. What follows what is in `EveningStage.kt` in core. `adb shell setprop log.tag.SixHoursBowl DEBUG` before the start leaves only the bowl |
+| `RoomStage.kt`, `StageKeeper.kt`, `EveningTold.kt`, `AppSeen.kt` | The dusk all around, on a stage beside the table: when it opens, how it makes way for the full-size garden, and whether the player is with the app. What follows what is in `EveningStage.kt` in core. `adb shell setprop log.tag.SixHoursBowl DEBUG` before the start leaves only the bowl |
 | `WayIn.kt`, `Blinkers.kt` | The table's answer to "Step into the garden", and the edges of the view that darken while the garden moves |
 | `Life.kt`, `Animals.kt`, `Sounds.kt` | Plants, animals, and sounds placed where they come from. How plants hold themselves is in `Leaves.kt` in core |
 | `TheCat.kt` | The shape of the father's old cat. His mind is `OldCat.kt` in core, with the lawn as he knows it in `CatGround.kt` and his poses in `CatPose.kt` |

@@ -24,9 +24,12 @@ import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.pico.spatial.ui.platform.containers.StageStyle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.ALL_AROUND
 import sixhours.EYE_HEIGHT
@@ -38,7 +41,7 @@ private const val EVENING = "evening"
 
 /** So many steps the dome is told of, from noon to night and from nothing to all of it. */
 private const val STEPS_OF_ALL = 90
-private const val STEPS_OF_FADE = 24
+private const val STEPS_OF_FADE = 40
 
 /** How long the dusk takes to come and to go when it is not the sun that brings it, in seconds. It goes before the garden comes. */
 private const val COMES = 0.8f
@@ -48,7 +51,7 @@ private const val GOES = 0.3f
 private const val QUIET = 1000L
 
 /** With so much evening the stage waits for no quiet moment. The room begins to change at 0.22. */
-private const val NEAR = 0.08
+internal const val NEAR = 0.08
 
 /** How long the system may take to close it, in milliseconds. */
 private const val CLOSES = 1500L
@@ -56,8 +59,8 @@ private const val CLOSES = 1500L
 /** How long there may be no table before the dusk goes too, in milliseconds. */
 private const val NO_TABLE = 500L
 
-/** For so long the table may say nothing before the dusk goes, in milliseconds. A long frame is no silence. */
-private const val SILENT = 700L
+/** How often a dome that has to be gone is looked after without a frame, in milliseconds. */
+private const val LOOKS = 200L
 
 /**
  * The dusk all around the player, and not only behind the table. A volume cannot draw beyond itself, so this opens a stage
@@ -80,28 +83,12 @@ object RoomStage {
     val decided
         get() = keeper.now.value.decided
 
-    /** Whether there is a table that brings the evening: see [roomTakesHour]. */
-    var ready by mutableStateOf(false)
+    /** What the table says of its evening. */
+    internal val told = EveningTold()
 
-    /** The evening in the room, from 0 to 1. */
-    var evening = 0.0
-        private set
-
-    private var near = false
-    private var dusky by mutableStateOf(false)
-
-    private var told = 0L
-
-    /** Whether the table still says so. One that the system has put away gets no frames: nobody may be left in its dusk. */
-    val heard
-        get() = System.nanoTime() - told < SILENT * 1_000_000
-
-    /** The sun says how much evening there should be, [aim], and so much there is [now]. */
-    fun comes(aim: Double, now: Double) {
-        told = System.nanoTime()
-        near = aim > NEAR
-        evening = now
-        dusky = now > 0
+    /** The table is seen, and there should be [aim] of an evening: a stage that shows none of it although it is open is no use. */
+    fun sees(aim: Double, seconds: Double) {
+        if (told.stands(seconds, wanted = aim > NEAR && keeper.now.value == EveningStage.OPEN)) keeper.lost()
     }
 
     fun register(scope: SpatialAppScope) = with(scope) { Stage(id = EVENING) { AllAround() } }
@@ -117,8 +104,10 @@ object RoomStage {
     suspend fun gone() = keeper.clear()
 
     /** For as long as a table is there: a stage while the only one is [free], and never while a hand is [busy]. Another table may take over: then this one is not [mine]. */
-    suspend fun keep(navigator: SpatialNavigator, mine: () -> Boolean, free: () -> Boolean, busy: () -> Boolean) =
-        snapshotFlow { mine() && free() && ready && !AppSeen.hidden && (RoomDusk.wanted || dusky) }.collectLatest { wanted ->
+    suspend fun keep(navigator: SpatialNavigator, mine: () -> Boolean, free: () -> Boolean, busy: () -> Boolean): Unit = coroutineScope {
+        // Whoever comes back to a table that was put away has opened the app anew, although it is the same table.
+        launch { snapshotFlow { AppSeen.hidden }.drop(1).collect { if (!it && mine()) afresh() } }
+        snapshotFlow { mine() && free() && told.ready && !AppSeen.hidden && (RoomDusk.wanted || told.dusky) }.collectLatest { wanted ->
             if (!wanted) {
                 if (mine() || Visit.table == null) leave()
                 return@collectLatest
@@ -126,7 +115,7 @@ object RoomStage {
             while (true) {
                 keeper.now.first { it == EveningStage.NONE }
                 var quiet = 0L
-                while (AppSeen.paused || !near && quiet < QUIET) {
+                while (AppSeen.paused || !told.near && quiet < QUIET) {
                     delay(100)
                     quiet = if (busy()) 0 else quiet + 100
                 }
@@ -142,6 +131,7 @@ object RoomStage {
                 }
             }
         }
+    }
 }
 
 @Composable
@@ -149,34 +139,37 @@ private fun AllAround() {
     val navigator = LocalSpatialNavigator.current
     val activity = LocalContext.current.activity()
     val keeper = RoomStage.keeper
-    val expected = remember { keeper.built() }
+    val round = remember { keeper.built() }
+    val expected = round > 0
     val paint = remember { shining(0xFFFFFF, BlendingMode.TRANSPARENT).apply { setDepthWrite(false); setOpacity(0f) } }
     val dome = remember {
         ModelEntity(kept("dome of the evening") { domeMesh(5f, "evening", lowest = -90) }, paint).shadows(casts = false, receives = false).at(0f, EYE_HEIGHT.toFloat(), 0f).also { it.enabled = false }
     }
     // How much of it is there, from 0 to 1, whatever the hour.
     val there = remember { floatArrayOf(0f) }
+    fun stays() = keeper.stands(round) && RoomStage.told.heard && !AppSeen.paused && !AppSeen.hidden
     DisposableEffect(Unit) {
         onDispose {
-            if (expected) keeper.went { AppSeen.hidden || AppSeen.paused }
+            if (expected) keeper.went(round) { AppSeen.hidden || AppSeen.paused }
             if (dome.valid) dome.destroy(true)
             if (paint.valid) paint.close()
         }
     }
     LaunchedEffect(Unit) {
         var last = withFrameNanos { it }
-        if (expected) keeper.came()
+        if (expected) keeper.came(round)
         var drawn = 0
         while (true) {
             val now = withFrameNanos { it }
             val seconds = ((now - last) / 1e9f).coerceAtMost(0.1f)
             last = now
-            val stays = keeper.now.value == EveningStage.OPEN && RoomStage.heard && !AppSeen.paused && !AppSeen.hidden
-            there[0] = (there[0] + if (stays) seconds / COMES else -seconds / GOES).coerceIn(0f, 1f)
-            val look = roomLook(RoomStage.evening)
-            val part = softly(there[0].toDouble())
+            // Without its dome it is as good as none.
+            if (paint.valid && dome.valid && keeper.stands(round)) RoomStage.told.drawn()
+            there[0] = (there[0] + if (stays()) seconds / COMES else -seconds / GOES).coerceIn(0f, 1f)
+            val look = roomLook(RoomStage.told.evening)
+            val part = softly(there[0].toDouble()) * RoomStage.told.left
             val fade = (part * STEPS_OF_FADE).roundToInt()
-            val next = if (look.solid == 0.0 || fade == 0) 0 else (RoomStage.evening * STEPS_OF_ALL).roundToInt() * (STEPS_OF_FADE + 1) + fade
+            val next = if (look.solid == 0.0 || fade == 0) 0 else (RoomStage.told.evening * STEPS_OF_ALL).roundToInt() * (STEPS_OF_FADE + 1) + fade
             if (next == drawn || !paint.valid || !dome.valid) continue
             drawn = next
             if (next > 0) {
@@ -189,11 +182,14 @@ private fun AllAround() {
     }
     LaunchedEffect(Unit) {
         // Whoever has left the app may get no frames any more, in which it could fade. It comes back from nothing.
-        snapshotFlow { AppSeen.paused || AppSeen.hidden }.collectLatest {
-            if (!it) return@collectLatest
-            if (!AppSeen.hidden) delay((GOES * 1000).toLong() + 200)
+        // The same for one whose table says nothing any more: that is no state to be told of, so somebody has to look.
+        var gone = 0L
+        while (true) {
+            delay(LOOKS)
+            gone = if (stays()) 0 else gone + LOOKS
+            if (!AppSeen.hidden && gone < (GOES * 1000).toLong() + LOOKS) continue
             there[0] = 0f
-            if (dome.valid) dome.enabled = false
+            if (dome.valid && dome.selfEnabled) dome.enabled = false
         }
     }
     LaunchedEffect(Unit) {
@@ -205,10 +201,10 @@ private fun AllAround() {
         }
     }
     LaunchedEffect(Unit) {
-        keeper.now.first { !expected || it != EveningStage.ASKED && it != EveningStage.OPEN }
+        if (expected) keeper.over(round)
         withTimeoutOrNull((GOES * 1000).toLong() + 100) { while (there[0] > 0f) withFrameNanos {} }
         // One that nobody waits for any more may only close itself: by now the stage of the system can be the garden's.
-        if (expected && keeper.now.value == EveningStage.GOES || activity == null && !Visit.onTheWay && !Visit.stage) orElseMissing("the stage of the evening did not close") {
+        if (keeper.leaves(round) || activity == null && !Visit.onTheWay && !Visit.stage) orElseMissing("the stage of the evening did not close") {
             navigator.closeStage()
             // Gone by then, and this with it. If not, it goes the other way.
             delay(CLOSES)

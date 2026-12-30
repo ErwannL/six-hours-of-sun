@@ -28,6 +28,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import sixhours.BEFORE_DUSK
 import sixhours.BOWL_EYE
@@ -82,6 +83,9 @@ object RoomDusk {
 private const val VEIL_STEPS = 90
 private const val STEPS = 24
 
+/** So many while the dusk goes out in the colour it has. */
+private const val LEFT_STEPS = 40
+
 private const val VEIL = 0
 private const val EMBER = 1
 private const val NIGHT = 2
@@ -116,6 +120,7 @@ private class DuskInVolume(private val scene: Scene) {
     private val turns = InTurn(3)
     private val shown = intArrayOf(0, 0, 0)
     private var evening = 0.0
+    private var left = 1.0
     private var house: Thing? = null
     private var time = 0.0
     private var swarm = 0
@@ -170,17 +175,20 @@ private class DuskInVolume(private val scene: Scene) {
         steps.done("made")
     }
 
-    fun show(evening: Double, house: Thing?, seconds: Double) {
+    /** Of the look of that [evening] so much is [left]. */
+    fun show(evening: Double, left: Double, house: Thing?, seconds: Double) {
         val before = alone
         alone = (alone + if (RoomStage.bowl) seconds / BOWL_COMES else -seconds / BOWL_COMES).coerceIn(0.0, 1.0)
         if (alone != before && shown[VEIL] > 0) {
             turns.ask(VEIL)
             if (alone == 0.0 || alone == 1.0) turns.ask(EMBER)
         }
-        if (evening != this.evening) {
+        if (evening != this.evening || left != this.left) {
             this.evening = evening
+            this.left = left
             val look = roomLook(evening)
-            val steps = intArrayOf(if (look.solid > 0) (evening * VEIL_STEPS).roundToInt() else 0, (look.ember * STEPS).roundToInt(), (look.night * STEPS).roundToInt())
+            val veil = (left * LEFT_STEPS).roundToInt().let { if (look.solid == 0.0 || it == 0) 0 else (evening * VEIL_STEPS).roundToInt() * (LEFT_STEPS + 1) + it }
+            val steps = intArrayOf(veil, (look.ember * left * STEPS).roundToInt(), (look.night * left * STEPS).roundToInt())
             for (part in 0..2) if (steps[part] != shown[part]) {
                 shown[part] = steps[part]
                 turns.ask(part)
@@ -209,12 +217,12 @@ private class DuskInVolume(private val scene: Scene) {
                 if (alone == 0.0) return
                 val over = bowlLook(evening)
                 veil.setBaseColor(over.veil.asLight(1f))
-                veil.setOpacity((over.solid * softly(alone)).toFloat())
+                veil.setOpacity((over.solid * softly(alone) * left).toFloat())
             }
-            EMBER -> ember.setBaseColor(EMBERS.asLight((if (RoomStage.bowl) BOWL_EMBER else EMBER_LIGHT) * look.ember.toFloat()))
+            EMBER -> ember.setBaseColor(EMBERS.asLight((if (RoomStage.bowl) BOWL_EMBER else EMBER_LIGHT) * (look.ember * left).toFloat()))
             NIGHT -> {
                 val on = shown[NIGHT] > 0
-                val night = look.night.toFloat()
+                val night = (look.night * left).toFloat()
                 if (nights.selfEnabled != on) {
                     nights.enabled = on
                     light(house)
@@ -247,15 +255,27 @@ private class DuskInVolume(private val scene: Scene) {
 
 /**
  * Lets the player's room follow the sun for as long as the table is on show. It waits until the garden [stands], and while
- * something else goes on that needs the room as it is, [away], the dusk goes. If any of it fails, the room stays as it is.
+ * something else goes on that needs the room as it is, [away], the dusk goes. If any of it fails, it is made again, but not for ever.
  */
 suspend fun roomTakesHour(context: Context, game: Game, scene: Scene, stands: suspend () -> Unit, away: () -> Boolean) {
     RoomDusk.recall(context)
     stands()
+    repeat(TRIES) {
+        followHour(game, scene, away)
+        delay(TRIES_AGAIN)
+    }
+}
+
+/** So many times the dusk is made, and so long after it has failed, in milliseconds. */
+private const val TRIES = 3
+private const val TRIES_AGAIN = 1000L
+
+/** Returns only if it fails. */
+private suspend fun followHour(game: Game, scene: Scene, away: () -> Boolean) {
     val dusk = DuskInVolume(scene)
     try {
         dusk.make()
-        RoomStage.ready = true
+        RoomStage.told.begins(scene)
         val room = RoomEvening()
         var last = withFrameNanos { it }
         while (true) {
@@ -264,16 +284,17 @@ suspend fun roomTakesHour(context: Context, game: Game, scene: Scene, stands: su
             last = now
             val aim = if (!RoomDusk.wanted || away() || AppSeen.paused) 0.0 else evening(scene.sunAt.y, game.sun.direction(12.0).y)
             // It waits for whoever carries it, and then comes softly: never first the one and then the other.
-            RoomStage.comes(aim, room.tick(if (RoomStage.decided) aim else 0.0, seconds))
-            dusk.show(room.now, game.garden.things.firstOrNull { it.kind == Kind.HOUSE && !(game.placing && it.movable) }, seconds)
+            val evening = room.tick(if (RoomStage.decided) aim else 0.0, seconds)
+            RoomStage.told.says(scene, aim, evening, room.left)
+            RoomStage.sees(aim, seconds)
+            dusk.show(evening, room.left, game.garden.things.firstOrNull { it.kind == Kind.HOUSE && !(game.placing && it.movable) }, seconds)
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(LOG, "the room stays as it is", e)
+        Log.w(LOG, "the dusk in the room has failed", e)
     } finally {
-        RoomStage.ready = false
-        RoomStage.comes(0.0, 0.0)
+        RoomStage.told.ends(scene)
         dusk.close()
     }
 }

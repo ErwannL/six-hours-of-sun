@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -33,14 +34,14 @@ class StageKeeperTest {
                 if (refused == null && comes) scope.launch {
                     delay(takes)
                     stands = true
-                    val expected = keeper.built()
-                    if (expected) keeper.came()
+                    val round = keeper.built()
+                    if (round > 0) keeper.came(round)
                     stage = scope.launch {
-                        keeper.now.first { !expected || it != EveningStage.ASKED && it != EveningStage.OPEN }
+                        if (round > 0) keeper.over(round)
                         if (!closes) return@launch
                         delay(5)
                         stands = false
-                        if (expected) keeper.went { false }
+                        if (round > 0) keeper.went(round) { false }
                     }
                 }
                 refused
@@ -49,7 +50,7 @@ class StageKeeperTest {
         fun closeBySystem(left: Boolean) {
             stage?.cancel()
             stands = false
-            keeper.went { left }
+            keeper.went(opened) { left }
         }
     }
 
@@ -161,5 +162,78 @@ class StageKeeperTest {
             closeBySystem(left = true)
             until(EveningStage.NONE)
         }
+    }
+
+    @Test
+    fun `a question that the system calls off is answered with the bowl, and nobody waits for ever`() = play {
+        keeper.ask { throw CancellationException("the window is gone") }
+        until(EveningStage.BOWL)
+        keeper.afresh()
+        ask()
+        until(EveningStage.OPEN)
+    }
+
+    @Test
+    fun `refused after the player has left, it is asked for again when they come back`() = play {
+        ask(refused = "in the background", answers = 20)
+        keeper.leave()
+        until(EveningStage.NONE)
+        ask()
+        until(EveningStage.OPEN)
+    }
+
+    @Test
+    fun `a no to an earlier question says nothing about the stage that came since`() = play {
+        ask(answers = 60, refused = "too late")
+        keeper.leave()
+        // The one before went without a word.
+        keeper.went(1) { false }
+        assertEquals(EveningStage.NONE, keeper.now.value)
+        ask()
+        until(EveningStage.OPEN)
+        delay(100)
+        assertEquals(EveningStage.OPEN, keeper.now.value)
+    }
+
+    @Test
+    fun `one that the system takes apart late does not send its successor away`() = play(patience = 30) {
+        ask()
+        until(EveningStage.OPEN)
+        closes = false
+        keeper.leave()
+        until(EveningStage.BOWL)
+        keeper.afresh()
+        ask()
+        until(EveningStage.OPEN)
+        keeper.went(1) { false }
+        assertEquals(EveningStage.OPEN, keeper.now.value)
+        assertFalse(keeper.leaves(1))
+    }
+
+    @Test
+    fun `one that is open but shows nothing makes way for another, and the second time for the bowl`() = play {
+        ask()
+        until(EveningStage.OPEN)
+        keeper.lost()
+        until(EveningStage.NONE)
+        ask()
+        until(EveningStage.OPEN)
+        keeper.lost()
+        assertEquals(EveningStage.BOWL, keeper.now.value)
+        // Whoever comes back to the app gets another chance.
+        keeper.afresh()
+        ask()
+        until(EveningStage.OPEN)
+        keeper.lost()
+        until(EveningStage.NONE)
+    }
+
+    @Test
+    fun `one that is frozen and does not even go leaves the bowl after a second`() = play {
+        ask()
+        until(EveningStage.OPEN)
+        closes = false
+        keeper.lost()
+        withTimeout(1500) { until(EveningStage.BOWL) }
     }
 }
