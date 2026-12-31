@@ -390,7 +390,8 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
         }
     }
     LifecycleStartEffect(Unit) {
-        sounds.turn(Visit.game.soundOn)
+        sounds.music = Visit.game.heard.music
+        sounds.turn(Visit.game.heard.sounds)
         onStopOrDispose { sounds.turn(false) }
     }
     SpatialView(

@@ -496,9 +496,10 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunNearby } }
     LaunchedEffect(Unit) { sounds.feelShade(game, thieves.watch, metre = 1f, spot) { seat.bed } }
     LaunchedEffect(Unit) { haptics.feelHappy(game) }
-    LifecycleStartEffect(game.soundOn) {
+    LaunchedEffect(game.heard) { sounds.music = game.heard.music }
+    LifecycleStartEffect(game.heard.sounds) {
         Log.i(TAG, "the garden is on show")
-        sounds.turn(game.soundOn)
+        sounds.turn(game.heard.sounds)
         onStopOrDispose {
             Log.i(TAG, "the garden is hidden")
             sounds.turn(false)

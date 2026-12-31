@@ -196,6 +196,13 @@ Only the look at all twelve gardens showed it.
 
 All of it in the emulator, on a PC. None of it says what a headset will do.
 
+On 30 December 2026, with the builds `26ed4ac` and `5b83d79`, which went public that day:
+
+- The table: 60 frames a second at rest and 52 while the sun is pulled. That was measured with the build before them. Full-size gardens: 56 to 57.
+- Eleven minutes of play with ten changes of garden and the way into gardens 2, 3, 10 and 12, then three more changes. No crash.
+- A cold start: 7.1 seconds. The way back from garden 3 still holds one picture for 0.23 to 0.25 seconds.
+- The evening in the room after the Home button, four times: twice it came back by itself after about 4 seconds, twice only after a touch.
+
 On 29 December 2026, with the seventh round, while the PC had only 0.4 GB of memory free:
 
 - Garden 12 at full size: 44 frames a second on arrival, 56 to 60 settled.

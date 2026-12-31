@@ -119,6 +119,9 @@ class Sounds(
     private val chance = Random(SystemClock.uptimeMillis())
     private var other = false
 
+    /** Whether the score is wanted. Without it, it plays on unheard, and so comes back in time. */
+    var music = true
+
     /** The birds and the bees fall quiet in the shade. */
     var shaded = false
 
@@ -214,8 +217,8 @@ class Sounds(
             if (!on || !ready) continue
             played += GLIDE_STEP / 1000.0
             val hush = if (SystemClock.uptimeMillis() < hushedUntil) hush else 1f
-            val music = musicHeard(played).toFloat() * hush
-            for (name in SCORE) voices[name]?.let { glide(it, (goals[name] ?: 0f) * music) }
+            val score = if (music) musicHeard(played).toFloat() * hush else 0f
+            for (name in SCORE) voices[name]?.let { glide(it, (goals[name] ?: 0f) * score) }
             for ((name, life) in LIFE) {
                 val voice = voices[name] ?: continue
                 val shade = if ((shaded || underHand) && life !in BOLD) SUNK else 1f

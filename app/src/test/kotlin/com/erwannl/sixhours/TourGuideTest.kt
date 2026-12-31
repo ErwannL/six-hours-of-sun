@@ -29,7 +29,7 @@ class TourGuideTest {
     private fun Game.all() =
         listOf(
             saved(), progress(), levelIndex, own, garden, moves, canUndo, hint, hour, season, tableTurn,
-            solved, placing, holding, reading, answering, letter, soundOn, LEVELS.indices.map { listOf(stars(it), best(it), unlocked(it)) },
+            solved, placing, holding, reading, answering, letter, heard, LEVELS.indices.map { listOf(stars(it), best(it), unlocked(it)) },
         )
 
     /** A table without a scene: only the game is real. */

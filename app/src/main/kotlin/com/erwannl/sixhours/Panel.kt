@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import sixhours.Heard
 import sixhours.LAST_LETTER
 import sixhours.Letter
 import sixhours.Season
@@ -345,10 +346,18 @@ private fun Tools(game: Game) {
         Row {
             val context = LocalContext.current
             SmallTool(if (RoomDusk.on) ROOM_ON else ROOM_OFF, if (RoomDusk.on) "The room follows the sun" else "The room stays bright", bare = true) { RoomDusk.turn(context) }
-            SmallTool(if (game.soundOn) SOUND_ON else SOUND_OFF, if (game.soundOn) "Sound" else "Muted", bare = true) { game.soundOn = !game.soundOn }
+            SmallTool(drawn(game.heard), game.heard.label, bare = true) { game.heard = game.heard.next }
         }
     }
 }
+
+/** Waves for everything, a leaf in their place for the garden alone, and a cross for nothing. */
+private fun drawn(heard: Heard) =
+    when (heard) {
+        Heard.EVERYTHING -> SOUND_ON
+        Heard.GARDEN -> SOUND_GARDEN
+        Heard.NOTHING -> SOUND_OFF
+    }
 
 /** First what is wrong, and only then where to put it. */
 @Composable

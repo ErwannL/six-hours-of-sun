@@ -17,6 +17,7 @@ import sixhours.Crop
 import sixhours.DayCount
 import sixhours.Fares
 import sixhours.Garden
+import sixhours.Heard
 import sixhours.Hint
 import sixhours.History
 import sixhours.Kind
@@ -254,7 +255,7 @@ class Game {
     var heldBed by mutableStateOf<String?>(null)
         private set
 
-    var soundOn by mutableStateOf(true)
+    var heard by mutableStateOf(Heard.EVERYTHING)
 
     /** Whether the player has ever been in the place of a bed. Until then a solved garden offers it: see [bedToOffer]. */
     var satInBed by mutableStateOf(false)

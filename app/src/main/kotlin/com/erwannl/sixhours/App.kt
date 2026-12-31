@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.BEFORE_HIS_WALL
 import sixhours.BEHIND_THE_HOUSE
+import sixhours.Heard
 import sixhours.LEVELS
 import sixhours.VOLUME
 import sixhours.solvedOnce
@@ -61,7 +62,7 @@ class SixHoursApp : Application() {
         val saved = getSharedPreferences(GAME, Context.MODE_PRIVATE)
         Visit.game.resume(saved.getString(LAST_GARDEN, null))
         Visit.game.resumeProgress(saved.getString(PROGRESS, null))
-        Visit.game.soundOn = saved.getBoolean(SOUND, true)
+        Visit.game.heard = Heard.of(saved.getString(HEARD, null), saved.getBoolean(SOUND, true))
         Visit.game.satInBed = saved.getBoolean(SAT_IN_BED, false)
         Visit.game.turnedTable = saved.getBoolean(TURNED_TABLE, false)
         launch(::sixHours)
@@ -320,6 +321,9 @@ object Visit {
 private const val GAME = "game"
 private const val LAST_GARDEN = "last garden"
 private const val PROGRESS = "progress"
+private const val HEARD = "heard"
+
+/** From before the music could be left out: only read. */
 private const val SOUND = "sound"
 private const val SAT_IN_BED = "sat in bed"
 private const val TURNED_TABLE = "turned the table"
@@ -331,7 +335,7 @@ fun saveGame(context: Context, game: Game) =
         .edit()
         .putString(LAST_GARDEN, game.saved())
         .putString(PROGRESS, game.progress())
-        .putBoolean(SOUND, game.soundOn)
+        .putString(HEARD, game.heard.name)
         .putBoolean(SAT_IN_BED, game.satInBed)
         .putBoolean(TURNED_TABLE, game.turnedTable)
         .apply()

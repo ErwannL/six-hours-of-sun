@@ -69,7 +69,7 @@ flowchart LR
 ## Tests
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest    # 700 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest    # 703 tests, no headset needed
 tools/check.sh                                 # the same, a build, and the models
 ```
 
@@ -79,7 +79,7 @@ They play whole games and the tour, solve every garden, and count the triangles,
 
 - **No headset.** Comfort, hand tracking, controller ticks and frame rate on a device are all unknown. A mouse in an emulator hides much of that.
 - In the emulator the full-size garden settled at 46 to 60 frames a second. Single frames on the way in took 0.12 to 0.28 seconds, and twice more than half a second. [All measurements](docs/ROUNDS.md#what-was-measured).
-- The seed box, the plants' moods, the cat and the evening in the room are new. Tests and pictures from Blender are all there is; the emulator has not shown them yet.
+- The newest change, a button that leaves out the music and keeps the garden's own sounds, has passed its tests but was not listened to in the emulator yet.
 - Clouds, slopes and light through leaves are left out. The fence is the worst model: under one of the 24 suns 30 % of its shadow is off.
 
 ## Who made it

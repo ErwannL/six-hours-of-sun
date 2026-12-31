@@ -352,7 +352,7 @@ fun GardenTable(game: Game, opening: Boolean = false, onStands: () -> Unit = {},
     }
     LaunchedEffect(Unit) {
         // A drag goes through many gardens: only one where the hand rests is worth writing down.
-        snapshotFlow { listOf(game.saved(), game.progress(), game.soundOn, game.turnedTable) }
+        snapshotFlow { listOf(game.saved(), game.progress(), game.heard, game.turnedTable) }
             .collectLatest {
                 delay(300)
                 saveGame(context, game)
@@ -651,8 +651,9 @@ private fun PlaySounds(game: Game, scene: Scene, sounds: Sounds) {
         snapshotFlow { game.levelIndex to game.season }.drop(1).collect { sounds.play(Sound.PAGE) }
     }
     // Silent when the player wants it, and when the garden is not on show.
-    LifecycleStartEffect(game.soundOn) {
-        sounds.turn(game.soundOn)
+    LaunchedEffect(game.heard) { sounds.music = game.heard.music }
+    LifecycleStartEffect(game.heard.sounds) {
+        sounds.turn(game.heard.sounds)
         onStopOrDispose { sounds.turn(false) }
     }
     LaunchedEffect(Unit) { sounds.singWithSun(game) { scene.sunPosition } }
