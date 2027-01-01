@@ -381,4 +381,27 @@ class LastSceneTest {
     fun `by day nothing of the night is seen`() {
         for (hour in hours) assertEquals(0.0, nightfall(sun.direction(hour)), 1e-9)
     }
+
+    @Test
+    fun `the way back steps aside for him, and comes as soon as somebody looks for it`() {
+        fun head(turn: Double, up: Double) = Head(Vec(0.0, EYE_HEIGHT, -HEAD_AHEAD), turn, up)
+        val ahead = head(0.0, 0.0)
+        assertFalse(wayBackSteps(Part.SEATED, false, 0.5, ahead, false), "first everybody sees that there is one")
+        assertTrue(wayBackSteps(Part.SEATED, false, 3.0, ahead, false))
+        assertTrue(wayBackSteps(Part.SEATED, false, 3.0, head(20.0, 5.0), true), "looking to the left")
+        // To the right is a negative turn.
+        val at = head(-27.5, -24.0)
+        for (gone in listOf(true, false)) assertFalse(wayBackSteps(Part.SEATED, false, 3.0, at, gone))
+        assertFalse(wayBackSteps(Part.SEATED, false, 3.0, null, true), "a system that does not tell where the head is")
+        // In between it stays as it is, so that it never flickers.
+        val between = head(-9.0, -7.0)
+        assertTrue(wayBackSteps(Part.SEATED, false, 3.0, between, true))
+        assertFalse(wayBackSteps(Part.SEATED, false, 3.0, between, false))
+    }
+
+    @Test
+    fun `while the sun or the pot is in hand there is nothing to read, and after it the way back is there`() {
+        for (part in Part.entries) assertTrue(wayBackSteps(part, true, 0.0, null, false), "$part")
+        for (part in Part.entries - Part.SEATED) assertFalse(wayBackSteps(part, false, 60.0, Head(Vec(0.0, EYE_HEIGHT, 0.0), 0.0), true), "$part")
+    }
 }

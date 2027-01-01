@@ -69,6 +69,7 @@ import sixhours.pace
 import sixhours.redness
 import sixhours.seenFromKitchen
 import sixhours.sunAtNight
+import sixhours.wayBackSteps
 
 private const val WAY_BACK = "way back"
 private const val LINE = "line"
@@ -132,6 +133,8 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
     val scope = rememberCoroutineScope()
     val words = remember { mutableStateOf("") }
     val pages = remember { WindowPages(scene) }
+    var nothingToRead by remember { mutableStateOf(false) }
+    val aside = rememberAside { nothingToRead }
     var entered by remember { mutableStateOf(false) }
     // While the sky is closed, or the garden comes or goes, nothing else happens.
     var busy by remember { mutableStateOf(true) }
@@ -316,6 +319,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                 if (pours && !pouring) sounds.rustle(FOUR_TOMATOES[story.day].metres())
                 pouring = pours
             }
+            nothingToRead = !busy && !leaving && wayBackSteps(story.part, hand.holds, since[0].toDouble(), scene.head.now, nothingToRead)
             if (busy || leaving) continue
             since[0] += seconds
             if (hand.holds) since[0] = 0f
@@ -436,7 +440,7 @@ fun WindowGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
             entered = true
         },
         attachments = {
-            AttachmentPanel(WAY_BACK) { Plainly { WayOn("Back to the table", drawing = BACK, onClick = ::leave) } }
+            AttachmentPanel(WAY_BACK) { Plainly { Box(Modifier.fades { aside.seen }) { WayOn("Back to the table", drawing = BACK, onClick = ::leave) } } }
             AttachmentPanel(LINE) {
                 Plainly { Box(Modifier.width(430.dp).height(84.dp).card().padding(horizontal = 24.dp, vertical = 8.dp), Alignment.Center) { Handwriting(words.value, 44) } }
             }
@@ -459,7 +463,7 @@ private class Nights(private val over: () -> Boolean) {
 internal fun Plainly(content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f), content = content)
 
-/** The two things there are to read: one line of the letter, and the way back, which is there all the time. */
+/** The two things there are to read: one line of the letter, and the way back, which only steps aside while there is something to hold or to look at. */
 internal class WindowPages(private val scene: InsideScene, private val outside: Vec = WAY_BACK_AT, private val larger: Double = WAY_BACK_LARGER) {
     private val back = Entity()
     private val line = Entity()

@@ -424,6 +424,25 @@ val WAY_BACK_IN_KITCHEN = beside(27.5, -24.0, 0.5) + Vec(0.0, 0.0, -HEAD_AHEAD)
 const val WAY_BACK_LARGER = 2.0 / 0.85
 const val WAY_BACK_SMALLER = 0.5 / 0.85
 
+/** How near to the way back a head has to turn for it to show, and how far away again for it to go, in degrees. Straight ahead is 35 away. */
+private const val LOOKS_AT_IT = 22.0
+private const val LOOKS_AWAY = 28.0
+
+/** So long the way back is still there at the kitchen table, in seconds: whoever sits down sees first that there is one. */
+private const val SETTLES = 1.5
+
+/**
+ * Whether the way back steps aside: while the hand holds something, as every page does, and at the kitchen table, where
+ * there is only the garden to look at. There it comes when the [head] turns to it, and it stays where nobody knows
+ * where the head is: nobody has to search for the way out. [gone] is how it was before.
+ */
+fun wayBackSteps(part: Part, holds: Boolean, seconds: Double, head: Head?, gone: Boolean): Boolean {
+    if (holds) return true
+    if (part != Part.SEATED || seconds < SETTLES || head == null) return false
+    val look = head.lookAt(WAY_BACK_IN_KITCHEN)
+    return Math.toDegrees(hypot(look.side, look.up - Math.toRadians(head.up))) > if (gone) LOOKS_AT_IT else LOOKS_AWAY
+}
+
 private fun beside(right: Double, up: Double, far: Double): Vec {
     val (side, high) = Math.toRadians(right) to Math.toRadians(up)
     return Vec(sin(side) * cos(high) * far, EYE_HEIGHT + sin(high) * far, -cos(side) * cos(high) * far)
