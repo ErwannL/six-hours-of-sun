@@ -56,6 +56,9 @@ enum class Sound {
     /** A shadow reaches somebody, and leaves again. See ShadeSense.kt. */
     COOL,
     WARM,
+
+    /** The cat, when somebody strokes him. */
+    PURR,
 }
 
 /** The sun has one note for each step of its climb. */

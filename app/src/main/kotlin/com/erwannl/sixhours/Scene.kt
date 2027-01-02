@@ -55,6 +55,7 @@ import sixhours.Unboxed
 import sixhours.Unboxing
 import sixhours.Vec
 import sixhours.Wind
+import sixhours.catUnder
 import sixhours.bearing
 import sixhours.fromMeeting
 import sixhours.litPart
@@ -843,6 +844,10 @@ class Scene(private val models: Models) {
     fun keepCat(game: Game) {
         if (!building && things.isNotEmpty()) animals.cat.live(game, stand.eye * (1 / SCALE.toDouble()), stands = false, sunHeld)
     }
+
+    /** A tap at [spot] in the garden may be meant for the cat. */
+    fun strokeCat(spot: Vec, purrs: (Vector3) -> Unit) =
+        !building && animals.cat.stroke({ at, large -> garden.catUnder(spot, stand, at, large) }) { purrs(it.metres() * SCALE) }
 
     private var sunHeld = false
 

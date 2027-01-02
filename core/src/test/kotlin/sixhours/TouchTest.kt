@@ -98,4 +98,23 @@ class TouchTest {
         assertEquals(1.5, house.nods(0.08), 0.1)
         assertTrue(Thing("bed", Kind.BED, 0.0, 0.0).nods(0.08) in 5.0..7.0)
     }
+
+    @Test
+    fun `a hand that points at the cat means him, unless something stands before him`() {
+        val cat = Vec(1.0, 0.0, 2.0)
+        val eye = Vec(0.0, 1.6, 6.0)
+        val lawn = Garden(emptyList())
+        fun past(at: Vec) = eye + (at - eye) * 1.3
+        assertTrue(lawn.catUnder(past(cat), eye, cat, 1.0))
+        // A finger that stops at his back.
+        assertTrue(lawn.catUnder(cat + Vec(0.0, 0.2, 0.0), eye, cat, 1.0))
+        assertTrue(!lawn.catUnder(cat + Vec(0.0, 0.9, 0.3), eye, cat, 1.0))
+        assertTrue(!lawn.catUnder(past(cat + Vec(0.8, 0.0, 0.0)), eye, cat, 1.0))
+        // He is not behind the player.
+        assertTrue(!lawn.catUnder(eye * 2.0 - cat, eye, cat, 1.0))
+        val shed = Thing("shed", Kind.SHED, 0.5, 4.0)
+        assertTrue(!Garden(listOf(shed)).catUnder(past(cat), eye, cat, 1.0))
+        assertTrue(Garden(listOf(Thing("shed", Kind.SHED, 2.0, -1.0))).catUnder(past(cat), eye, cat, 1.0))
+        for (stand in stands) assertTrue(lawn.catUnder(cat, stand, cat, 1.7), "$stand")
+    }
 }

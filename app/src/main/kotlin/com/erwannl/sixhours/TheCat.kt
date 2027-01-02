@@ -144,6 +144,15 @@ class TheCat(private val size: Float) {
         if (other) mind.settle()
     }
 
+    /** Somebody strokes him if [means] says that it is he whom they point at. True if he likes it. Where he starts to purr is told to [purrs]. */
+    fun stroke(means: (at: Vec, large: Double) -> Boolean, purrs: (Vec) -> Unit): Boolean {
+        if (shape == null || garden == null || !means(mind.at, size.toDouble())) return false
+        val already = mind.purrs
+        if (!mind.stroke()) return false
+        if (!already) purrs(mind.at)
+        return true
+    }
+
     fun tick(seconds: Float) {
         time += seconds
         if (garden != null) mind.tick(seconds.toDouble())

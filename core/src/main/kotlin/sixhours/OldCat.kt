@@ -28,6 +28,10 @@ private const val TURNS = 300.0
 /** Less of him than this in the light, and he is cold. */
 private const val COLD = 0.5
 
+/** So long he purrs when somebody strokes him, in seconds: as long as tools/make_sounds.py makes it. He looks who it is first, then shuts his eyes. */
+private const val LIKES = 3.8
+private const val LOOKS_WHO = 0.7
+
 /** So many places does he think about in one frame. */
 private const val IN_ONE_FRAME = 90
 
@@ -78,6 +82,11 @@ class OldCat(private val large: Double) {
     private var waits = 0.0
     private var hurry = false
     private var walked = 0.0
+    private var likes = 0.0
+
+    /** Somebody has just stroked him. */
+    val purrs
+        get() = likes > 0
 
     /** What the garden is now. Things that are carried count where they would land. */
     fun live(on: CatGround) {
@@ -102,9 +111,17 @@ class OldCat(private val large: Double) {
         search = null
         cold = 0.0
         go(if (found != null) Doing.LIES else Doing.CURLS)
+        likes = 0.0
         pose = aim()
         swap = 0.0
         rested = 0.0
+    }
+
+    /** A hand on his back. True if he likes it: one who is on his way has no time. */
+    fun stroke(): Boolean {
+        if (ground == null || doing == Doing.WALKS || doing == Doing.TURNS || doing == Doing.STRETCHES) return false
+        if (!purrs) likes = LIKES
+        return true
     }
 
     private val direction
@@ -119,6 +136,7 @@ class OldCat(private val large: Double) {
         time += seconds
         since += seconds
         waits -= seconds
+        likes = if (sunHeld) 0.0 else (likes - seconds).coerceAtLeast(0.0)
         when (doing) {
             Doing.LIES, Doing.CURLS, Doing.SITS -> rest(ground, seconds)
             Doing.STRETCHES -> if (since > STRETCHES) go(Doing.WALKS)
@@ -149,6 +167,8 @@ class OldCat(private val large: Double) {
         }
         cold += seconds
         if (doing != Doing.CURLS && cold > 0.2 && !crowded) go(Doing.CURLS)
+        // He bears a little more shade for a hand that strokes him.
+        if (purrs && !crowded) return
         hurry = crowded || sunHeld
         if (!crowded && cold < (if (sunHeld) BEARS_IT_PULLED else BEARS_IT) || waits > 0) return
         val looks = search ?: ground.Search(at.x, at.z, sun, hour, eye).also { search = it }
@@ -240,6 +260,12 @@ class OldCat(private val large: Double) {
         // The end of the tail has a life of its own.
         val flick = 16 * sin(time * 2.1) * (0.5 + 0.5 * sin(time * 0.37))
         fun CatPose.alive(part: Double = 1.0) = copy(tail = tail.mapIndexed { i, it -> if (i == 0) it else it.copy(yaw = it.yaw + flick * part * i / 2) })
+        // His eyes shut, his head up to whoever it is.
+        if (purrs) return when (doing) {
+            Doing.LIES -> CatPose.LIE_AWAKE
+            Doing.CURLS -> CatPose.CURL_AWAKE
+            else -> CatPose.SIT
+        }.alive(1.6).lookingAt(eye).copy(awake = likes > LIKES - LOOKS_WHO)
         return when (doing) {
             Doing.WALKS -> CatPose.walk(walked % 1)
             Doing.TURNS -> CatPose.walk(walked % 1)

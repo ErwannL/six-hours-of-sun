@@ -96,6 +96,7 @@ internal class TableHand(
         lesson?.touched()
         val id = thingOf(entity)?.id
         if (id == null) {
+            if (strokesCat(entity, spot)) return
             if (scene.isSun(entity) && thieves.tappedLawn(inRoom(spot))) return
             val fixed = fixedAt(entity, spot) ?: return
             scene.nod(fixed)
@@ -187,6 +188,13 @@ internal class TableHand(
         if (scene.isBall(entity) || scene.building) return null
         val at = inRoom(spot) ?: return null
         return game.garden.fixedUnder(scene.fromMiddleOfTable(at).inGarden(), scene.stand)
+    }
+
+    /** The same for the cat, who purrs. */
+    private fun strokesCat(entity: Entity, spot: Offset3D): Boolean {
+        if (scene.isBall(entity)) return false
+        val at = inRoom(spot) ?: return false
+        return scene.strokeCat(scene.fromMiddleOfTable(at).inGarden()) { sounds.play(Sound.PURR, it) }
     }
 
     /** Where the hand took the edge. If that is unclear, it took the side in front of the player. */

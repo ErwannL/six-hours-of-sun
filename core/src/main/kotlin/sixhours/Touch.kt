@@ -46,6 +46,30 @@ fun Garden.fixedUnder(spot: Vec, stand: Stand): Thing? =
         .distinct()
         .singleOrNull()
 
+/**
+ * Whether somebody at [eye] who points at [spot] means the cat, who lies at [cat] and is [large] times a real one. He has nothing
+ * to take hold of either, so that he never stops a hand on its way to the sun. What stands before him hides him.
+ */
+fun Garden.catUnder(spot: Vec, eye: Vec, cat: Vec, large: Double): Boolean {
+    val way = spot - eye
+    val far = sqrt(way dot way)
+    if (far < 1e-6) return false
+    val ray = way * (1 / far)
+    val to = cat + Vec(0.0, CAT_HIGH * large, 0.0) - eye
+    // A finger that touches him ends in him.
+    val along = (to dot ray).coerceIn(0.0, far)
+    val beside = to - ray * along
+    return sqrt(beside dot beside) < CAT_WIDE * large && things.none { it.seenAt(eye, ray) < along }
+}
+
+/** The same for somebody at the table: see [fixedUnder]. */
+fun Garden.catUnder(spot: Vec, stand: Stand, cat: Vec, large: Double) =
+    EYES.any { catUnder(spot, stand.toGarden(it) * (1 / METRE_ON_TABLE), cat, large) }
+
+/** The middle of a cat who lies, and how far from it a hand still means him, in metres. */
+private const val CAT_HIGH = 0.1
+private const val CAT_WIDE = 0.3
+
 /** How far a look goes from [eye] along [ray] before it meets this. For a bed, that is its plants. */
 private fun Thing.seenAt(eye: Vec, ray: Vec) =
     if (kind == Kind.BED) reach(eye, ray, halfX, halfZ, crop?.tall ?: 0.3) else crossed(eye, ray)?.start ?: Double.MAX_VALUE

@@ -17,6 +17,7 @@ Wait half a minute after a garden has opened: its voices are loaded last.
 | 7 | Garden 2, then 4, sun at sunrise and then at sunset | 2: a robin, a wood pigeon, then an owl. 4: a bird like a flute, then crickets | |
 | 8 | Solve garden 1 | Up the chord, a breath, a long low D; the birds come back into it | It is too loud, or the birds spoil it |
 | 9 | `--ez window true`, to the end: put the pot down | The other music goes; the whistled tune once, slowly, over low strings, 13 seconds | The two kinds of music overlap |
+| Any time | Tap the cat while he rests | A soft purr from where he lies, out and in twice, that ends with a breath | A motor, or a telephone that buzzes |
 | Any time | Press "Sound" | All is silent at once, and comes back softly | Anything goes on |
 
 The music steps back for 40 seconds after every 80. That is meant: then the garden is heard.

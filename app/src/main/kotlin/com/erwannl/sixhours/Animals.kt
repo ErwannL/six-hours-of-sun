@@ -27,7 +27,7 @@ private const val BEES = 3
 
 /**
  * Those who live in the garden: a robin, bees, the cat and a hedgehog, the same on the table and at full size.
- * All places are in garden metres. They only look: none of them can be pinched, and none is known to the rules.
+ * All places are in garden metres. They only look: none of them can be pinched, and none is known to the rules. The cat may be stroked.
  */
 class Animals(private val models: Models, private val sizes: Sizes) {
     val entity = Entity()

@@ -34,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import sixhours.HIS_THINGS_STAND
 import sixhours.askingPlace
 import sixhours.bearing
+import sixhours.catUnder
 import sixhours.litPart
 import sixhours.looks
 import sixhours.lookAt
@@ -1437,6 +1438,13 @@ class InsideScene(garden: Garden, val place: Place, val spot: Spot, private val 
 
     /** The cat leaves the bench and lives on the lawn of the [game]. In the scenes that tell a story he goes on sleeping. */
     fun keepCat(game: Game, sunHeld: Boolean) = animals.cat.live(game, eyesInGarden().first, stands = true, sunHeld)
+
+    /** A tap at [place] on the stage may be meant for the cat. */
+    fun strokeCat(place: Vec, purrs: (Vec) -> Unit): Boolean {
+        val eye = eyesInGarden().first ?: return false
+        val spot = view.toGarden(Vec(place.x, 0.0, place.z)) + Vec(view.x, place.y, view.z)
+        return animals.cat.stroke({ at, large -> garden.catUnder(spot, eye, at, large) }, purrs)
+    }
 
     /** Leaves in the wind, plants, butterflies and clouds. Never the player, nor the ground. */
     fun tick(seconds: Float) = meter.frame(pulled = sunMoves) { if (!apart) live(seconds) }

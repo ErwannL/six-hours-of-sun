@@ -656,6 +656,26 @@ def warm():
     return room(mix(2.4, *parts, (0.1, 0.1 * bell(74, 1.8))), 0.35, 1.2, 3200)
 
 
+def purr():
+    """The cat, when he is stroked: some 26 small knocks a second in his throat, out with a breath and in again, a little higher and softer."""
+    length = 3.8
+    t = seconds(length)
+    out = np.zeros(len(t))
+    at = 0.12
+    while at < length - 0.15:
+        breath = (at - 0.12) % 1.75
+        goes_out = breath < 1.0
+        part = breath if goes_out else (breath - 1.0) / 0.75
+        strong = np.sin(np.pi * np.clip(part, 0.02, 0.98)) ** 0.5 * (1.0 if goes_out else 0.55)
+        knock = seconds(0.07)
+        high = 1.0 if goes_out else 1.18
+        body = sum(level * np.exp(-knock / dies) * np.sin(2 * np.pi * f * high * knock) for f, level, dies in ((118, 1.0, 0.018), (236, 0.8, 0.014), (410, 0.5, 0.009), (720, 0.22, 0.006)))
+        body = body * np.minimum(1, knock / 0.003) + 0.12 * noise(0.07, 250, 1400, 2) * np.exp(-knock / 0.012)
+        add(out, at, strong * random.uniform(0.85, 1.15) * soft_ends(body))
+        at += random.normal(1, 0.03) / (25.5 if goes_out else 28.0)
+    return soft_ends(band(out, 70, 1500, 2), 0.1, 0.5)
+
+
 # --- Everything, at the level it has in the mix ------------------------------------------------------
 
 for name, score, lufs, rate in (("dawn", dawn, -30, 16000), ("noon", noon, -31, 24000), ("dusk", dusk, -30, 16000), ("company", company, -34, 24000), ("full", full, -34, 24000)):
@@ -696,6 +716,8 @@ save("seen", seen(), -23, 0.36, 16000)
 # Felt more than heard: under everything the hand does. The last ones, so that no other sound draws new numbers.
 save("cool", cool(), -33, 0.2, 16000)
 save("warm", warm(), -32, 0.2, 16000)
+# As soft as a cat on a lawn.
+save("purr", purr(), -31, 0.2, 16000)
 
 print("\n".join(report))
 

@@ -10,7 +10,7 @@ Tomatoes need six hours of direct sun, ferns want less than four, and a house in
 Melbourne to Tromsø, each with its true sun. The garden stands in an old seed box, and its lid opens when you start. You can play on the model, step into it, or sit down in the place of a bed and watch the house take your light.
 
 - **Read the light, not the numbers.** Plants hang pale with too little sun, curl up with too much, and stand up when they are happy. The hours of a bed show only when you tap it.
-- **An old cat** walks to the sunniest free place on the lawn, and goes on when the shade takes him.
+- **An old cat** walks to the sunniest free place on the lawn, and goes on when the shade takes him. Stroke him, and he purrs.
 - **Your own room takes the hour.** Amber light fills the room towards evening, then blue dusk with stars and fireflies. One button turns it off.
 - **A story in letters**, with a last scene, and one more place where the shadow is the puzzle.
 
@@ -69,7 +69,7 @@ flowchart LR
 ## Tests
 
 ```sh
-./gradlew :core:test :app:testDebugUnitTest    # 705 tests, no headset needed
+./gradlew :core:test :app:testDebugUnitTest    # 708 tests, no headset needed
 tools/check.sh                                 # the same, a build, and the models
 ```
 
@@ -79,7 +79,7 @@ They play whole games and the tour, solve every garden, and count the triangles,
 
 - **No headset.** Comfort, hand tracking, controller ticks and frame rate on a device are all unknown. A mouse in an emulator hides much of that.
 - In the emulator the full-size garden settled at 46 to 60 frames a second. Single frames on the way in took 0.12 to 0.28 seconds, and twice more than half a second. [All measurements](docs/ROUNDS.md#what-was-measured).
-- The two newest changes have passed their tests but were not tried in the emulator yet: a button that leaves out the music and keeps the garden's own sounds, and a way back that steps aside in the last scene until the player looks for it.
+- The three newest changes have passed their tests but were not tried in the emulator yet: a cat who purrs when he is stroked, a button that leaves out the music and keeps the garden's own sounds, and a way back that steps aside in the last scene until the player looks for it.
 - Clouds, slopes and light through leaves are left out. The fence is the worst model: under one of the 24 suns 30 % of its shadow is off.
 
 ## Who made it

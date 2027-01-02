@@ -20,7 +20,7 @@ Everything the game does, for whoever wants to know more than the [README](../RE
 - **The plants.** They say how their day is before any number does. With too little sun they hang pale and low, with too much
   they curl up and dry, and happy ones stand up and sway. They lean to the light where it is now, most of all in your hand.
 - **The old cat.** Odile's father's cat walks to the sunniest free place on the lawn, sleeps there, and curls up when the
-  shade takes him. Pull the sun, and he looks up. He shades nothing, is in nobody's way, and no rule counts him.
+  shade takes him. Pull the sun, and he looks up. Tap him when he rests, on the table or at full size: he lifts his head to you, shuts his eyes and purrs. He shades nothing, is in nobody's way, and no rule counts him.
 - **Hours.** A sign and the page show a plant and a word: "happy", "too little", "too much". Tap the bed, its sign or its card
   for the hours. They stay for sixteen seconds after you last did something, or until you tap the sign or the card again.
 - **The sun thieves.** On the model, tap a bed or press its sign. Rays show its light over the day, and labels name

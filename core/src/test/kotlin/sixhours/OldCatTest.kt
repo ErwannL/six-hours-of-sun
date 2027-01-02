@@ -196,4 +196,50 @@ class OldCatTest {
         println("a cat finds the sun in $frames frames, ${most / 1000} microseconds for the slowest")
         assertTrue(frames < 12)
     }
+
+    @Test
+    fun `stroked, he lifts his head to the hand and purrs, and then sleeps on`() {
+        val level = LEVELS[0]
+        val cat = catIn(level.garden, sunOf(level), 10.0)
+        cat.live(6.0)
+        val bed = cat.at
+        val low = cat.pose.neck.y
+        assertTrue(cat.stroke())
+        cat.live(0.5)
+        assertTrue(cat.purrs && cat.pose.awake)
+        cat.live(1.5)
+        assertTrue(cat.purrs && !cat.pose.awake && cat.pose.neck.y > low + 0.01)
+        // Once more in the middle of it: it does not begin again.
+        assertTrue(cat.stroke())
+        cat.live(2.5)
+        assertTrue(!cat.purrs)
+        assertEquals(bed, cat.at)
+        cat.live(2.0)
+        assertEquals(Doing.LIES, cat.doing)
+        assertEquals(low, cat.pose.neck.y, 1e-3)
+    }
+
+    @Test
+    fun `he stays in the shade for a hand, but not for long, and never with the sun in it`() {
+        val level = LEVELS[0]
+        val sun = sunOf(level)
+        for (pulled in listOf(false, true)) {
+            val cat = catIn(level.garden, sun, 10.0)
+            cat.live(2.0)
+            val light = sun.direction(10.0)
+            val way = hypot(light.x, light.z)
+            val wall = Thing("wall", Kind.SHED, cat.at.x + light.x / way * 1.5, cat.at.z + light.z / way * 1.5)
+            cat.live(CatGround(Garden(level.garden.things + wall), LARGE))
+            assertTrue(cat.stroke())
+            cat.sunHeld = pulled
+            // On his way he has no time.
+            var refused = false
+            fun watch(seconds: Double) = cat.live(seconds) { if (cat.doing == Doing.WALKS && !cat.stroke()) refused = true }
+            watch(3.0)
+            assertEquals(!pulled, cat.purrs)
+            assertEquals(pulled, cat.doing != Doing.CURLS, "${cat.doing}")
+            watch(10.0)
+            assertTrue(refused)
+        }
+    }
 }

@@ -535,7 +535,7 @@ fun InsideGarden(game: Game, made: InsideScene, onShow: suspend () -> Boolean, o
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                         onTap = { value -> 
-                            if (tour.on) tour.stop() else if (scene.atRest && !leaving && seat.bed == null && seat.still) value.targetEntity?.let { if (chair.feels(it) && hand.steady) sitDown(CHAIR) else hand.tap(it) }
+                            if (tour.on) tour.stop() else if (scene.atRest && !leaving && seat.bed == null && seat.still) value.targetEntity?.let { if (chair.feels(it) && hand.steady) sitDown(CHAIR) else hand.tap(it, value.position) }
                         },
                     )
                 },
@@ -793,7 +793,7 @@ private class InsideHand(
         get() = !way.isDrag || !busy && SystemClock.uptimeMillis() - releasedAt >= AFTER_DRAG
 
     /** A bed first shows its light. Then a quarter turn, for as much as there is room. */
-    fun tap(entity: Entity) {
+    fun tap(entity: Entity, tapped: Offset3D) {
         // The end of a drag can look like a tap.
         val now = SystemClock.uptimeMillis()
         if (way.isDrag && (busy || now - releasedAt < AFTER_DRAG)) return
@@ -801,6 +801,8 @@ private class InsideHand(
         if (now - tappedAt < TWICE) return
         tappedAt = now
         haptics.tap()
+        // What can be taken stands before him.
+        if (scene.bedAt(entity) == null && scene.movableAt(entity) == null && convert(tapped)?.let { at -> scene.strokeCat(at) { sounds.play(Sound.PURR, it.metres()) } } == true) return
         if (!thieves.tapTurns(scene.bedAt(entity))) {
             // Asked, or, if it is dug in, perhaps asked no more.
             thieves.watch.bed?.let { sounds.play(Sound.PICK, game.garden[it].foot().metres()) }
